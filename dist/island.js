@@ -113,6 +113,7 @@ function rowHouses(m,p,rich,quarter){
     const h=2.6+rand()*2.6,x=p.x+(j-(count-1)/2)*w,z=p.z+(rand()-.5)*Math.max(0,11.8*p.sz-d)*.8,wall=pickOf(quarter.walls,rand());
     block(m,x,.24,z,w-.04,h,d,{mat:MAT.punched,wall,roof:pickOf(quarter.roofs,rand()),bay:1.35,floor:1.45},{ground:true});
     m.box(x,h-.02,z+d/2,w,.34,.42,quarter.trim);
+    if(city.crowned){gableRoof(m,x,h+.2,z,w-.3,d,w*.85,pickOf(city.copper,rand()),wall,quarter.trim,false);continue}
     if(rich||rand()<.4)m.box(x+w*(rand()-.5)*.4,h+.24,z-d*.2,1.2,.9,1.3,0x8a8680,0x6b6966)
   }
 }

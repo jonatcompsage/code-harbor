@@ -363,6 +363,8 @@ async function check() {
       for(const l of lots){
         const m=new Mesh();addBuilding(m,l,false,false,true);let top=0,out=0;
         for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]));top=Math.max(top,m.raw[i+1]);out=Math.max(out,Math.abs(m.raw[i]))}
+        // In Gotham every building of some height has gargoyles, known by their eyes.
+        if(key==='gotham'&&l.body>=11&&l.file&&!l.file.retired){let eyes=0;for(let i=0;i<m.n;i+=STRIDE)if(Math.floor(m.raw[i+3]/256)===MAT.glow)eyes++;assert(eyes>=100,l.design.type+' '+l.file.style+' has no gargoyles')}
         assert(top<=l.height+2.5,key+' '+l.design.type+' '+l.design.top+' rises '+(top-l.height)+' past its height');assert(out<6.9,key+' '+l.design.type+' is '+out+' wide')
       }
       // The harbor landmark stays under the typical code building.

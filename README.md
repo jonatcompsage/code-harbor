@@ -179,12 +179,12 @@ The older a language is, the older its buildings look. A banner by the door has 
 
 | First released | Style in New York | Style in Gotham | Languages |
 | --- | --- | --- | --- |
-| Up to 1979 | Carved stone, arches, deep cornices | Gothic stone, pointed arches, buttresses | C, SQL, Shell |
-| 1980 to 1989 | Art Deco | Black and bronze Deco, spires | Objective-C, C++, Perl |
-| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick and stone under spires | Python, R, Lua |
-| 1995 to 2003 | Plain mid-century slabs | Raw concrete | Java, JavaScript, PHP, Ruby, CSS, C# |
-| 2004 to 2013 | Glass | Black glass in steel frames | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
-| 2014 and later | Twisted and faceted glass | Twisted and faceted black glass | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
+| Up to 1979 | Carved stone, arches, deep cornices | Dark carved stone | C, SQL, Shell |
+| 1980 to 1989 | Art Deco | Black stone with bronze edges | Objective-C, C++, Perl |
+| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick with pale stone edges | Python, R, Lua |
+| 1995 to 2003 | Plain mid-century slabs | Raw concrete ribs and fortresses | Java, JavaScript, PHP, Ruby, CSS, C# |
+| 2004 to 2013 | Glass | Iron arches and black glass | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
+| 2014 and later | Twisted and faceted glass | Thorns of glass and twisted iron | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
 
 The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `dist/languages.js` and the styles are in `dist/newyork.js` and `dist/gotham.js`.
 
@@ -235,7 +235,7 @@ Both cities share one plan and one set of rules. Switching moves nothing, so a b
 
 **New York** has stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups side by side, in low evening sun. None of them copies a real building.
 
-**Gotham** has dark stone, spires, steel frames and rusty bridges, under low cloud and fog with wet streets. Its signal on the cloud follows your changes:
+**Gotham** is Gothic all over: cathedrals, buttressed towers, chapels and manors, with pointed windows, wheel windows, spires, and winged gargoyles on the ledges. The age of the language picks the material, so old code is carved stone and new code is thorns of glass. Rusty bridges, low cloud, fog and wet streets go with it. Gargoyles and wheel windows are decoration. Its signal on the cloud follows your changes:
 
 | Signal | What it means |
 | --- | --- |

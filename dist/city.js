@@ -82,7 +82,7 @@ vec3 film(vec3 c){c*=.86;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,.93);c=(c*(2.51*c
 const surfaceSource=`#version 300 es
 precision highp float;precision highp sampler2DShadow;
 in vec3 world;in vec2 grid;flat in vec3 tint;flat in float kind;in float dist;out vec4 pixel;
-uniform vec3 eye,skyFill,groundFill,deep;uniform float range;uniform mat4 lightView;uniform sampler2DShadow shade;
+uniform vec3 eye,skyFill,groundFill,deep,arch;uniform float range;uniform mat4 lightView;uniform sampler2DShadow shade;
 ${skySource}
 float sunlit(vec3 n){
   vec3 s=(lightView*vec4(world+n*.45,1.)).xyz*.5+.5;
@@ -106,6 +106,8 @@ vec4 inAir(int s){
   float disc=smoothstep(1.,.93,r)*(.42+.62*cloud)+.2*smoothstep(1.4,.95,r)*smoothstep(.97,1.,r);
   return vec4(light*disc*(1.-.97*bat),0.);
 }
+// A pointed arch: how much of a cell lies under it, by height above the spring.
+float under(float x,float half_,float y,float spring,float top,float w){float u=abs(x)/half_;return 1.-smoothstep(-w,w,y-spring-(top-spring)*sqrt(max(0.,4.-(1.+u)*(1.+u)))/1.732);}
 float slot(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)-smoothstep(b-w,b+w,x);}
 void main(){
   int m=int(mod(kind,16.)+.5),state=int(kind/16.+.01);
@@ -152,6 +154,14 @@ void main(){
       else if(m==5){win=slot(f.y,.32,.86,e.y)*mix(.86,1.,slot(f.x,.07,1.1,e.x));mean=.5;mirror=.22;}
       else{win=slot(f.x,.13,.87,e.x)*slot(f.y,.15,.86,e.y)*(1.-.55*slot(f.x,.47,.53,e.x));mean=.46;}
       if(grid.y<1.&&m!=3){win=slot(f.y,.14,.7,e.y)*slot(f.x,.07,.93,e.x);mean=.45;}
+      if(arch.x>0.&&m!=3&&m!=5){
+        // Tall pointed openings, two lights to a bay, with a small one above them.
+        float two=m==4||m==6?fract(f.x*2.):f.x,wide=m==2?.36:.33,c=f.x-.5;
+        win=slot(f.y,.1,1.2,e.y)*slot(two,.5-wide,.5+wide,e.x*2.)*under(two-.5,wide,f.y,.42,m==4||m==6?.72:.92,e.y*1.3);mean=m==4?.46:.36;
+        // Stone bars, and lead between the panes.
+        win*=1.-.8*(1.-blur)*max(slot(two,.47,.53,e.x*2.),slot(f.y,.4,.435,e.y));
+        if(m==4||m==6)win=max(win,1.-smoothstep(.075,.1+e.y*1.5,length(vec2(c,(f.y-.82)*.8))));
+      }
       win=mix(win,mean,blur);
       float r=mix(hash(id+floor(world.xz*.02)),.5,blur);
       vec3 tilt=(vec3(r,fract(r*7.3),fract(r*13.7))-.5)*.05*(1.-blur),ray=reflect(-to,normalize(n+tilt));
@@ -287,7 +297,7 @@ class HarborRenderer{
     const lens=[this.f*2/this.w,this.f*2/this.h,2*this.cx/this.w-1,1-2*this.cy/this.h];
     const set=({p,at})=>{
       gl.useProgram(p);
-      const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,strip:[0,0,0],grade:[1,1,0],air:[0,0,0],...tone};
+      const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,strip:[0,0,0],grade:[1,1,0],air:[0,0,0],arch:[city.arches?1:0,0,0],...tone};
       for(const [name,v] of Object.entries(values))if(at[name])gl.uniform3fv(at[name],v);
       gl.uniform4fv(at.lens,lens);if(at.night)gl.uniform1f(at.night,night?1:0);
       if(at.range)gl.uniform1f(at.range,this.range);if(at.near)gl.uniform1f(at.near,clamp(this.range*.02,.36,36))
