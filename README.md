@@ -1,16 +1,48 @@
 # Code Harbor
 
-Explore a working directory as a 3D city. Select a building, read its source, compare saved edits and scrub through Git history. All runtime files are here. There is no build, install, account or API key.
+Code Harbor draws a folder of source code as a 3D city, in the style of New York, so you can see how a project is put together.
 
-## Open your project
+- **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
+- **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
+- **Bridges are the API** between the server and each web app. Docker containers are ships in the port.
+- **Click a building** to read its source, compare saved edits and go back through its Git history.
 
-Use Node.js 18.17 or newer. Install Git if the folder is a Git working tree. Open a terminal in this directory and run one command. The map opens in your default browser.
+![The built-in demo city](docs/demo-city.jpg)
+
+*The built-in demo, a small made-up store.*
+
+It runs on your own computer and only reads your files. There is nothing to build or install, and no account or API key.
+
+## Run it
+
+**You need** [Node.js](https://nodejs.org) 18.17 or newer (check with `node --version`), Git, and a modern browser such as Chrome.
+
+**1. Get the code.** The repository is private, so sign in to GitHub with an account that has access.
 
 ```sh
-node start.cjs "/absolute/path/to/your/project"
+git clone https://github.com/jonatcompsage/code-harbor.git
+cd code-harbor
 ```
 
-For a Git checkout with existing commits, add up to ten first-parent revisions at startup.
+**2. Start it on a project.** Put the path of any source folder in the quotes.
+
+```sh
+node start.cjs "/path/to/your/project"
+```
+
+**3. Explore.** The map opens in your browser. If it doesn't, open the `http://127.0.0.1:…` address printed in the terminal. Drag to turn the city, scroll to zoom, and click a building to see its code.
+
+**4. Stop it** with Ctrl+C in the terminal. The address is new each time you start it, so an old tab stops working.
+
+No project at hand? Map Code Harbor itself:
+
+```sh
+node start.cjs dist
+```
+
+## More ways to run it
+
+If the project uses Git, add up to ten recent commits to the timeline.
 
 ```sh
 node start.cjs "/absolute/path/to/your/project" --history 5
@@ -31,7 +63,7 @@ To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absol
 | `--activity counts.json` | Show reported traffic and retired files |
 | `--no-open` | Print the address without opening a browser |
 
-The terminal also prints the full `http://127.0.0.1:…/…/` address. Keep that address private. Save a file in your editor and wait about five seconds. The Activity panel will show the change. Press Ctrl+C in the terminal to stop.
+Keep the printed address private. Save a file in your editor and wait about five seconds: the Activity panel shows the change.
 
 **Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, the terminal prints the `--max-files` value that includes them. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
 
