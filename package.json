@@ -2,6 +2,7 @@
   "name": "code-harbor",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "An interactive 3D city for exploring saved source changes.",
   "type": "commonjs",
   "bin": { "code-harbor": "start.cjs" },

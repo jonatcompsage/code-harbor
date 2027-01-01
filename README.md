@@ -23,7 +23,7 @@ It only reads your files, and needs no account or API key. Source from your comp
 
 **In the browser only.** Open `dist/index.html`, choose **Open project** and paste the address of a public GitHub repository. Nothing has to be installed or running. See [In the browser only](#in-the-browser-only).
 
-**With live updates from a folder on your computer.** Get the code. The repository is private, so sign in to GitHub with an account that has access.
+**With live updates from a folder on your computer.** Get the code.
 
 ```sh
 git clone https://github.com/jonatcompsage/code-harbor.git
@@ -422,3 +422,11 @@ Run `npm test` from this directory. The tests use Node built-ins and Git. No pac
 - **Missing coverage** — Check the `SF:` entries against selected relative paths. Historical commits do not load past reports.
 - **Sluggish navigation** — Use a smaller package, turn Data off, or use a browser with WebGL acceleration.
 - **Sensitive project** — Work with trusted local directories and keep the printed URL, browser profile and machine private. The source viewer can display literals and old secrets in eligible files and commits.
+
+## Contributing
+
+Fork the repository, make your change on a branch, and open a pull request against `main`. Run `npm test` first. Nobody but the owner can change `main`, so every change from outside comes in through a pull request.
+
+## License
+
+[MIT](LICENSE)
