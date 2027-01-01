@@ -152,6 +152,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | --- | --- |
 | `start.cjs` | CLI, scanner, Git history, activity adapter and loopback server |
 | `dist/index.html`, `dist/style.css`, `dist/mark.svg` | Controls, responsive panels and original mark |
+| `dist/cornice.svg`, `dist/arches.svg` | The carved band under each panel title, one for each city |
 | `dist/project.js` | Sample data, filters, coverage, analysis, change states and diff |
 | `dist/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
 | `dist/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |

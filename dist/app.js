@@ -354,7 +354,9 @@ function closePanel(){
   const hadCut=cutaway,faded=fades(place);hidePanel();selected=hovered='';place=null;cutaway=false;
   if(hadCut||faded){rebuild();if(hadCut)home()}else{resetHighlight();pins()}
 }
-function panel(kind,heading){
+// A panel wears the color of the borough, service or language it is about.
+function panel(kind,heading,hue){
+  $('panel').style.setProperty('--hue',hue==null?'var(--gold)':colorHex(hue));
   mode=kind;$('map').classList.add('with-panel');$('panel').hidden=false;
   $('heading').innerHTML=heading;dirty=true
 }
@@ -380,7 +382,7 @@ function showFile(){
   const cov=coverageOf(file),style=file.style;
   const requests=active().requests?.get(l.path);
   const extra=(file.retired?' · retired':'')+(l.made?' · written by '+esc(l.made):'')+'</span><span id="requestCount"'+(requests!=null?'>'+requests+' requests':' hidden>');
-  panel('file','<small>'+esc(dir(l.path))+'</small><h2>'+esc(short(l.path))+'</h2>');
+  panel('file','<small>'+esc(dir(l.path))+'</small><h2>'+esc(short(l.path))+'</h2>',l.borough?.quarter?.color);
   const content=$('content');
   content.innerHTML='<div class="pad facts">'+statusPill(l.status==='absent'?'deleted':l.status)+'<span>'+file.count+' lines'+extra+'</span>'+(l.code&&l.file?'<span>'+(l.weight?.users?'used by '+count(l.weight.users,'file'):'no file imports it')+'</span>':'')+(l.stack?'':'<span>~'+file.branches+' decisions</span>')+(l.lang?'<span title="The year the language was first released, not the age of this file">'+l.lang.name+' · language from '+l.lang.year+'</span>':'')+(l.shop?'<span title="A guess from its name, what it uses and who calls it">'+l.shop.name+' · '+l.shop.means+'</span>':'')+(cov!=null?'<span>'+cov+'% '+(source==='demo'?'sample ':'')+'coverage</span>':'')+(style&&!l.stack?'<span>'+style+(source==='demo'?'':' · inferred')+'</span>':'')+'</div>'+
     '<div class="pad facts"><button class="focusBtn" id="focus">'+icon('aim')+' Focus</button>'+(l.file&&!l.stack?'<button class="focusBtn" id="inside">'+icon('cube')+(cutaway?'Restore roof':'Cutaway')+'</button>':'')+'</div>'+
@@ -512,7 +514,7 @@ function showPlace(){
     add('Called from',(p.callers||[]).map(([q,l])=>[short(q)+' · '+count(l.length,'call'),q,l[0]]));
     add('Served by',[...a.servers].sort((x,y)=>y[1]-x[1]).map(([q,n])=>[short(q)+' · '+count(n,'endpoint'),q]))
   }
-  panel('place','<small>'+esc(top)+'</small><h2>'+esc(name)+'</h2>');
+  panel('place','<small>'+esc(top)+'</small><h2>'+esc(name)+'</h2>',p.area?.quarter?.color??p.service?.color??p.lang?.color);
   $('content').innerHTML='<div class="pad facts">'+facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div><p class="sub">'+esc(note)+'</p><div class="list" id="ties"></div>';
   for(const [title,rows] of box){
     const h=document.createElement('h3');h.textContent=title;$('ties').append(h);
@@ -571,7 +573,7 @@ function projectDialog(){
   const watch=typeof window.showDirectoryPicker==='function';
   const connected=localReader && localReader===sourceHandle;
   const name=esc(projectName);
-  dialog('Project', '<p><strong>'+name+'</strong> · '+active().files.size+' files · '+frames.length+' snapshots'+(source==='demo'?' · Sample project':'')+'</p>'+
+  dialog('Project', '<p><strong>'+name+'</strong> · '+active().files.size+' files · '+count(frames.length,'snapshot')+(source==='demo'?' · Sample project':'')+'</p>'+
     (source==='watch'?'<p>'+(paused?'Monitoring paused.':(feed?'Watching the local folder. A saved file shows here at once. Last update ':'Watching the local folder every 5 seconds while this page is open. Last scan ')+esc(lastScan)+'.')+'</p>':'')+
     (source==='snapshot'?'<p>Choose the same folder again to compare it with your last snapshot.</p>':'')+
     ((active().skipped??skipped)?'<p>'+(active().skipped??skipped)+' source files skipped by the size or file limits.'+(connected?' Restart the command with a larger --max-files to map more.':'')+'</p>':'')+
@@ -855,14 +857,17 @@ $('serviceTitle').onclick=()=>{const b=$('serviceBody');b.hidden=!b.hidden;$('se
 $('tongueTitle').onclick=()=>{const b=$('tongueBody');b.hidden=!b.hidden;$('tongueTitle').setAttribute('aria-expanded',String(!b.hidden));dirty=true};
 $('areaTitle').onclick=()=>toggleAreas($('areaBody').hidden);
 // Another city in the same plan: every lot, size and view stays where it is.
+// The panels take the stone, the band and the lettering of the city.
+function wearCity(){const root=document.documentElement;if(root)root.dataset.city=Object.keys(cities).find(k=>cities[k]===city)}
 function setCity(key){
   const next=Object.hasOwn(cities,key)&&cities[key],from=city;if(!next||next===from)return;
-  city=next;$('style').value=key;try{sessionStorage.setItem('city',key)}catch(err){}
+  city=next;wearCity();$('style').value=key;try{sessionStorage.setItem('city',key)}catch(err){}
   for(const isle of grid.islands||[])for(const b of isle.plan.boroughs)b.quarter=b.quarter===from.gallery?next.gallery:next.quarters[from.quarters.indexOf(b.quarter)];
   if(frames.length)updateScene()
 }
 $('style').innerHTML=Object.entries(cities).map(([key,c])=>'<option value="'+key+'">'+esc(c.name)+'</option>').join('');
 $('style').onchange=e=>setCity(e.target.value);
+wearCity();
 for(const name of ['coverage','changes','ghost','flow','names','areas','night','services','titles','shops'])$(name).onchange=()=>{
   if(name==='titles'||name==='shops')makeLots();
   if(name==='services'){if(place?.service)closePanel();makeLots()}

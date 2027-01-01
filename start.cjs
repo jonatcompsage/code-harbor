@@ -26,6 +26,8 @@ const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
   'mark.svg': 'image/svg+xml',
+  'cornice.svg': 'image/svg+xml',
+  'arches.svg': 'image/svg+xml',
   'city.js': 'text/javascript',
   'island.js': 'text/javascript',
   'live.js': 'text/javascript',

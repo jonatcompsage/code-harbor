@@ -8,7 +8,9 @@ Code Harbor draws a folder of source code as a 3D city, in the style of New York
 - **The city is live.** Save a file and its building shakes and changes. You can also watch the whole project being built from nothing.
 - **Click a building** to read its source, compare saved edits and go back through its Git history.
 
-![The built-in demo city](docs/demo-city.jpg)
+![The built-in demo in New York](docs/demo-city.jpg)
+
+![The same demo in Gotham](docs/demo-gotham.jpg)
 
 *The built-in demo, a small made-up store.*
 
