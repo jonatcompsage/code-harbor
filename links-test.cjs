@@ -45,16 +45,78 @@ if (require.main === module) {
   assert.equal(api('orders').depth, 2);
   assert.equal(api('health').depth, 0);
   assert(api('chat').llm && !api('orders').llm);
-  assert.equal(links.llm.provider, 'Bedrock');
-  assert.deepEqual(links.llm.gateways, ['server/ai/gateway.py']);
-  assert.deepEqual(links.llm.callers, ['server/ai/chat.py']);
-  const models = Object.fromEntries(links.llm.models.map(m => [m.name, [...m.roles]]));
+  assert.equal(links.llms[0].provider, 'Bedrock');
+  assert.deepEqual(links.llms[0].gateways, ['server/ai/gateway.py']);
+  assert.deepEqual(links.llms[0].callers, ['server/ai/chat.py']);
+  const models = Object.fromEntries(links.llms[0].models.map(m => [m.name, [...m.roles]]));
   assert.deepEqual(models, { 'Claude Opus 5.5': ['answer_model_id'], 'Titan Embed Text v2': ['embedding_model_id'], 'Claude Haiku 4.5': [], 'Claude Opus 4.8': [] });
-  assert.deepEqual([...links.llm.models.find(m => m.kind === 'opus' && m.major === 5).callers], ['server/ai/gateway.py']);
+  assert.deepEqual([...links.llms[0].models.find(m => m.kind === 'opus' && m.major === 5).callers], ['server/ai/gateway.py']);
   assert.deepEqual([...links.twins.get('web/src/labels.js')].sort(), ['admin/labels.js', 'web/src/labels.js']);
   assert.deepEqual(links.copies, [{ path: 'shared/money.js', app: links.home('web/src/main.jsx') }]);
   assert.equal(apiKey('/api/v2/users/7').key, 'users');
   assert.equal(modelName('global.anthropic.claude-sonnet-4-5-20250929-v1:0').name, 'Claude Sonnet 4.5');
+  // Model providers: each way to call one, and mentions that are not calls.
+  const reaches = files => {
+    const found = connect(new Map(Object.entries(files).map(([p, t]) => [p, sourceFile(p, t)])));
+    return { found, by: Object.fromEntries(found.llms.map(l => [l.key, l])), keys: found.llms.map(l => l.key).sort().join() };
+  };
+  const ways = {
+    'openai python': ['openai', 'a/llm.py', 'from openai import OpenAI\n\nclient = OpenAI()\n\ndef ask(text):\n    return client.responses.create(model="gpt-5.6", input=text)\n', 'GPT-5.6'],
+    'openai module': ['openai', 'a/llm.py', 'import openai\n\ndef ask(text):\n    return openai.chat.completions.create(model="o4-mini", messages=[text])\n', 'o4 Mini'],
+    'openai node': ['openai', 'a/llm.js', "import OpenAI from 'openai';\nconst client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });\nexport const ask = text => client.responses.create({ model: 'gpt-5.6-mini', input: text });\n", 'GPT-5.6 Mini'],
+    'openai by address': ['openai', 'a/llm.py', 'import requests\n\ndef ask(text):\n    return requests.post("https://api.openai.com/v1/responses", json={"model": "gpt-4o"})\n', 'GPT-4o'],
+    'openai on azure': ['openai', 'a/llm.py', 'from openai import AzureOpenAI\n\nclient = AzureOpenAI(azure_endpoint="https://shop.openai.azure.com")\n'],
+    'openai go': ['openai', 'a/llm.go', 'package llm\n\nimport (\n\t"context"\n\t"github.com/openai/openai-go/v3"\n)\n\nfunc Ask() { client := openai.NewClient(); _ = client }\n'],
+    'openai shell': ['openai', 'a/ask.sh', '#!/bin/sh\ncurl "https://api.openai.com/v1/models" -H "Authorization: Bearer $KEY"\n'],
+    'xai library': ['xai', 'a/llm.py', 'from xai_sdk import Client\n\nclient = Client()\nchat = client.chat.create(model="grok-4.7")\n', 'Grok 4.7'],
+    'xai through openai': ['xai', 'a/llm.py', 'import os\nfrom openai import OpenAI\n\nclient = OpenAI(\n    api_key=os.environ["XAI_API_KEY"],\n    base_url="https://api.x.ai/v1",\n)\n\ndef ask(text):\n    return client.chat.completions.create(model="grok-4.7", messages=[text])\n', 'Grok 4.7'],
+    'xai through openai in node': ['xai', 'a/llm.ts', "import OpenAI from 'openai';\nconst options = { apiKey: key, baseURL: 'https://api.x.ai/v1' };\nexport const client = new OpenAI(options);\n"],
+    'xai in the ai sdk': ['xai', 'a/llm.ts', "import { generateText } from 'ai';\nimport { xai } from '@ai-sdk/xai';\nexport const ask = prompt => generateText({ model: xai('grok-4.7'), prompt });\n"],
+    'anthropic python': ['anthropic', 'a/llm.py', 'import anthropic\n\nclient = anthropic.Anthropic()\n\ndef ask(text):\n    return client.messages.create(model="claude-opus-5-6", messages=[text])\n', 'Claude Opus 5.6'],
+    'anthropic node': ['anthropic', 'a/llm.js', "const Anthropic = require('@anthropic-ai/sdk');\nconst client = new Anthropic();\n"],
+    'anthropic by address': ['anthropic', 'a/llm.js', "export const ask = body => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body });\n"],
+    'claude on bedrock': ['bedrock', 'a/llm.py', 'from anthropic import AnthropicBedrock\n\nclient = AnthropicBedrock()\nanswer_model = "us.anthropic.claude-opus-5-5"\n', 'Claude Opus 5.5'],
+    'another server': ['other', 'a/llm.py', 'from openai import OpenAI\n\nclient = OpenAI(base_url="http://localhost:8000/v1")\n'],
+    'litellm prefix': ['xai', 'a/llm.py', 'import litellm\n\ndef ask(text):\n    return litellm.completion(model="xai/grok-4.7", messages=[text])\n', 'Grok 4.7'],
+  };
+  for (const [name, [key, path, text, model]] of Object.entries(ways)) {
+    const got = reaches({ [path]: text, 'a/other.py': 'x = 1\n' });
+    assert.equal(got.keys, key, name);
+    assert.deepEqual(got.by[key].gateways, [path], name);
+    assert(got.by[key].lines.get(path) > 0, name);
+    if (model) assert.deepEqual(got.by[key].models.map(m => m.name), [model], name);
+    assert(got.found.services.list.some(s => s.at === key && s.name === got.by[key].provider), name);
+  }
+  // An address kept in settings, and a request made somewhere else.
+  const settings = 'class Settings:\n    xai_base_url: str = "https://api.x.ai/v1"\n\n\nsettings = Settings()\n';
+  assert.equal(reaches({ 'a/settings.py': settings, 'a/llm.py': 'from openai import OpenAI\nfrom .settings import settings\n\nclient = OpenAI(base_url=settings.xai_base_url)\n' }).keys, 'xai');
+  const asked = reaches({ 'a/settings.py': settings, 'a/llm.py': 'import httpx\nfrom .settings import settings\n\ndef ask(text):\n    return httpx.post(settings.xai_base_url + "/responses", json=text)\n' });
+  assert.equal(asked.keys, 'xai');
+  assert.deepEqual(asked.by.xai.gateways, ['a/llm.py']);
+  // Several at once, each with its own files and models.
+  const many = reaches({
+    'a/one.py': ways['openai python'][2], 'a/two.py': ways['xai through openai'][2], 'a/three.py': ways['anthropic python'][2], 'a/four.py': shop['server/ai/gateway.py'], 'a/settings.py': shop['server/ai/settings.py'],
+    'a/use.py': 'from .one import ask\nfrom .three import ask as other\n\ndef go():\n    return ask(other("a"))\n'
+  });
+  assert.equal(many.keys, 'anthropic,bedrock,openai,xai');
+  assert.deepEqual(Object.values(many.by).map(l => l.gateways.join()).sort(), ['a/four.py', 'a/one.py', 'a/three.py', 'a/two.py']);
+  assert.deepEqual(['openai', 'anthropic', 'xai'].map(k => many.by[k].callers.join()), ['a/use.py', 'a/use.py', '']);
+  assert.deepEqual(['openai', 'xai', 'anthropic'].map(k => many.by[k].models.filter(m => m.roles.has('model')).map(m => m.name).join()), ['GPT-5.6', 'Grok 4.7', 'Claude Opus 5.6']);
+  assert.deepEqual(many.by.bedrock.models.filter(m => m.roles.size).map(m => m.name).sort(), ['Claude Opus 5.5', 'Titan Embed Text v2']);
+  // Mentions, comments, tests, types, prices and unused addresses are not calls.
+  for (const [name, files] of Object.entries({
+    comment: { 'a/x.py': '# from openai import OpenAI\n"""client = OpenAI() at https://api.openai.com/v1"""\nx = 1\n', 'a/y.js': "// import OpenAI from 'openai'\n// fetch('https://api.x.ai/v1')\nexport const y = 1;\n" },
+    test: { 'tests/test_llm.py': ways['openai python'][2], 'a/x.py': 'x = 1\n' },
+    types: { 'a/x.py': 'from openai import RateLimitError\n\ndef late(e):\n    return isinstance(e, RateLimitError)\n', 'a/y.ts': "import type OpenAI from 'openai';\nexport type Message = OpenAI.Chat.ChatCompletionMessage;\n" },
+    prices: { 'a/prices.py': 'PRICES = {"gpt-5.6": 1, "grok-4.7": 2, "claude-opus-5-6": 3}\n' },
+    address: { 'a/settings.py': settings, 'a/web.js': "app.use(helmet({ connectSrc: ['https://api.openai.com'] }));\n" }
+  })) assert.equal(reaches(files).keys, '', name);
+  assert.deepEqual(reaches({ 'a/prices.py': 'PRICES = {"gpt-5.6": 1, "grok-4.7": 2}\n' }).found.near.loose.get('xai').map(m => m.name), ['Grok 4.7']);
+  // A way to a provider that a setting turns on is noted, and not counted.
+  const maybe = reaches({ 'a/llm.py': 'from litellm import completion\n\ndef ask(name, direct):\n    model = f"anthropic/{name}" if direct else f"bedrock/{name}"\n    return completion(model=model)\n\nURL = "https://bedrock-runtime.us-east-1.amazonaws.com"\n', 'a/use.py': 'from .llm import ask\n\nask("a", False)\n' });
+  assert.equal(maybe.keys, 'bedrock');
+  assert.deepEqual(maybe.found.near.could.get('anthropic'), [{ path: 'a/llm.py', line: 4 }]);
+  console.log('PASS model providers: libraries, addresses, several at once, and mentions that are not calls');
   // Services come from imports and calls. Comments, docstrings and tests do not count.
   const app = {
     'app/db.py': 'import psycopg\nfrom sqlalchemy import create_engine\n\nengine = create_engine("postgresql://")\n',
@@ -88,5 +150,29 @@ if (require.main === module) {
   ]);
   assert(!JSON.stringify(compose).includes('hunter2'));
   console.log('PASS services: imports, calls, users, settings and compose files');
+  // What each call is like decides what drives over its bridge.
+  {
+    const files = new Map(Object.entries({
+      'server/api.py': [
+        'from fastapi import APIRouter, UploadFile', 'from server.ai import ask', 'router = APIRouter(prefix="/api/v1/docs")',
+        '@router.get("")', 'def every(limit: int = Query(100, le=5000)):', '    return rows(limit)',
+        '@router.get("/{doc_id}")', 'def one(doc_id):', '    return row(doc_id)',
+        '@router.post("")', 'def add(file: UploadFile):', '    return ask(file)',
+        '@router.post("/question")', 'def question(text: str):', '    return ask(text)',
+        '@router.patch("/{doc_id}")', 'def change(doc_id):', '    return save(doc_id)',
+        '@router.get("/{doc_id}/file")', 'def file_of(doc_id):', '    return FileResponse(path(doc_id))',
+        '@router.get("/live")', 'def live():', '    return StreamingResponse(news(), media_type="text/event-stream")', ''].join('\n'),
+      'server/ai.py': 'import anthropic\nclient = anthropic.Anthropic()\nchat_model_id = "claude-opus-5-6"\ndef ask(text):\n    return client.messages.create(model=chat_model_id, messages=[text])\n',
+      'web/src/main.tsx': 'import { createRoot } from "react-dom/client";\ncreateRoot(document.body);\n',
+      'web/src/page.tsx': 'import React from "react";\nconst one = id => get(`/api/v1/docs/${id}`);\nconst watch = () => useQuery({ queryFn: () => get("/api/v1/docs/live"), refetchInterval: 1000 });\nconst save = id => fetch(`/api/v1/docs/${id}`, { method: "PATCH" });\n'
+    }).map(([path, text]) => [path, { text }]));
+    const api = connect(files).apis.find(a => a.key === 'docs'), of = (method, end) => api.endpoints.find(e => e.method === method && e.url.endsWith(end));
+    assert.deepEqual([['GET', 'docs'], ['GET', '{doc_id}'], ['POST', 'docs'], ['POST', 'question'], ['PATCH', '{doc_id}'], ['GET', 'file'], ['GET', 'live']].map(([m, e]) => of(m, e).load),
+      ['truck', 'car', 'trailer', 'bus', 'van', 'truck', 'train']);
+    assert.match(of('POST', 'docs').why, /takes a file, and waits for a model/);
+    assert(of('GET', '{doc_id}').uses === 1 && of('PATCH', '{doc_id}').uses === 1 && of('GET', 'file').uses === 0);
+    assert(of('GET', 'live').uses === 3 && api.load.train > api.load.car, 'a call on a timer counts more');
+    console.log('PASS call size, speed and live updates decide the traffic');
+  }
   console.log('PASS routes, mounts, callers, depth, streaming, models, reused code and separate interfaces');
 }

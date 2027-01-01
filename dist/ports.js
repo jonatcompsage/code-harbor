@@ -53,14 +53,14 @@ function placePorts(world,list){
   const rings=world.islands.map(ring),shore=rings[0],[tx,tz]=main.at(main.plan.maxX,0);
   const lines=[...world.spans.values()].map(s=>[s.a,s.b,8]);
   for(const d of world.docks.values())lines.push([d.a,[d.a[0]+d.out[0]*28,d.a[1]+d.out[1]*28],5]);
-  if(world.bed)lines.push([world.bed.a,[world.bed.x,world.bed.z],16]);
+  const beds=[...world.beds?.values()||[]],joined=beds.some(b=>b.bridged);
+  for(const b of beds)if(b.bridged)lines.push([b.a,[b.x,b.z],16]);
   if(!world.spans.size){const g=gate(world);lines.push([g.a,g.b,8])}
-  const spots=[[tx+(world.bed?44:30),tz+(world.bed?-62:46),13],[tx+16,tz+(world.bed?58:26),7],[tx+(world.bed?70:62),tz+(world.bed?92:-22),7],...[...world.ports.values()].flatMap(p=>[[p.x,p.z,p.R],...(p.anchors||[]).map(a=>[a.x,a.z,a.l*.6+3])])];
+  const spots=[[tx+(joined?44:30),tz+(joined?-62:46),13],[tx+16,tz+(joined?58:26),7],[tx+(joined?70:62),tz+(joined?92:-22),7],...[...world.ports.values()].flatMap(p=>[[p.x,p.z,p.R],...(p.anchors||[]).map(a=>[a.x,a.z,a.l*.6+3])])];
   const [x1,x2,z1,z2]=main.box,low=z1-46,high=world.apps.length?z2+channel*2.6:z2+30;
   const clearAt=(p,R)=>{
-    const b=world.bed;
     if(rings.some(r=>inside(p,r)||r.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<R+7)))return false;
-    if(b&&p[0]>b.x-R-10&&p[0]<b.x+b.length+R+10&&Math.abs(p[1]-b.z)<b.deep+R+10)return false;
+    if(beds.some(b=>bedGap(b,p)<R+10))return false;
     return !lines.some(([a,b,k])=>toLine(p,a,b)<R+k)&&!spots.some(([a,b,k])=>Math.hypot(a-p[0],b-p[1])<R+k+6)
   };
   for(const w of fresh.sort((a,b)=>b.long*b.reach-a.long*a.reach)){

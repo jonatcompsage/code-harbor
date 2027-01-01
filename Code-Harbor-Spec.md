@@ -161,7 +161,9 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `live.cjs` | Folder watching, changes between two scans, server-sent events |
 | `playback.cjs` | The order, the steps and the clock of a timelapse |
 | `dist/live.js` | The city in pieces, movements, cranes and dust |
-| `dist/traffic.js` | Courses of the boats and cars on the bridges |
+| `dist/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
+| `dist/rails.js` | Elevated lines, stations and trains for live updates |
+| `dist/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |

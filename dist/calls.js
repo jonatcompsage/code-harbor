@@ -21,13 +21,13 @@ const loads={
   car:{name:'Car',text:'a small read'}
 };
 const segments=url=>url.replace(/\$\{[^}]*\}/g,'{}').split('/').filter(Boolean).map(s=>/[{<:]/.test(s)?'{}':s.toLowerCase());
-// True when a called address could be this endpoint. Either one may carry a base
+// How well a called address fits this endpoint, or 0. Either one may carry a base
 // path that the other leaves out.
 function sameCall(route,call){
-  const n=Math.min(route.length,call.length);if(!n||Math.abs(route.length-call.length)>2)return false;
-  let named=0;
-  for(let i=1;i<=n;i++){const a=route[route.length-i],b=call[call.length-i];if(a==='{}'||b==='{}')continue;if(a!==b)return false;named++}
-  return named>0
+  const n=Math.min(route.length,call.length);if(!n||Math.abs(route.length-call.length)>2)return 0;
+  let named=0,same=0;
+  for(let i=1;i<=n;i++){const a=route[route.length-i],b=call[call.length-i];if(a===b)same++;if(a==='{}'||b==='{}')continue;if(a!==b)return 0;named++}
+  return named?same:0
 }
 // The text of an endpoint: from its route to the next one, or to the end of its function.
 function routeText(text,line,next){
@@ -36,8 +36,19 @@ function routeText(text,line,next){
   const body=text.slice(at,Math.min(end,at+7000)),stop=/\n(?:async def |def )[^\n]*[\s\S]*?\n(?=\S)(?![)\]])/.exec(body);
   return stop?body.slice(0,stop.index+stop[0].length):body
 }
-const verbAt=/\b(?:method\s*:\s*["'`](\w+)|(?:api|http|client|axios|request|ky)?\.?(get|post|put|patch|delete|del)(?:Json|JSON|Form)?\s*(?:<[^>()]*>)?\()/i;
-function weigh(api,files,facts,slowAt){
+// The statement around a line, up to eight lines each way.
+function statementAt(lines,i){
+  let a=i,b=i;const ends=l=>/[;]\s*$|^\s*$/.test(l||'');
+  while(a>0&&i-a<8&&!ends(lines[a-1]))a--;
+  while(b<lines.length-1&&b-i<8&&!ends(lines[b]))b++;
+  return [lines.slice(a,i+1).join('\n'),lines.slice(i,b+1).join('\n')]
+}
+const methodIn=/\bmethod\s*:\s*["'`](\w+)/i,verbIn=/\b(get|post|put|patch|delete|del)\w*\s*(?:<[^()]*>)?\(/gi;
+function verbOf(before,after){
+  const named=methodIn.exec(after)||methodIn.exec(before);
+  return (named?.[1]||[...before.matchAll(verbIn)].at(-1)?.[1]||'get').toUpperCase().replace(/^DEL$/,'DELETE')
+}
+function weighApi(api,files,facts,slowAt){
   const byFile=new Map(),asks=e=>/^(?:POST|PUT|ANY)$/.test(e.method)||/search|similar|ask|answer|chat/i.test(e.url);for(const e of api.endpoints){if(!byFile.has(e.path))byFile.set(e.path,[]);byFile.get(e.path).push(e.line)}
   const first=(list,text)=>{for(const [test,why] of list)if(test.test(text))return why;return ''};
   for(const e of api.endpoints){
@@ -52,10 +63,11 @@ function weigh(api,files,facts,slowAt){
   for(const [path] of api.callers){
     const lines=(files.get(path)?.text||'').split('\n');
     for(const c of facts.get(path)?.calls||[]){
-      const call=segments(c.url),hits=routes.filter(([,r])=>sameCall(r,call));if(!hits.length)continue;
-      const near=lines.slice(Math.max(0,c.line-2),c.line+3).join('\n'),m=verbAt.exec(near),verb=(m?.[1]||m?.[2]||'get').toUpperCase().replace(/^DEL$/,'DELETE');
-      const exact=hits.filter(([e])=>e.method===verb),use=exact.length?exact:hits,full=Math.max(...use.map(([,r])=>r.length===call.length?1:0)),best=use.filter(([,r])=>!full||r.length===call.length);
-      const often=/\b(?:refetchInterval|setInterval|useInterval|pollingInterval)\b/.test(lines.slice(Math.max(0,c.line-4),c.line+8).join('\n'))?3:1;
+      const call=segments(c.url),fits=routes.map(([e,r])=>[e,r,sameCall(r,call)]).filter(f=>f[2]);if(!fits.length)continue;
+      const [before,after]=statementAt(lines,c.line-1),verb=verbOf(before,after);
+      // The same verb first, then the closest address.
+      const use=fits.some(([e])=>e.method===verb)?fits.filter(([e])=>e.method===verb):fits,top=Math.max(...use.map(f=>f[2]-(f[1].length===call.length?0:.5))),best=use.filter(f=>f[2]-(f[1].length===call.length?0:.5)===top);
+      const often=/\b(?:refetchInterval|setInterval|useInterval|pollingInterval)\b/.test(before+after)?3:1;
       for(const [e] of best)e.uses+=often/best.length
     }
   }
@@ -63,4 +75,14 @@ function weigh(api,files,facts,slowAt){
   for(const e of api.endpoints)load[e.load]+=.35+e.uses;
   return load
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={weigh,loads,sameCall,segments};
+// Calls to a model provider. Prompts are big and answers take a while. Embeddings
+// are quick, and a streamed answer rides the train.
+const streamed=/\bstream\s*[=:]\s*(?:True|true)\b|\.(?:messages|responses|completions)\.stream\(|converse_stream|ConverseStream|invoke_model_with_response_stream|InvokeModelWithResponseStream|\b(?:streamText|astream|stream_text)\b/;
+function weighModels(llm,files){
+  const paths=new Set([...llm.gateways,...llm.callers]),load={train:0,trailer:0,truck:0,bus:0,van:0,car:0},embeds=llm.models.filter(m=>m.kind==='embed'&&m.roles.size).length,asks=llm.models.filter(m=>m.kind!=='embed'&&m.roles.size).length;
+  const calls=Math.max(1,paths.size),quick=embeds?calls*embeds/Math.max(1,embeds+asks):0,slow=calls-quick;
+  load.trailer=slow*.55;load.bus=slow*.45;load.van=quick;
+  for(const p of paths)if(streamed.test(files.get(p)?.text||''))load.train++;
+  return load
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={weighApi,weighModels,loads,sameCall,segments};

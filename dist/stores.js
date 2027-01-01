@@ -3,7 +3,7 @@
 // belongs. Databases and Amazon stores have theirs on the water. Browser storage
 // and local files have theirs on the island whose code uses them.
 const holds=new Set(['database','s3','dynamo','mongo','redis','search','browser','disk']);
-const dockedAt=s=>s.home!=='island'&&s.key!=='docker'&&s.key!=='llm';
+const dockedAt=s=>s.home!=='island'&&s.key!=='docker'&&!s.at;
 // Words painted on a wall or a hull. `face` is the side it reads from, 1 for +Z.
 function lettering(m,text,x,y,z,s,tint,face=1,mat=MAT.sign){
   const left=-(text.length*6-1)*s/2;

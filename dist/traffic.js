@@ -31,8 +31,9 @@ function seaMap(world){
   for(const s of world.spans.values())if(s.a&&s.b)along([s.a,s.b],11,0);
   for(const d of world.docks.values())if(d.a)along([d.a,[d.a[0]+d.out[0]*30,d.a[1]+d.out[1]*30]],11,0);
   if(!world.spans.size){const g=gate(world);along([g.a,g.b],11,0)}
-  const bed=world.bed,[tx,tz]=home.at(home.plan.maxX,0),isle=bed?[tx+44,tz-62]:[tx+30,tz+46];
-  if(bed){along([bed.a,[bed.x,bed.z]],14,0);for(let x=bed.x;x<=bed.x+bed.length;x+=9)for(let z=bed.z-bed.deep/2;z<=bed.z+bed.deep/2;z+=9)near(x,z,17,0)}
+  const beds=[...world.beds?.values()||[]],used=beds.filter(b=>b.bridged),[tx,tz]=home.at(home.plan.maxX,0),isle=used.length?[tx+44,tz-62]:[tx+30,tz+46];
+  for(const b of used)along([b.a,[b.x,b.z]],14,0);
+  for(const b of beds)along([bedSpot(b,b.length*.28,0),bedSpot(b,b.length*.72,0)],Math.max(b.deep,b.length*.3)*1.12+7,0);
   near(...isle,18,0);
   const ports=[...(world.ports||new Map()).values()];
   for(const p of ports){near(p.x,p.z,p.R+8,0);along([p.shore,[p.x,p.z]],11,0);for(const a of p.anchors||[])near(a.x,a.z,a.l*.55+8,0)}
@@ -48,7 +49,7 @@ function seaMap(world){
   // and the open sea at both ends.
   const stop=(x,z,kind)=>{const k=openAt(map,x,z,70);if(k>=0&&!map.stops.some(s=>s.k===k))map.stops.push({k,kind})};
   for(const p of ports)for(const a of [.9,-.9])stop(p.x+Math.cos(p.turn+a)*(p.R+22),p.z+Math.sin(p.turn+a)*(p.R+22),'terminal');
-  stop(isle[0]+26,isle[1]-14,'monument');if(bed)stop(bed.x+bed.length+26,bed.z,'models');
+  stop(isle[0]+26,isle[1]-14,'monument');for(const b of used)stop(...bedSpot(b,b.length+26,0),'models');
   world.islands.forEach((i,n)=>{const ring=rings[n],[a,b,c,d]=i.box,x=(a+b)/2,z=(c+d)/2;for(const t of [.06,.2,.36,.52,.68,.84]){const p=ring[Math.floor(ring.length*t)],l=Math.hypot(p[0]-x,p[1]-z)||1;stop(p[0]+(p[0]-x)/l*30,p[1]+(p[1]-z)/l*42,'shore')}});
   stop(x2-16,(home.box[2]+home.box[3])/2+30,'sea');stop(x2-30,z2-40,'sea');stop(x1+20,z2-30,'sea');
   return map
@@ -99,7 +100,7 @@ function pointOn(way,d){
 // look for a new way when the water around them has changed.
 function launch(scene){
   const {harbor,grid:world}=scene,fleet=harbor.fleet??=new Map();
-  const sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),[...world.spans.values()].map(s=>[s.a,s.b]),[...(world.ports||new Map()).values()].map(p=>[p.x,p.z,p.anchors?.length]),world.docks.size,!!world.bed]);
+  const sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),[...world.spans.values()].map(s=>[s.a,s.b]),[...(world.ports||new Map()).values()].map(p=>[p.x,p.z,p.anchors?.length]),world.docks.size,[...world.beds?.values()||[]].map(b=>[b.x,b.z,b.length,b.bridged])]);
   if(harbor.sign!==sign){harbor.sign=sign;harbor.map=null;for(const b of fleet.values())b.way=null}
   for(const key of fleet.keys())if(!scene.pieces.has(key))fleet.delete(key);
   if(!fleet.size)harbor.map=seaMap(world);
@@ -190,9 +191,10 @@ function rideOf(kind,seed){
   return {name,tint,size:kind==='car'||kind==='van'?1.3:1.1}
 }
 // Each shape is built once, then copied to where it is needed.
-function shapeOf(name,tint,lit){
-  const id=name+tint+(lit?'n':'d')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
-  const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name];draw(m,tint,lit);
+function shapeOf(name,tint,lit,far=false){
+  const id=name+tint+(lit?'n':'d')+(far?'f':'')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
+  const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name],tall={car:.95,van:1.3,bus:1.5,truck:1.9,trailer:2}[rides[name].kind];
+  if(far)m.box(0,.2,0,long,tall,wide,name==='bus'?0xe9ebea:tint);else draw(m,tint,lit);
   if(lit)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
   raw=m.raw.slice(0,m.n);if(models.size>400)models.clear();models.set(id,raw);return raw
 }
@@ -227,23 +229,24 @@ function lanesOf(way,width,load,busy,key){
   }
   return lanes.filter(l=>l.list.length)
 }
-function carsMesh(scene,fix,clock,lit){
+// `seen` says whether a spot is in the picture, and close enough for detail.
+function carsMesh(scene,fix,clock,lit,seen=null){
   const world=scene.grid,roads=[];if(!world.islands?.length)return null;
   const calls=s=>s.callers.reduce((n,c)=>n+c[1].length,0);
   for(const s of fix?.spans||[])if(!scene.moves.has('span '+s.key))roads.push([s,carWay(world,s),s.width,s.api?.load||{car:1},clamp(calls(s)/6,.45,1.7),s.key]);
-  // Prompts are big and answers take a while.
-  if(fix?.trunk&&!scene.moves.has('trunk'))roads.push([fix.trunk,trunkWay(world,fix.trunk),fix.trunk.width*.8,{trailer:3,truck:2,bus:2,car:3},1.2,'trunk']);
+  for(const t of fix?.trunks||[])if(!scene.moves.has(t.key))roads.push([t,trunkWay(world,t),t.width*.8,t.llm.load||{trailer:1,bus:1},clamp(.5+t.llm.callers.length/25,.6,1.4),t.key]);
   if(!roads.length)return null;
-  const want=roads.reduce((n,[,way,,,busy])=>n+way.length*2/17*busy,0),thin=Math.max(.1,Math.min(10,Math.floor(3600/want))/10);
+  const want=roads.reduce((n,[,way,,,busy])=>n+way.length*2/17*busy,0),thin=Math.max(.1,Math.min(10,Math.floor(9000/want))/10);
   const m=new Mesh();m.dynamic=true;
   for(const [s,way,width,load,busy,key] of roads){
     if(s.lanes?.thin!==thin||s.lanes.city!==city)s.lanes={thin,city,list:lanesOf(way,width,load,busy*thin,key)};
     for(const {side,off,pace,list} of s.lanes.list)for(const v of list){
       const d=((clock*pace+v.at)%way.length+way.length)%way.length,size=clamp(Math.min(d,way.length-d)/3,0,1)*v.size;if(size<.05)continue;
       const [x,z,turn,up]=pointOn(way,side>0?d:way.length-d);
-      stamp(m,shapeOf(v.name,v.tint,lit),x-Math.sin(turn)*off*side,up+.27,z+Math.cos(turn)*off*side,turn+(side>0?0:Math.PI),size)
+      const near=seen?seen(x,z):2;if(!near)continue;
+      stamp(m,shapeOf(v.name,v.tint,lit,near<2),x-Math.sin(turn)*off*side,up+.27,z+Math.cos(turn)*off*side,turn+(side>0?0:Math.PI),size)
     }
-    if(s.api?.load?.train)trainMesh(m,s,way,clock,lit)
+    if(load.train)trainMesh(m,s,load,way,clock,lit,seen)
   }
   return m.done()
 }

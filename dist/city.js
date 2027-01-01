@@ -258,6 +258,11 @@ class HarborRenderer{
     const rel=sub(p,this.eye),d=-dot(rel,this.back);
     return [this.cx+dot(rel,this.right)*this.f/d,this.cy-dot(rel,this.up)*this.f/d,d];
   }
+  // 0 outside the picture, 1 far away, 2 near enough to see details.
+  seen(x,z){
+    const [u,v,d]=this.project([x,4,z]),edge=this.f*9/Math.max(d,1);
+    return d<1||u<-edge||u>this.w+edge||v<-edge||v>this.h+edge?0:d>340?1:2
+  }
   pick(x,y,lots){
     const ray=norm(add(add(mul(this.right,(x-this.cx)/this.f),mul(this.up,(this.cy-y)/this.f)),mul(this.back,-1)));
     let best=Infinity,chosen=null;

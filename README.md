@@ -79,7 +79,21 @@ You can start with an empty folder. The first building goes up when you save the
 - A building under a crane is a file that is still being written. Longer files go up in up to four steps.
 - It reads your real files and writes nothing. At the end the city is the same as the normal one.
 
-Boats and the cars on the bridges always move, unless your computer is set to reduce motion. Boats are scenery. A bridge has more cars when more lines of code call its API.
+Boats and the cars on the bridges always move, unless your computer is set to reduce motion. Boats are scenery.
+
+**What drives over a bridge** shows what its calls are like:
+
+| On the bridge | The call |
+| --- | --- |
+| Cars, scooters | Small reads |
+| Vans, pickups | Small changes |
+| Buses | Small, but slow: it waits for a model or another program |
+| Trucks | Big: a file, or up to thousands of records |
+| Tractor trailers | Big and slow. They hold up the traffic behind them |
+| Elevated train | Live updates: server-sent events, WebSockets, webhooks or a streamed answer |
+
+- More vehicles mean more places in the code that make the call. Calls repeated on a timer count three times.
+- These are estimates, read from the code. Nothing is measured. Click a bridge to see the reason for each endpoint.
 
 ## Run it with Node.js
 
@@ -262,13 +276,15 @@ When a project has a server with recognizable API routes, the map splits into is
 | Bridge type | Arch or truss: read only. Towers with hanging cables: reads and writes. Masts with straight cables: streaming |
 | Bridge design, paint and night lights | Only there to tell bridges apart |
 | Lamps on a bridge | The code behind it can reach a language model |
-| Landing on the far shore | An API that nothing on the map calls |
-| Thick bridge | Calls to the model provider, such as Bedrock. It widens with the number of files that use the model client |
+| Landing on the far shore | An API of a project where no call to any API was found. Otherwise, an API that nothing calls is left out |
+| Thick bridge | Calls to a model provider. Each one has its own island: Bedrock, OpenAI ("Sam Altman Island"), Grok, Anthropic and others. A provider that nothing calls is not on the map. The bridge widens with the number of files that use the model client |
 | Organ, columned hall, pagoda, field of bars | Opus, Sonnet, Haiku and embedding models. Other models are crystals |
 | Flags and plinth steps | Jobs the code gives a model, and its major version |
 | Purple ring | Reused code. Copies share one design, and code imported from another island is modeled again where it is used |
 
 Click a bridge to list its endpoints, callers and server files. Click a landmark to see where the model is set and used. Find file also finds APIs and models. Turn Connections off to hide the names and purple rings.
+
+A call is an import of the provider's library that the code uses, or a request to its address. That includes an OpenAI client pointed at another provider, and names such as `xai/grok-4` in LiteLLM. Comments, tests, price lists and borrowed type names don't count. Neither does a call that only a setting turns on: click the island to see where that switch is. An address that is put together while the program runs can be missed.
 
 Connections are read from the text of the code. FastAPI, Flask, Express and similar routers, Next.js, NestJS, Spring and common Go routers are recognized. URLs built at run time, calls made through a queue and routes in other frameworks can be missed. A project with no recognized routes keeps the single island and bridge.
 
