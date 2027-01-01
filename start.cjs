@@ -7,7 +7,7 @@ const { randomBytes } = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
 const { skipFolder, allowedSource, snapshotLimits, readBatch } = require('./dist/project.js');
 
-const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--no-open]';
+const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--no-open]';
 const maxFilesAllowed = 3000;
 
 // Every other budget grows in step with the file limit.
@@ -329,15 +329,20 @@ function openBrowser(url) {
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
   if (!args.length || args[0].startsWith('--')) throw Error(usage);
-  let count = 0, activity = null, maxFiles, open = true;
+  // The Docker image sets both. Elsewhere only this computer can open the map.
+  const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';
+  let count = 0, activity = null, maxFiles, open = !process.env.CODE_HARBOR_HOST;
+  let port = Number(process.env.CODE_HARBOR_PORT || 0);
   for (let i = 1; i < args.length; i++) {
     if (args[i] === '--no-open') { open = false; continue; }
     const name = args[i], arg = args[++i];
     if (name === '--history' && /^\d+$/.test(arg)) count = Number(arg);
     else if (name === '--max-files' && /^\d+$/.test(arg)) maxFiles = Number(arg);
     else if (name === '--activity' && arg) activity = path.resolve(arg);
+    else if (name === '--port' && /^\d+$/.test(arg)) port = Number(arg);
     else throw Error(usage);
   }
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('The port must be 0 to 65535.');
   const project = await monitor(args[0], count, activity, maxFiles);
   const { server, prefix } = createServer(project);
   const { current, history } = project.snapshot(true);
@@ -350,8 +355,13 @@ async function main(args) {
       : 'Add --max-files ' + all + ' to include them.'));
   }
   if (project.tracked && !count) console.log('Add --history 5 to put recent commits on the timeline.');
-  server.on('error', error => { console.error(error.message); process.exitCode = 1; });
-  server.listen(0, '127.0.0.1', () => {
+  server.on('error', error => {
+    console.error(error.code === 'EADDRINUSE' ? 'Port ' + port + ' is in use. Choose another with --port.' : error.message);
+    process.exitCode = 1;
+  });
+  // As the first process in a container, Node ignores Ctrl+C unless told to stop.
+  if (process.pid === 1) for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
+  server.listen(port, listenOn, () => {
     const url = 'http://127.0.0.1:' + server.address().port + prefix;
     console.log('Open ' + url);
     console.log('Keep this address private. Press Ctrl+C to stop.');

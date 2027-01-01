@@ -39,7 +39,15 @@ async function commandLine(root) {
   assert.equal(quiet.url, null);
   assert.match(quiet.out, /2 Git revisions/);
   assert.match((await launch('--max-files')).out, /Code Harbor — node start\.cjs/);
-  console.log('PASS command line, browser launch, --no-open, --max-files');
+  const probe = require('node:net').createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  assert.match((await launch('--no-open', '--port', String(port))).out, /is in use\. Choose another with --port/);
+  probe.close();
+  await once(probe, 'close');
+  assert.match((await launch('--no-open', '--port', String(port))).out, new RegExp('Open http://127\\.0\\.0\\.1:' + port + '/'));
+  assert.match((await launch('--port', '70000')).out, /The port must be 0 to 65535/);
+  console.log('PASS command line, browser launch, --no-open, --max-files, --port');
 }
 
 async function test() {

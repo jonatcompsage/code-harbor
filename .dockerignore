@@ -1,0 +1,9 @@
+# Only the app's own files go into the image. Anything else in this folder stays
+# out of it, such as projects kept here for reference and their keys.
+*
+!package.json
+!start.cjs
+!dist/*.js
+!dist/*.html
+!dist/*.css
+!dist/*.svg
