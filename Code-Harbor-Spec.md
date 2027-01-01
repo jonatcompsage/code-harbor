@@ -166,7 +166,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
 | `web/app.js` | Camera, picking, inspector, search and timeline |
 | `web/sound.js` | Sounds for changes, made in the browser, and the switch that mutes them |
-| `web/flight.js` | The helicopter tour: its loop around and over the city, and how the camera joins it |
+| `web/flight.js` | The helicopter tour: its loop around and over the city, and how the camera joins it. Also the ride behind the car of the city |
 | `web/photo.js` | A photo of the view, with or without names and single islands, to save or copy |
 | `web/feed.js` | Frames and changes: what every source sends |
 | `web/sources.js` | The local reader and folders opened in the browser |
@@ -191,7 +191,8 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/live.js` | The city in pieces, movements, cranes and dust |
 | `web/wreck.js` | Demolition, rubble and the bulldozer |
 | `web/land.js` | Land bridges to islands that no API bridge reaches: their place, shape, road and list of shared code |
-| `web/patrol.js` | Police cars for code that guards something, the Batmobile in Gotham, and the streets they go round |
+| `web/patrol.js` | Police cars for code that guards something, and the streets that they and the car of the city go round |
+| `web/cars.js` | The car each city is known for: a cab, the Batmobile, a steam carriage and a hover car |
 | `web/roads.js` | The ways from each bridge into the streets, for the paving and the cars |
 | `web/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
 | `web/rails.js` | Elevated lines, stations and trains for live updates |

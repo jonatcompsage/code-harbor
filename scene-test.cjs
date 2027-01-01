@@ -287,7 +287,7 @@ async function check() {
     {
       const texts={...shop,'server/login.js':"const bcrypt=require('bcrypt');module.exports=bcrypt;"},files=new Map(Object.entries(texts).map(([p,t])=>[p,sourceFile(p,t)])),links=connect(files),world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links),lots=buildLots(world,[{files}],0,links);
       const cars=patrolsFor(world,lots,fix.spans),again=patrolsFor(world,lots,fix.spans);
-      assert.deepEqual(cars.map(c=>c.key+c.cars),city.nightCar?['police2','night car1']:['police2']);cars.forEach((c,i)=>assert.equal(c.way,again[i].way));
+      assert.deepEqual(cars.map(c=>c.key+c.cars),['police2','own car1']);cars.forEach((c,i)=>assert.equal(c.way,again[i].way));
       for(const c of cars)for(let d=0;d<c.way.length;d+=1){const [x,z]=pointOn(c.way,d);for(const l of lots){const u=x-l.x,v=z-l.z,a=Math.cos(l.turn),b=Math.sin(l.turn);assert(Math.abs(u*a+v*b)>5.4*l.sx||Math.abs(v*a-u*b)>5.2*l.sz,c.key+' drives through '+l.path)}}
       assert.equal(patrolsFor(world,lots.filter(l=>l.path!=='server/login.js'),fix.spans).some(c=>c.key==='police'),false)
     }
@@ -450,6 +450,51 @@ async function check() {
     applyBatch({files,title:'a',skipped:0},false);check();render=draw;openTest()
   }`);
   console.log('PASS helicopter: a closed loop above every roof, a smooth start, and it ends when the camera is moved');
+  // The camera rides right behind the car of the city, and never through a wall.
+  run(`{
+    openTest();closePanel();endFlight();carsShown=()=>true;
+    {
+      const draw=render;render=()=>view.camera(cam,...lensShift());const p=ownCar(),L=p.way.length,round=L/p.pace;let was=null,most=0;
+      for(let i=0;i<=3000;i++){
+        const clock=i/3000*round,at=rideView(p,clock),[x,z]=pointOn(p.way,gone(p,0,clock));view.camera(at,0,0);
+        const [u,v,d]=view.project([x,1.5,z]),e=view.eye;most=Math.max(most,Math.abs(u-view.cx)/view.f);assert(d>5&&d<18&&Math.abs(v-view.cy)<view.h*.3,'the car is at '+[u,v,d].map(Math.round));
+        for(const l of lots)if(l.file&&l.flat)assert(Math.abs(l.x-e[0])>5.9*l.sx||Math.abs(l.z-e[2])>5.5*l.sz,'in the wall of '+l.path);
+        if(was)assert(Math.hypot(...sub(e,was))<1,'the ride jumps');was=e
+      }
+      assert(most<.19,'the car leaves a narrow picture: '+most.toFixed(2));
+      let now=performance.now()+1000;const go=seconds=>{for(let i=0;i<seconds*30;i++)tick(now+=1000/30)},near=()=>{const at=rideView(ownCar(),now/1000);return Math.hypot(...sub(cameraEye(),add(at.target,[Math.sin(at.az)*Math.cos(at.el)*at.dist,Math.sin(at.el)*at.dist,Math.cos(at.az)*Math.cos(at.el)*at.dist])))};
+      const before=cameraEye();ride();assert(flight.car);flight.start=now;tick(now+=33);assert(Math.hypot(...sub(cameraEye(),before))<4,'the start jumps');go(4);assert(near()<.01);go(round);assert(near()<.01);
+      // From the car to the helicopter and back, and a click or a key to get out.
+      takeOff();assert(flight&&!flight.car);ride();assert(flight.car);go(1);
+      // The button and Esc zoom back out to the whole city.
+      ride();assert.equal(flight,null);const all=openingView();assert(transition&&Math.abs(transition.to.dist-all.dist)<1);go(1);assert(Math.abs(cam.dist-all.dist)<1);
+      for(const act of [()=>zoom(.8),()=>pan(5,5),()=>home(),()=>openFile(lots.find(l=>l.file).path)]){ride();go(.2);assert(flight.car);act();assert.equal(flight,null)}
+      closePanel();
+      // A timelapse lays new streets, so the ride waits until it is paused or done.
+      building={held:false,back:false,over:false,empty:false};ride();assert.equal(flight,null);showFilm();assert($('along').disabled);building.held=true;showFilm();assert(!$('along').disabled);ride();assert(flight.car);go(.1);assert(flight);building.held=false;go(.1);assert.equal(flight,null);building=null;
+      // While the city grows, the car someone rides with keeps to its round.
+      const names=[...active().files.keys()],more=new Map([...active().files,...Array.from({length:30},(_,i)=>['src/more/n'+i+'.js',sourceFile('n.js','x = 1\\n'.repeat(40+i*5))])]);
+      ride();go(4);const way=flight.way,grown=grid.beats,old=grown.get('own car');applyBatch({files:more,title:'more',skipped:0},true);go(.1);assert(flight?.car);
+      if(grid.beats===grown&&stillOpen(old,cornersOf(grid.islands[0].plan,[])))assert(flight.way===way||flight.way.length>way.length*2);
+      // A change that closes nothing leaves the car where it is.
+      const now2=flight.way;grid.beats.get('own car').sign='';updateScene();go(.1);assert.equal(flight.way,now2);
+      const open=cornersOf(grid.islands[0].plan,[]),trip=grid.beats.get('own car');assert(stillOpen(trip,open)&&!stillOpen(trip,open.filter(c=>c!==open.find(o=>o.id===trip.past[1].id))));endFlight();openTest();
+      // Data takes the cars off the streets.
+      $('flow').checked=true;$('flow').onchange();ride();assert(flight&&!$('flow').checked);$('flow').checked=true;go(.1);assert.equal(flight,null);$('flow').checked=false;$('flow').onchange();
+      // Every city puts its own car in the same place, and a ride goes on behind it.
+      const own=Object.keys(cities).find(k=>cities[k]===city),looks=new Set();ride();go(4);const spot=cameraEye();
+      for(const key of Object.keys(cities)){
+        setCity(key);tick(now);assert(flight.car);assert(Math.hypot(...sub(cameraEye(),spot))<.01,'the ride jumps in '+key);assert(icons[city.ownCar.icon]&&rides[city.ownCar.ride]);
+        for(const lit of [false,true])for(const far of [false,true]){const raw=shapeOf(city.ownCar.ride,city.ownCar.tint,lit,far);let long=0,wide=0,low=9,high=0;for(let k=0;k<raw.length;k+=STRIDE){assert(Number.isFinite(raw[k]+raw[k+1]+raw[k+2]+raw[k+3]));long=Math.max(long,Math.abs(raw[k]));wide=Math.max(wide,Math.abs(raw[k+2]));low=Math.min(low,raw[k+1]);high=Math.max(high,raw[k+1])}assert(long<3&&wide<1.15&&low>-.03&&high<3.1,key+' car '+[long,wide,low,high].map(v=>v.toFixed(2)))}
+        looks.add(shapeOf(city.ownCar.ride,city.ownCar.tint,false).length);
+        for(let c=0;c<9;c+=.13){const m=new Mesh();drivePatrols(m,fix.patrols,c,false,null);assert(m.raw.slice(0,m.n).every(Number.isFinite))}
+      }
+      assert.equal(looks.size,Object.keys(cities).length);setCity(own);endFlight();
+      render=draw
+    }
+    openTest()
+  }`);
+  console.log('PASS ride along: right behind the car of every city, out of the walls, and back out to the whole city');
   // A photo centers the city, then leaves the screen as it was.
   let shots = 0; const pen = ctx.drawImage; ctx.drawImage = () => shots++;
   run(`{

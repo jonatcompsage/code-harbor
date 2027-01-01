@@ -114,6 +114,7 @@ function closeFilm(){
   if(had)applyBatch(whole,false,before.slice(0,-1))
 }
 function showFilm(){
+  showFlight();
   const now=film?.about(),running=!!now&&!now.held&&!(now.back?now.empty:now.over);
   $('film').hidden=!stage;$('playFilm').setAttribute('aria-pressed',String(stage));if(!stage)return;
   const text=!now?'Timelapse · '+(whole||frames.at(-1)).files.size+' files':now.back&&now.empty?'Taken down · '+now.of+' files':now.over?'Built · '+now.of+' files'+(origin?.live?' · following changes':''):

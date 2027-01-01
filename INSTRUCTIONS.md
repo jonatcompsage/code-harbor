@@ -239,6 +239,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Move the map | W A S D |
 | Return to the skyline | H |
 | Fly around and over the city, round after round | The helicopter at the right, or F. Drag, zoom or press Esc to take over |
+| Ride right behind the car of the city | The gold button at the right, or C. Use it again, or Esc, to zoom back out |
 | Take a photo of the view, to save or copy | The camera at the right, or P |
 | Turn sounds on, or mute them | The speaker at the right, or M |
 | Leave an island out of the photo | Its switch under **Islands in the photo**. The map itself stays as it is |
@@ -421,7 +422,7 @@ Cars stay on the streets, the waterfront and the bridges. Those that cross a bri
 - More vehicles mean more places in the code that make the call. Calls repeated on a timer count three times.
 - These are estimates, read from the code. Nothing is measured. Click a bridge to see the reason for each endpoint.
 
-### Police cars and the Batmobile
+### Police cars, and the car of the city
 
 Two police cars with flashing lights go round the streets when the code guards something. They pass close to the buildings that do it:
 
@@ -433,7 +434,9 @@ Two police cars with flashing lights go round the streets when the code guards s
 | Secrets | encryption, signatures, random keys |
 | Safe requests | CSRF checks, a content security policy |
 
-A word in a comment doesn't count, and neither do tests and docs. In Gotham, one Batmobile also drives around the main island at all hours, whatever the code does.
+A word in a comment doesn't count, and neither do tests and docs.
+
+One more car drives around the main island at all hours, whatever the code does: a yellow cab in New York, the Batmobile in Gotham, a steam carriage in Steampunk and a hover car in Cyberpunk. Click the gold button at the right to ride behind it. When you choose another city on the way, its car takes over. A running timelapse keeps changing the streets, so pause it first.
 
 ## Xcode targets
 

@@ -14,6 +14,8 @@ cities['new-york']={
     night:{sunTone:[.3,.36,.55],zenith:[.012,.02,.05],horizon:[.06,.085,.15],glow:[.05,.05,.09],skyFill:[.1,.13,.22],groundFill:[.05,.055,.08],deep:[.006,.018,.035]}
   },
   police:0xf1f3f4,
+  // The car to ride behind, from cars.js.
+  ownCar:{ride:'cab',tint:0xf5b81f,icon:'car',name:'yellow cab'},
   ground:{land:0x4e5b3b,uiLand:0x536140,walk:0x8f8b83,road:0x3f434a,avenue:0x363a41,line:0xb79a5c,quay:0x9c968a,wall:0x5c5a55,lawn:0x4d6a35,path:0xa89a7c,sand:0xb7a684,deck:0x7f6a54,far:0x65684f},
   // Units along the island (block) and across it (row). The island bends by
   // `bend` radians either way. A diagonal avenue cuts through larger grids.

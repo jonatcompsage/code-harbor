@@ -14,7 +14,7 @@ cities.steampunk=(base=>({
     day:{sunTone:[2.35,1.6,.92],zenith:[.3,.25,.165],horizon:[.7,.51,.27],glow:[.9,.42,.12],skyFill:[.34,.31,.27],groundFill:[.22,.17,.13],deep:[.03,.058,.052],grade:[.84,1,.26],air:[.5,.42,.34],rooms:[.17,.27,.2],hood:[.34,.55,0]},
     night:{sunTone:[.34,.32,.36],zenith:[.016,.016,.022],horizon:[.1,.068,.042],glow:[.04,.02,0],skyFill:[.14,.125,.13],groundFill:[.085,.068,.058],deep:[.009,.018,.02],grade:[.92,.96,1],air:[.8,.32,.7],rooms:[.18,.3,.22],hood:[.34,.4,0]}
   },
-  police:0x27343c,
+  police:0x27343c,ownCar:{ride:'steamer',tint:0x7c3a24,icon:'car',name:'steam carriage'},
   ground:{water:0x4f6f66,land:0x5b5a38,uiLand:0x605f3e,walk:0x8a7a66,road:0x4b423b,avenue:0x423a34,line:0x9a7a48,quay:0x86705a,wall:0x57483c,lawn:0x5d6332,path:0x9c8258,sand:0xa48c5e,deck:0x6e4f35,shed:0x8a5a42,shedRoof:0x4d6a60,far:0x6a5f45},
   lamps:{gap:7.4,tint:0xffd9a0,post:0x2c2622,make:gasLamp},
   carriage:steamCarriage,farTower:farSpires,

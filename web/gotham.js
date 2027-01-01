@@ -10,7 +10,7 @@ cities.gotham=(base=>({
     day:{sunTone:[1.02,1,1],zenith:[.05,.066,.088],horizon:[.14,.172,.21],glow:[.1,.08,.04],skyFill:[.3,.36,.45],groundFill:[.15,.145,.15],deep:[.02,.034,.043],strip:[.34,.22,.055],grade:[.74,.82,.7],air:[1,.36,.9]},
     night:{sunTone:[.24,.28,.38],zenith:[.008,.011,.018],horizon:[.036,.045,.062],glow:[0,0,0],skyFill:[.095,.115,.16],groundFill:[.06,.058,.066],deep:[.006,.011,.017],strip:[.05,.032,.008],grade:[.74,.86,1],air:[1,.34,1]}
   },
-  police:0x1c222a,nightCar:0x171a20,
+  police:0x1c222a,ownCar:{ride:'night',tint:0x171a20,icon:'bat',name:'Batmobile'},
   ground:{water:0x2a3a44,land:0x3a4038,uiLand:0x3c433c,walk:0x5f6164,road:0x26292e,avenue:0x202328,line:0x77694a,quay:0x63635f,wall:0x35373a,lawn:0x363f31,path:0x5d584d,sand:0x55534b,deck:0x4a4138,shed:0x6b655b,shedRoof:0x3a4346,far:0x33383a},
   lamps:{gap:7.4,tint:0xffb257,post:0x191c20},
   signal:{tint:0xffe6ae},

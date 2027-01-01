@@ -205,9 +205,10 @@ function rideOf(kind,seed){
 // Each shape is built once, then copied to where it is needed.
 function shapeOf(name,tint,lit,far=false){
   const coach=city.carriage&&rides[name].kind==='car'&&name!=='scooter',id=(coach?'coach':name)+tint+(lit?'n':'d')+(far?'f':'')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
-  const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name],tall={car:.95,van:1.3,bus:1.5,truck:1.9,trailer:2,police:1.2,night:1}[rides[name].kind];
+  const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name],tall=rides[name].tall??{car:.95,van:1.3,bus:1.5,truck:1.9,trailer:2,police:1.2}[rides[name].kind];
   if(far)m.box(0,.2,0,long,tall,wide,name==='bus'?0xe9ebea:tint);else if(coach)city.carriage(m,0,0,tint);else draw(m,tint,lit);
-  if(lit)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
+  // A car with `lights:0` has its own.
+  if(lit&&lights!==0)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
   raw=m.raw.slice(0,m.n);if(models.size>400)models.clear();models.set(id,raw);return raw
 }
 function stamp(m,raw,x,y,z,turn,k){

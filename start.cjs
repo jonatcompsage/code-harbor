@@ -64,6 +64,7 @@ const siteFiles = {
   'github.js': 'text/javascript',
   'session.js': 'text/javascript',
   'flight.js': 'text/javascript',
+  'cars.js': 'text/javascript',
   'photo.js': 'text/javascript',
   'sound.js': 'text/javascript',
   'app.js': 'text/javascript'

@@ -1,7 +1,7 @@
 'use strict';
 // Police cars, for code that guards something: passwords, SSH, signing in, and
-// secrets. Two of them go round the streets by its buildings. In Gotham the
-// Batmobile is out as well, at all hours, whatever the code does.
+// secrets. Two of them go round the streets by its buildings. The car
+// the city is known for, from cars.js, is out as well, whatever the code does.
 //
 // What counts: a library the file imports, or words in its code. Comments and
 // patterns to search for are left out, and so are tests and docs.
@@ -64,7 +64,12 @@ function roundTrip(isle,corners,stops){
   // Begin halfway along the longest stretch, where the loop closes unseen.
   const size=i=>Math.hypot(line[i][0]-line[(i+1)%line.length][0],line[i][1]-line[(i+1)%line.length][1]);let k=0;for(let i=1;i<line.length;i++)if(size(i)>size(k))k=i;
   const a=line[k],b=line[(k+1)%line.length],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],ring=[mid,...line.slice(k+1),...line.slice(0,k+1),mid];
-  return {ring,way:walk(onRoad(isle,ring.map(p=>[...p,streetHalf])))}
+  return {ring,way:walk(onRoad(isle,ring.map(p=>[...p,streetHalf]))),past:path.map(p=>p.c)}
+}
+// Whether every street of a trip is still there, and open, among these corners.
+function stillOpen(trip,corners){
+  const at=new Map(corners.map(c=>[c.id,c]));
+  return trip.past.every((c,i)=>{const now=at.get(c.id),next=trip.past[(i+1)%trip.past.length].id;return now&&Math.hypot(now.x-c.x,now.z-c.z)<.01&&now.next.some(n=>n[0]===next)})
 }
 // Corners for a trip: those by the given places, then others some way apart.
 function stopsFor(corners,places,count,apart,reach,seed){
@@ -79,14 +84,18 @@ function patrolsFor(world,lots,spans=[]){
   for(const l of lots)if(l.file&&!l.file.retired&&!l.copy&&!l.stack&&l.flat&&guardsOf(l.path,l.file).length){if(!groups.has(l.isle))groups.set(l.isle,[]);groups.get(l.isle).push(l)}
   const [isle,own]=[...groups].sort((a,b)=>b[1].length-a[1].length)[0]||[];
   if(own){const some=own.sort((a,b)=>b.file.guards.length-a.file.guards.length||chance(a.path)-chance(b.path)).slice(0,3);wanted.push({key:'police',isle,lots:some,count:4,apart:48,reach:130,cars:2,pace:6.4})}
-  if(city.nightCar)wanted.push({key:'night car',isle:world.islands[0],lots:[],count:6,apart:world.islands[0].plan.maxX*.4,reach:Infinity,cars:1,pace:10.5});
+  if(city.ownCar)wanted.push({key:'own car',isle:world.islands[0],lots:[],count:6,apart:world.islands[0].plan.maxX*.4,reach:Infinity,cars:1,pace:10.5});
   for(const w of wanted){
     const plan=w.isle.plan,busy=spans.filter(s=>!s.avenue&&(w.isle.app<0||s.app===w.isle.app)).map(s=>landOf(s,w.isle).x);
     const sign=[w.isle.app,plan.mark,plan.grown,...w.lots.map(l=>l.path),...busy.map(Math.round)].join();
     let trip=kept.get(w.key);
     if(trip?.sign!==sign){
       const corners=cornersOf(plan,busy),stops=corners.length>2?stopsFor(corners,w.lots.map(l=>[l.flat.x,l.flat.z]),w.count,w.apart,w.reach,w.key+plan.name):[];
-      kept.set(w.key,trip={sign,...stops.length>1?roundTrip(w.isle,corners,stops):null})
+      const next=stops.length>1?roundTrip(w.isle,corners,stops):null;
+      // With someone along for the ride, the car keeps to its round while the city
+      // grows, until there is one twice as long to take.
+      if(w.key==='own car'&&flight?.car&&trip?.way&&stillOpen(trip,corners)&&!(next?.way.length>trip.way.length*2))trip.sign=sign;
+      else kept.set(w.key,trip={sign,...next})
     }
     if(trip.way)out.push({key:w.key,isle:w.isle,ring:trip.ring,way:trip.way,cars:w.cars,pace:w.pace,files:own||[]})
   }
@@ -102,28 +111,16 @@ Object.assign(rides,{
     for(const s of [-1,1]){m.box(-.1,.24,s*.555,1.1,.44,.02,door);m.box(0,.42,s*.57,2.3,.12,.02,line)}
     m.box(-.2,1.14,0,.34,.08,.94,0x23282d);
     for(const [s,on,off] of [[-1,0xff2f26,0x6a1f1c],[1,0x2f74ff,0x1b2f66]]){const now=(t&1)===(s>0?1:0),b=()=>m.box(-.2,1.22,s*.27,.34,now?.32:.2,.42,now?on:off);now?m.as(MAT.glow,b):b()}
-  }},
-  night:{kind:'night',long:4.4,wide:1.5,draw(m,t){
-    const edge=blend(t,0x8fa0b5,.24),rim=blend(t,0x9fb2c8,.55),deep=0x0b0d10;
-    // A long nose, a low cabin, and two scalloped fins at the back.
-    m.box(.15,.16,0,3.9,.34,1.5,t,edge);m.box(1.2,.5,0,1.7,.14,1,edge,t);m.box(-1.35,.5,0,1.5,.26,1.3,t,edge);m.box(-.25,.5,0,1.25,.46,.86,0x2c3a48,t);m.box(2.12,.2,0,.3,.22,.9,deep);
-    for(const s of [-1,1]){
-      // Each fin is a wing: one long edge up to the tip, then two bites out of the back.
-      const z=s*.62,wing=[[-.55,.6],[-1.5,1.15],[-2.75,2.1],[-2.3,1.4],[-2.75,1.25],[-2.25,.9],[-2.4,.6]],lean=y=>z+s*(y-.6)*.16;
-      for(const k of [-.07,.07])for(let i=1;i<wing.length-1;i++){const [a,b,c]=[wing[0],wing[i],wing[i+1]];m.tri([a[0],a[1],lean(a[1])+k],[b[0],b[1],lean(b[1])+k],[c[0],c[1],lean(c[1])+k],edge,1)}
-      for(let i=1;i<wing.length;i++){const [a,b]=[wing[i-1],wing[i]];m.quad([a[0],a[1],lean(a[1])-.07],[b[0],b[1],lean(b[1])-.07],[b[0],b[1],lean(b[1])+.07],[a[0],a[1],lean(a[1])+.07],rim,1)}
-      for(const x of [-1.25,1.3])m.box(x,.03,s*.7,.72,.46,.2,deep);
-      m.as(MAT.glow,()=>{m.box(2.1,.38,s*.52,.12,.1,.34,0xfff0c0);m.box(-2.02,.4,s*.45,.1,.1,.3,0xff3a22)})
-    }
-    m.as(MAT.glow,()=>m.drum(-2.08,.34,0,.16,.16,0xffa13a,.16,7));
-    m.drum(-1.95,.28,0,.26,.26,0x3a4048,.26,8)
   }}
 });
+// How far car `i` of a patrol has come on its round.
+const gone=(p,i,clock)=>{const L=p.way.length;return ((clock*p.pace+L*i/p.cars)%L+L)%L};
 function drivePatrols(m,patrols,clock,lit,seen){
   for(const p of patrols)for(let i=0;i<p.cars;i++){
-    const L=p.way.length,d=((clock*p.pace+L*i/p.cars)%L+L)%L,[x,z]=pointOn(p.way,d),near=seen?seen(x,z):2;if(!near)continue;
+    const L=p.way.length,d=gone(p,i,clock),[x,z]=pointOn(p.way,d),near=seen?seen(x,z):2;if(!near)continue;
     // The heading looks a little ahead and back, so corners are taken smoothly.
-    const a=pointOn(p.way,(d+1)%L),b=pointOn(p.way,(d-1+L)%L),turn=Math.atan2(a[1]-b[1],a[0]-b[0]),night=p.key==='night car',flash=Math.floor(clock*2.6+i)&1;
-    stamp(m,night?shapeOf('night',city.nightCar,lit,near<2):shapeOf('police',city.police&~1|flash,lit,near<2),x,.27,z,turn,night?1.45:1.4)
+    const a=pointOn(p.way,(d+1)%L),b=pointOn(p.way,(d-1+L)%L),turn=Math.atan2(a[1]-b[1],a[0]-b[0]),own=p.key==='own car'&&city.ownCar,ride=own&&rides[own.ride],flash=Math.floor(clock*2.6+i)&1;
+    stamp(m,own?shapeOf(own.ride,own.tint,lit,near<2):shapeOf('police',city.police&~1|flash,lit,near<2),x,.27+(ride?.rise?.(clock)||0),z,turn,own?1.45:1.4);
+    if(near>1)ride?.trail?.(m,p,d,clock)
   }
 }
