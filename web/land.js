@@ -53,6 +53,7 @@ function landWays(world,n){
   const half=streetHalf,line=spanLine(n,20).map(p=>[...p,half]);
   if(n.avenue){const on=p=>dense(p,4).map(q=>[...q,0,half]);return [walk([...on(n.lead[0]).slice(0,-1),...line,...on(n.lead[1]).slice(1)])]}
   const end=isle=>{const l=landOf(n,isle);return landRoad(isle.plan,l.x,l.s,n.width,n.gap)},[a,b]=[world.islands[0],world.islands[n.app+1]].map(isle=>[isle,end(isle)]);
+  n.shores=['slow','fast'].map(k=>walk(onRoad(a[0],a[1][k])).length);
   return ['slow','fast'].map(k=>walk([...onRoad(a[0],a[1][k]).reverse(),...line.slice(1,-1),...onRoad(b[0],b[1][k])]))
 }
 function landMesh(m,n,ui){
@@ -83,7 +84,7 @@ function landMesh(m,n,ui){
   m.as(MAT.paving,()=>polyline(m,path,landTop+.03,1.05,G.path));
   for(let i=0;i<long*.95;i++){
     const t=.04+.92*r(),k=r()<.5?-1:1,from=k===away?5.7:3.1,room=half(t,k)-1.1,h=k*(from+(room-from)*Math.sqrt(r())),[x,z]=middle(t),[u,v]=side(t);
-    if(room>from)tree(m,x+u*h,z+v*h,.7+r()*.75,i%3>0,landTop)
+    if(room>from){const k=.7+r()*.75,X=x+u*h,Z=z+v*h;if(!n.lead?.some(way=>way.some((q,j)=>j&&toLine([X,Z],way[j-1],q)<4.2)))tree(m,X,Z,k,i%3>0,landTop)}
   }
   for(let i=0;i<long*.35;i++){const t=.06+.88*r(),k=r()<.5?-1:1,[x,z]=spot(t,k,.9+r()*1.8),w=.5+r()*1.1;m.drum(x,-1.4,z,w,1.1+r()*.8,G.wall,w*.55,5)}
   if(city.lamps)for(let d=3.5;d<long-2;d+=city.lamps.gap*1.3)for(const k of [-1,1]){

@@ -10,7 +10,7 @@ const photoIslands=()=>mesh?.pieces?[...grid.islands.map(isle=>({isle,name:isle.
 // What goes with the islands that are left out: bridges, cars, boats' quays and names.
 function veilOf(gone){
   const isles=new Set(gone.filter(g=>g.isle).map(g=>g.isle)),apps=new Set([...isles].map(i=>i.app)),main=apps.has(-1),beds=new Set(gone.filter(g=>g.bed).map(g=>g.bed.key));
-  const cut={spans:s=>main||apps.has(s.app),necks:n=>main||apps.has(n.app),docks:()=>main,trunks:t=>main||beds.has(t.llm.key),beds:b=>beds.has(b.key),models:p=>beds.has(p.at),patrols:p=>isles.has(p.isle)};
+  const cut={spans:s=>main||apps.has(s.app),necks:n=>main||apps.has(n.app),docks:()=>main,trunks:t=>main||beds.has(t.llm.key),beds:b=>beds.has(b.key),models:p=>beds.has(p.at),patrols:p=>p.beats.some(b=>isles.has(b.isle))};
   const kept={...fix},lost=[];for(const [k,test] of Object.entries(cut)){const all=fix[k]||[];kept[k]=all.filter(p=>!test(p));if(k!=='patrols'&&k!=='beds')lost.push(...all.filter(test))}
   const quays=main?sites.ports:[],near=(x,z)=>[...isles].some(({box:b})=>x>b[0]&&x<b[1]&&z>b[2]&&z<b[3])||fix.beds.some(b=>beds.has(b.key)&&Math.hypot(x-b.x,z-b.z)<b.length/2+12)||quays.some(p=>Math.hypot(x-p.x,z-p.z)<p.port.R);
   const keys=new Set(lost.flatMap(p=>[p.key,'span '+p.key,'rail '+p.key,'dock '+p.key])),spots=lost.map(placeAt);

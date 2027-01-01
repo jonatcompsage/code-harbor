@@ -75,8 +75,8 @@ Object.assign(rides,{
   },
   // Its smoke stays behind where it came out, and goes up over whoever follows.
   trail(m,p,d,clock){for(let i=0;i<4;i++){
-    const age=((clock*2+i/4)%1)*.55,L=p.way.length,[x,z]=pointOn(p.way,((d+2.2-age*p.pace)%L+L)%L),r=.3+age*1.1;
-    m.drum(x,4.2+age*5.5,z,r*.7,r,blend(0xe6dfd2,0x9b9186,age*1.6),r,6);m.drum(x,4.2+age*5.5+r,z,r,r*.6,0xe6dfd2,r*.4,6)
+    const age=((clock*2+i/4)%1)*.55,L=p.way.length,[x,z,,up]=pointOn(p.way,((d+2.2-age*p.pace)%L+L)%L),r=.3+age*1.1;
+    m.drum(x,up+4.2+age*5.5,z,r*.7,r,blend(0xe6dfd2,0x9b9186,age*1.6),r,6);m.drum(x,up+4.2+age*5.5+r,z,r,r*.6,0xe6dfd2,r*.4,6)
   }}},
   // Cyberpunk: no wheels, a wedge over its own light.
   hover:{kind:'own',lights:0,long:4.4,wide:1.6,tall:1,draw(m,t){

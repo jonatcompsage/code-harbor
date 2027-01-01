@@ -7,6 +7,8 @@ function between(m,[x1,z1],[x2,z2],make){
   m.turn(start,x1,z1,Math.atan2(z2-z1,x2-x1))
 }
 function shifted(m,dx,dz,make){const start=m.n;make();if(dx||dz)m.turn(start,dx,dz)}
+// How far the upper deck of a double bridge is above the lower one.
+const upperDeck=(x,L)=>2.5*clamp(Math.min(x,L-x)/(L*.12),0,1);
 // The line of a bridge from shore to shore, as [x, z, height]. It rises toward
 // the middle and may swing a little to one side.
 function spanPoint(s,t){
@@ -213,7 +215,7 @@ const designs={
   double(m,{L,w,rise,paint,light}){
     const p=L*.22,q=L*.78,e=w/2+.7,h=rise*1.08+2;
     road(m,L,w,{rail:paint,depth:.4,deck:blend(paint,0x20262c,.35)});
-    const n=Math.round(L/4.2),k=L/n,up=x=>2.5*Math.min(1,Math.min(x,L-x)/(L*.12));
+    const n=Math.round(L/4.2),k=L/n,up=x=>upperDeck(x,L);
     for(let i=0;i<n;i++){
       const a=i*k,b=a+k,u=up(a),v=up(b);
       m.quad([a,u+.3,-w/2],[a,u+.3,w/2],[b,v+.3,w/2],[b,v+.3,-w/2],0x50565c);m.quad([a,u,-w/2],[b,v,-w/2],[b,v,w/2],[a,u,w/2],0x3a4046,.6);

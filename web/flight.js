@@ -96,9 +96,9 @@ function carsShown(){return !!view.gl}
 // stretch, which makes the turns round and keeps the car in a narrow picture too.
 // Where the car turns back, it looks down from higher up.
 function rideView(p,clock){
-  const L=p.way.length,d=gone(p,0,clock),mid=(from,to)=>{let x=0,z=0;for(let i=0;i<=8;i++){const q=pointOn(p.way,((d+from+(to-from)*i/8)%L+L)%L);x+=q[0]/9;z+=q[1]/9}return [x,z]};
-  const [ex,ez]=mid(-14,-8),[tx,tz]=mid(-3,5),v=[ex-tx,2.6+Math.max(0,9-Math.hypot(ex-tx,ez-tz))*.9,ez-tz],dist=Math.hypot(...v);
-  return {target:[tx,2.3,tz],dist,el:Math.asin(v[1]/dist),az:Math.atan2(v[0],v[2])}
+  const L=p.way.length,d=gone(p,0,clock),mid=(from,to)=>{let x=0,y=0,z=0;for(let i=0;i<=8;i++){const q=pointOn(p.way,((d+from+(to-from)*i/8)%L+L)%L);x+=q[0]/9;y+=q[3]/9;z+=q[1]/9}return [x,z,y]};
+  const [ex,ez,ey]=mid(-14,-8),[tx,tz,ty]=mid(-3,5),v=[ex-tx,ey-ty+2.6+Math.max(0,9-Math.hypot(ex-tx,ez-tz))*.9,ez-tz],dist=Math.hypot(...v);
+  return {target:[tx,ty+2.3,tz],dist,el:Math.asin(v[1]/dist),az:Math.atan2(v[0],v[2])}
 }
 function ride(){
   // Out of the car, and back to the whole city.

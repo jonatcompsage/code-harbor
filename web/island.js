@@ -276,7 +276,7 @@ function sceneMesh(lots,world,settings,put=null){
     const roads=roadsOf(isle,[...fix.spans,...necks],isle===home?gates:[]),busy=[...fix.spans,...necks.filter(n=>!n.avenue),...fix.docks];
     const streets=roads.filter(r=>r.street).map(r=>[r.x,shoreline(coasts(isle.plan,r.s),r.x)]);
     if(!ui)for(const d of fix.docks)streets.push([d.ax,shoreline(coasts(isle.plan,d.side),d.ax)]);
-    const beat=(fix.patrols||[]).filter(p=>p.isle===isle),options={ui,streets,roads,beat,quiet:ui?[-1]:[...[1,-1].filter(s=>joined&&s>0||busy.some(p=>(p.side||1)===s)),...(isle.side||fix.trunk?['tip']:[])],
+    const beat=(fix.patrols||[]).flatMap(p=>p.beats).filter(b=>b.isle===isle),options={ui,streets,roads,beat,quiet:[...ui?[-1]:[1,-1].filter(s=>joined&&s>0||busy.some(p=>(p.side||1)===s)),...isle.side||!ui&&fix.trunk?['tip']:[]],
       // Nothing grows through the bridge to the models or on a causeway.
       drives:isle===home?drives:[],
       clear:(x,z)=>{const p=isle.at(x,z);return offRoad(roads,x,z,.9)&&(ui||!drives.some(d=>d.some((q,i)=>i&&toLine([x,z],d[i-1],q)<2.6))&&!(fix.trunks||[]).some(t=>toLine(p,t.a,t.b)<t.width/2+2.6)&&!(settings.ports||[]).some(({port})=>Math.hypot(p[0]-port.shore[0],p[1]-port.shore[1])<5))}},own=lots.filter(l=>l.isle===isle),plan=isle.plan;

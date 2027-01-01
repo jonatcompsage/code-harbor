@@ -454,16 +454,16 @@ async function check() {
   run(`{
     openTest();closePanel();endFlight();carsShown=()=>true;
     {
-      const draw=render;render=()=>view.camera(cam,...lensShift());const p=ownCar(),L=p.way.length,round=L/p.pace;let was=null,most=0;
-      for(let i=0;i<=3000;i++){
-        const clock=i/3000*round,at=rideView(p,clock),[x,z]=pointOn(p.way,gone(p,0,clock));view.camera(at,0,0);
-        const [u,v,d]=view.project([x,1.5,z]),e=view.eye;most=Math.max(most,Math.abs(u-view.cx)/view.f);assert(d>5&&d<18&&Math.abs(v-view.cy)<view.h*.3,'the car is at '+[u,v,d].map(Math.round));
+      const draw=render;render=()=>view.camera(cam,...lensShift());luck=.5;grid.beats=null;updateScene();const p=ownCar(),L=p.way.length,round=L/p.pace,steps=Math.ceil(L*3);let was=null,most=0;assert(p.over.length,'no bridge on the way');
+      for(let i=0;i<=steps;i++){
+        const clock=i/steps*round,at=rideView(p,clock),[x,z,,up]=pointOn(p.way,gone(p,0,clock));view.camera(at,0,0);
+        const [u,v,d]=view.project([x,up+1.5,z]),e=view.eye;most=Math.max(most,Math.abs(u-view.cx)/view.f);assert(d>5&&d<18&&Math.abs(v-view.cy)<view.h*.3,'the car is at '+[u,v,d].map(Math.round));
         for(const l of lots)if(l.file&&l.flat)assert(Math.abs(l.x-e[0])>5.9*l.sx||Math.abs(l.z-e[2])>5.5*l.sz,'in the wall of '+l.path);
         if(was)assert(Math.hypot(...sub(e,was))<1,'the ride jumps');was=e
       }
       assert(most<.19,'the car leaves a narrow picture: '+most.toFixed(2));
       let now=performance.now()+1000;const go=seconds=>{for(let i=0;i<seconds*30;i++)tick(now+=1000/30)},near=()=>{const at=rideView(ownCar(),now/1000);return Math.hypot(...sub(cameraEye(),add(at.target,[Math.sin(at.az)*Math.cos(at.el)*at.dist,Math.sin(at.el)*at.dist,Math.cos(at.az)*Math.cos(at.el)*at.dist])))};
-      const before=cameraEye();ride();assert(flight.car);flight.start=now;tick(now+=33);assert(Math.hypot(...sub(cameraEye(),before))<4,'the start jumps');go(4);assert(near()<.01);go(round);assert(near()<.01);
+      const before=cameraEye();ride();assert(flight.car);flight.start=now;tick(now+=33);assert(Math.hypot(...sub(cameraEye(),before))<4,'the start jumps');go(4);assert(near()<.01);go(Math.min(round,90));assert(near()<.01);
       // From the car to the helicopter and back, and a click or a key to get out.
       takeOff();assert(flight&&!flight.car);ride();assert(flight.car);go(1);
       // The button and Esc zoom back out to the whole city.
@@ -475,10 +475,10 @@ async function check() {
       // While the city grows, the car someone rides with keeps to its round.
       const names=[...active().files.keys()],more=new Map([...active().files,...Array.from({length:30},(_,i)=>['src/more/n'+i+'.js',sourceFile('n.js','x = 1\\n'.repeat(40+i*5))])]);
       ride();go(4);const way=flight.way,grown=grid.beats,old=grown.get('own car');applyBatch({files:more,title:'more',skipped:0},true);go(.1);assert(flight?.car);
-      if(grid.beats===grown&&stillOpen(old,cornersOf(grid.islands[0].plan,[])))assert(flight.way===way||flight.way.length>way.length*2);
+      if(grid.beats===grown&&stillOpen(old,app=>cornersOf(grid.islands[app+1].plan,[]),bridgesOf(grid,fix.spans,fix.necks)))assert(flight.way===way||flight.way.length>way.length*2);
       // A change that closes nothing leaves the car where it is.
       const now2=flight.way;grid.beats.get('own car').sign='';updateScene();go(.1);assert.equal(flight.way,now2);
-      const open=cornersOf(grid.islands[0].plan,[]),trip=grid.beats.get('own car');assert(stillOpen(trip,open)&&!stillOpen(trip,open.filter(c=>c!==open.find(o=>o.id===trip.past[1].id))));endFlight();openTest();
+      const open=cornersOf(grid.islands[0].plan,[]),trip=grid.beats.get('own car'),all2=bridgesOf(grid,fix.spans,fix.necks);assert(stillOpen(trip,()=>open,all2)&&!stillOpen(trip,()=>open.filter(c=>c.id!==trip.beats[0].past[1].id),all2)&&!stillOpen(trip,()=>open,[]));endFlight();openTest();
       // Data takes the cars off the streets.
       $('flow').checked=true;$('flow').onchange();ride();assert(flight&&!$('flow').checked);$('flow').checked=true;go(.1);assert.equal(flight,null);$('flow').checked=false;$('flow').onchange();
       // Every city puts its own car in the same place, and a ride goes on behind it.
@@ -495,6 +495,72 @@ async function check() {
     openTest()
   }`);
   console.log('PASS ride along: right behind the car of every city, out of the walls, and back out to the whole city');
+  // Every building has the name of its file at street level, on a wall that is there.
+  const plates = JSON.parse(run(`(()=>{
+    openTest();closePanel();endFlight();const many=new Map([...active().files,...['src/a_very_long_file_name_for_a_sign.py','src/useClassificationModelDetails.tsx','pkg/index.js','Makefile'].map(p=>[p,sourceFile(p,'x = 1\\n'.repeat(90))])]);applyBatch({files:many,title:'signs',skipped:0},false);
+    assert.deepEqual(plateLines('a/b/plan.js'),['PLAN.JS']);assert.deepEqual(plateLines('pkg/index.js'),['PKG/INDEX.JS']);
+    for(const p of many.keys()){const l=plateLines(p),all=l.join('');assert(l.length<3&&all.length>1);for(const c of all)assert(c===' '||glyphs[c],p+' has no letter '+c);if(p.length<50&&!/[^\\w.\\/#+-]/.test(p))assert(p.toUpperCase().endsWith(all.replace(/^.*\\//,'')),all)}
+    const scene=cityPieces(null,lots,grid,{...layerOptions(),fixtures:fix,...sites});let signs=0,posts=0,hidden=0;
+    const mine=lots.filter(l=>l.file&&!l.file.retired&&!(l.stack&&l.order));
+    for(const l of mine){
+      const piece=scene.pieces.get('lot '+l.isle.app+' '+l.path),made=plateMesh(piece,l);assert.equal(made.length,4);
+      for(const {raw,spot} of made){signs++;posts+=!!spot.posts;hidden+=spot.hidden>1;assert(raw.length>500&&raw.every(Number.isFinite));let low=99,high=0,far=0;for(let i=0;i<raw.length;i+=STRIDE){low=Math.min(low,raw[i+1]);high=Math.max(high,raw[i+1]);far=Math.max(far,Math.hypot(raw[i],raw[i+2]))}assert(low>=.1&&high<7&&far<12.5,l.path+' '+[low,high,far])}
+    }
+    // Only from close by, only the sides in view, and the same picture is not made twice.
+    const shown=view.seen,was={...cam},l=mine[0];view.seen=()=>2;view.camera({az:.6,el:.3,dist:30,target:[l.x,3,l.z]},0,0);
+    let near=addressMesh(scene,lots,view);for(let i=0;i<60;i++)near=addressMesh(scene,lots,view);assert(near.buffer.length>0&&near===addressMesh(scene,lots,view));assert([...scene.pieces.values()].filter(p=>p.plates).length<=mine.length);
+    const o=near.buffer;for(let i=0;i<o.length;i+=STRIDE)assert(Math.hypot(o[i]-view.eye[0],o[i+2]-view.eye[2])<plateReach+14);
+    scene.moves.set('lot '+l.isle.app+' '+l.path,{});assert(addressMesh(scene,lots,view)!==near);scene.moves.clear();
+    view.camera({az:.6,el:.6,dist:400,target:[l.x,3,l.z]},0,0);assert.equal(addressMesh(scene,lots,view),null);
+    view.seen=shown;view.camera(was,0,0);openTest();return JSON.stringify({signs,posts,hidden})
+  })()`));
+  assert(plates.posts < plates.signs * .1 && plates.hidden < plates.signs * .1, JSON.stringify(plates));
+  console.log(`PASS address signs: ${plates.signs - plates.posts} of ${plates.signs} on a wall, all readable, and only drawn from close by`);
+  // From time to time that car takes a bridge, looks around on the other side and comes back.
+  const trips = JSON.parse(run(`(()=>{
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),out={};
+    put('web/package.json','{}');for(let i=0;i<50;i++)put('web/src/p'+i+'.jsx',"fetch('/api/part"+i%6+"/x"+i+"');\\n"+'export const a=1;\\n'.repeat(30+i*9));
+    for(let i=0;i<70;i++)put('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/part"+i%6+"/x"+i+"',(q,r)=>r.json([]));\\n".repeat(1+i%30));for(let i=0;i<30;i++)put('docs/d'+i+'.md','# a\\n'.repeat(9+i));
+    const pen=stamp,was=luck,cases=[['alone',openTest],['islands',()=>applyBatch({files,title:'islands',skipped:0},false)]];
+    for(const [name,open] of cases){
+      open();if(fix.spans.length)fix.spans[0].style='double';let high=0;const taken=new Set(),all=bridgesOf(grid,fix.spans,fix.necks);let met=0,kept=0,most=0;
+      for(let n=0;n<6;n++){
+        luck=n/6+.01;grid.beats=null;const [p]=patrolsFor(grid,lots,fix.spans,fix.necks).filter(p=>p.key==='own car'),L=p.way.length,at=d=>pointOn(p.way,(d%L+L)%L);assert(p.over.length,name+' has no bridge');
+        for(const o of p.over){taken.add(o.key);assert(all.some(s=>s.key===o.key));assert(o.go[1]-o.go[0]>20&&Math.abs(o.go[1]-o.go[0]-(o.home[1]-o.home[0]))<4)}
+        if(name==='islands')assert(new Set(p.over.map(o=>o.app)).size>1,'always the same island');
+        // One closed way without a jump, a step or a kink, and never through a building.
+        let last=at(-.5);for(let d=0;d<=L;d+=.5){const q=at(d);assert(Math.hypot(q[0]-last[0],q[1]-last[1])<=.51&&Math.abs(q[3]-last[3])<.3,'a jump at '+d);last=q;
+          for(const l of lots){const u=q[0]-l.x,v=q[1]-l.z,a=Math.cos(l.turn),b=Math.sin(l.turn);assert(Math.abs(u*a+v*b)>5.4*l.sx||Math.abs(v*a-u*b)>5.2*l.sz,'through '+l.path)}}
+        // On a bridge it keeps to the road, and to the right of the middle.
+        for(const o of p.over){const s=all.find(s=>s.key===o.key),way=overWay(grid,s);
+          for(const [[from,to],[a,b]] of [[o.go,o.ways],[o.home,[o.ways[1],o.ways[0]]]])for(let k=.02;k<1;k+=.04){
+            const q=at(from+(to-from)*k),c=pointOn(way,a+(b-a)*k),f=pointOn(way,a+(b-a)*k+Math.sign(b-a)),l=Math.hypot(f[0]-c[0],f[1]-c[1]),side=((f[0]-c[0])*(q[1]-c[1])-(f[1]-c[1])*(q[0]-c[0]))/l;
+            assert(side>.2&&side<Math.max(1.3,c[4]-.7)&&q[3]-c[3]>-.5&&q[3]-c[3]<(s.style==='double'?2.9:.5),o.key+' off the road: '+[side,c[4],q[3]-c[3]].map(v=>v.toFixed(2)));if(s.style==='double')high=Math.max(high,q[3]-c[3])}}
+        // Nothing on a bridge is in its way, and nothing vanishes in the road.
+        if(n%2)continue;
+        fix.patrols=[p];let before=null;
+        for(const o of p.over)for(const [from,to] of [o.go,o.home])for(let d=from,first=true;d<to;d+=2,first=false){
+          const clock=d/p.pace+2*L/p.pace,seen=[];let me=null;stamp=(m,raw,x,y,z,turn,k)=>{let long=0;for(let i=0;i<raw.length;i+=STRIDE)long=Math.max(long,raw[i]);raw===shapeOf(city.ownCar.ride,city.ownCar.tint,false,false)?me={x,z,turn}:seen.push({x,z,turn,half:long*k,k})};
+          carsMesh({grid,moves:new Map()},fix,clock,false);assert(me);
+          for(const c of seen){const u=c.x-me.x,v=c.z-me.z,along=u*Math.cos(me.turn)+v*Math.sin(me.turn),off=Math.abs(v*Math.cos(me.turn)-u*Math.sin(me.turn));
+            if(Math.cos(c.turn-me.turn)>.9&&c.k>1){met++;assert(Math.abs(along)>c.half+3||off>1.3,o.key+' meets a car: '+[along,off,c.half,d-from].map(v=>v.toFixed(1)))}}
+          kept=Math.max(kept,seen.length);
+          if(!first)for(const c of before)if(c.k>1.05)assert(seen.some(e=>Math.hypot(e.x-c.x,e.z-c.z)<4),'a car vanishes');
+          before=seen
+        }
+        stamp=pen;most=Math.max(most,L/p.pace)
+      }
+      if(taken.has(fix.spans[0]?.key))assert(high>2.4,'not on the upper deck');
+      out[name]={high,bridges:all.length,taken:taken.size,met,kept,seconds:Math.round(most)}
+    }
+    // No tree stands in the way where a land bridge meets the avenue.
+    const plant=tree,ground=groundMesh,land=landMesh;let spot=null,trees=0;tree=(m,x,z,k,...more)=>{if(spot){trees++;const [X,Z]=spot(x,z);for(const n of fix.necks)for(const way of n.lead||[])for(let i=1;i<way.length;i++)assert(toLine([X,Z],way[i-1],way[i])>1.72+k*.9,'a tree in the road to '+n.key)}plant(m,x,z,k,...more)};
+    groundMesh=(m,isle,...more)=>{spot=(x,z)=>isle.at(x,z);ground(m,isle,...more);spot=null};landMesh=(...more)=>{spot=(x,z)=>[x,z];land(...more);spot=null};
+    cases[1][1]();assert(fix.necks.some(n=>n.lead),'no land bridge');sceneMesh(lots,grid,{fixtures:fix,...sites});assert(trees>50);tree=plant;groundMesh=ground;landMesh=land;
+    luck=was;openTest();return JSON.stringify(out)
+  })()`));
+  assert(trips.islands.taken > 2 && trips.islands.met > 100, JSON.stringify(trips));
+  console.log(`PASS bridge trips: ${trips.islands.taken} of ${trips.islands.bridges} bridges over six visits, back to the start, and no slower car in the way`);
   // A photo centers the city, then leaves the screen as it was.
   let shots = 0; const pen = ctx.drawImage; ctx.drawImage = () => shots++;
   run(`{

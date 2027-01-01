@@ -266,6 +266,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Width | How much depends on the file. A long file nothing needs is slim |
 | Columns at the door | Much of the code depends on this file |
 | Name on the roof | The biggest few in each borough. Turn off Roof titles to hide them |
+| Sign by the door | The name of the file, on every building. It shows when you are close: on a ride, or zoomed in. Turn off Address signs to hide them |
 | Fire escapes | Decision points, up to 11 flights and the height of the front |
 | Boards over the windows | Retired |
 | Walkway between two buildings | The two files use each other a lot |
@@ -436,7 +437,7 @@ Two police cars with flashing lights go round the streets when the code guards s
 
 A word in a comment doesn't count, and neither do tests and docs.
 
-One more car drives around the main island at all hours, whatever the code does: a yellow cab in New York, the Batmobile in Gotham, a steam carriage in Steampunk and a hover car in Cyberpunk. Click the gold button at the right to ride behind it. When you choose another city on the way, its car takes over. A running timelapse keeps changing the streets, so pause it first.
+One more car is out at all hours, whatever the code does: a yellow cab in New York, the Batmobile in Gotham, a steam carriage in Steampunk and a hover car in Cyberpunk. Click the gold button at the right to ride behind it. It goes round the streets of the main island, and from time to time over a bridge, around the other side and back. Which bridges it takes changes with every visit. When you choose another city on the way, its car takes over. A running timelapse keeps changing the streets, so pause it first.
 
 ## Xcode targets
 

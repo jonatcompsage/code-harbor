@@ -161,6 +161,8 @@ function carWays(world,s){
   if(s.roads)return s.roads;if(s.land)return s.roads=landWays(world,s);
   const main=world.islands[0],isle=s.app>=0?world.islands[s.app+1]:null,half=s.width/2,line=spanLine(s,20).map(p=>[...p,half]);
   const ends=[main,isle].map(i=>{if(!i)return null;const l=landOf(s,i);return landRoad(i.plan,l.x,l.s,s.width,s.gap)});
+  // How far along each way the shore is.
+  s.shores=['slow','fast'].map(k=>walk(onRoad(main,ends[0][k])).length);
   return s.roads=['slow','fast'].map(k=>walk([...onRoad(main,ends[0][k]).reverse(),...line.slice(1,isle?-1:undefined),...(isle?onRoad(isle,ends[1][k]):[])]))
 }
 // The train follows the outer way where that is a street. Elsewhere its line
@@ -211,10 +213,11 @@ function shapeOf(name,tint,lit,far=false){
   if(lit&&lights!==0)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
   raw=m.raw.slice(0,m.n);if(models.size>400)models.clear();models.set(id,raw);return raw
 }
-function stamp(m,raw,x,y,z,turn,k){
+// `slope` is how much the road climbs, ahead of the car.
+function stamp(m,raw,x,y,z,turn,k,slope=0){
   while(m.n+raw.length>m.raw.length){const more=new Float32Array(m.raw.length*2);more.set(m.raw);m.raw=more}
   const c=Math.cos(turn)*k,s=Math.sin(turn)*k,o=m.raw;o.set(raw,m.n);
-  for(let i=m.n,end=m.n+raw.length;i<end;i+=STRIDE){const u=o[i],v=o[i+2];o[i]=x+u*c-v*s;o[i+1]=y+o[i+1]*k;o[i+2]=z+u*s+v*c}
+  for(let i=m.n,end=m.n+raw.length;i<end;i+=STRIDE){const u=o[i],v=o[i+2];o[i]=x+u*c-v*s;o[i+1]=y+(o[i+1]+u*slope)*k;o[i+2]=z+u*s+v*c}
   m.n+=raw.length
 }
 // Who drives where. Slow traffic keeps to the outer lane. Where there is only
@@ -251,11 +254,13 @@ function carsMesh(scene,fix,clock,lit,seen=null){
   for(const t of fix?.trunks||[])if(!scene.moves.has(t.key))roads.push([t,[trunkWay(world,t)],t.width*.8,t.llm.load||{trailer:1,bus:1},clamp(.5+t.llm.callers.length/25,.6,1.4),t.key]);
   if(!roads.length&&!patrols.length)return null;
   const want=roads.reduce((n,[,[way],,,busy])=>n+way.length*2/17*busy,0),thin=Math.max(.1,Math.min(10,Math.floor(9000/want))/10);
-  const m=new Mesh();m.dynamic=true;
+  const m=new Mesh(),star=patrols.find(p=>p.key==='own car');m.dynamic=true;
   for(const [s,ways,width,load,busy,key] of roads){
     if(s.lanes?.thin!==thin||s.lanes.city!==city)s.lanes={thin,city,list:lanesOf(ways,width,load,busy*thin,key)};
+    const met=star?.over.some(o=>o.key===s.key),[slow=0,fast=slow]=s.shores||[];
     for(const {side,way,off:lane,pace,list} of s.lanes.list)for(const v of list){
       const d=((clock*pace+v.at)%way.length+way.length)%way.length,size=clamp(Math.min(d,way.length-d)/3,0,1)*v.size;if(size<.05)continue;
+      if(met&&inTheWay(star,s.key,clock,(side>0?d:way.length-d)+(way===ways[0]?0:slow-fast),pace*side,d/pace,(way.length-d)/pace))continue;
       const [x,z,turn,up,half]=pointOn(way,side>0?d:way.length-d),off=laneAt(lane,half,s.width/2);
       const near=seen?seen(x,z):2;if(!near)continue;
       stamp(m,shapeOf(v.name,v.tint,lit,near<2),x-Math.sin(turn)*off*side,up+.27,z+Math.cos(turn)*off*side,turn+(side>0?0:Math.PI),size)

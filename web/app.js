@@ -17,6 +17,7 @@ const icons={
   close:'m6 6 12 12 M18 6 6 18',play:'M8 5l11 7-11 7z',back:'M16 5 5 12l11 7z',pause:'M8 5v14 M16 5v14',film:'M4 5h16v14H4z M9 9.500l6 2.500-6 3.500z',help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2 M12 17h.01',
   bat:'M12 8.500l.9-2 .6 1.700c1.300-.2 2-1.300 2.100-3.200C19.500 6 22.300 9 23 14c-1.600-1.100-3.300-1-4.400.5-1.300-1-2.800-.7-3.600.8C13.700 15.600 12.700 16.800 12 19c-.7-2.200-1.700-3.400-3-3.700-.8-1.500-2.300-1.800-3.600-.8C4.300 13 2.600 12.900 1 14c.7-5 3.500-8 7.400-9 .1 1.900.8 3 2.100 3.200l.6-1.700z',
   car:'M5 17H2.500v-4.500l2.500-1 2.500-5h9l2.500 5 2.500 1V17H19 M9.500 17h5 M5 11.500h14 M12 6.500v5 M9.500 17a2.250 2.250 0 1 1-4.500 0 2.250 2.250 0 0 1 4.500 0 M19 17a2.250 2.250 0 1 1-4.500 0 2.250 2.250 0 0 1 4.500 0',
+  address:'M3 5h18v8H3z M7 13v8 M17 13v8 M7 9h10',
   heli:'M2 4h16 M10 4v4 M3 14c0-3.500 3-6 7-6 4 0 5.500 2 6 4.500.4 2-.7 4-3 4H6c-2 0-3-1-3-2.500z M16 11h6 M22 8v6 M5 20.500h11',
   camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',download:'M12 3v12 M7 11l5 5 5-5 M4 20h16',copy:'M9 9h11v12H9z M15 9V3H4v12h5',
   sound:'M3 9h4l5-5v16l-5-5H3z M16 9a4 4 0 0 1 0 6 M18.500 6a8 8 0 0 1 0 12',mute:'M3 9h4l5-5v16l-5-5H3z M16 9l6 6 M22 9l-6 6',
@@ -65,7 +66,7 @@ function makeLots(moving=false){
   const shown=$('services').checked,list=outside(web,composeOf(active()));const library=placeLibrary(grid,shelfOf(active()));placePorts(grid,list);placeSheds(grid,list);
   sites={list,library,ports:shown?portsFor(grid,list):[],sheds:shown?shedsFor(grid,list):[]};
   lots=buildLots(grid,frames,index,links,shown?web.services.of:null);
-  fix.patrols=patrolsFor(grid,lots,fix.spans);
+  fix.patrols=patrolsFor(grid,lots,fix.spans,fix.necks);
   if($('titles').checked)giveTitles(lots);
   if($('shops').checked)giveShops(lots,web);
   if(selected&&!focusLot()){selected='';mode='';cutaway=false;hidePanel()}
@@ -323,7 +324,8 @@ function render(now,[dx,dy]=lensShift()){
   view.camera(cam,dx,dy);
   const flow=data?trafficMesh(routes,sim,!!active().requests):null,air=weather&&view.gl&&frames.length?airMesh(view,weather):null;
   const cars=mesh?.pieces&&!data?carsMesh(mesh,fix,calm?0:now/1000,$('night').checked||!!city.signal||!!city.dim,(x,z)=>view.seen(x,z)):null;
-  view.draw([mesh,mesh?.pieces?null:mesh?.spin,mesh&&fleetMesh(mesh,view.clock||0),cars,mesh?.pieces&&!motion.matches&&!veiled?siteMesh(mesh,now,isLatest()?building?.sites:[],(x,z)=>view.seen(x,z)):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
+  const plates=mesh?.pieces&&view.gl&&$('address').checked?addressMesh(mesh,lots,view):null;
+  view.draw([mesh,plates,mesh?.pieces?null:mesh?.spin,mesh&&fleetMesh(mesh,view.clock||0),cars,mesh?.pieces&&!motion.matches&&!veiled?siteMesh(mesh,now,isLatest()?building?.sites:[],(x,z)=>view.seen(x,z)):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
 }
 function tick(now){
   requestAnimationFrame(tick);
@@ -721,7 +723,7 @@ function help(){
     part('Live changes','A new file goes up under a crane, an edited one shakes and takes its new size, and a deleted one is demolished. A folder shows saved files, and a GitHub repository shows new commits.')+
     part('Sound','Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. Sound starts muted. Turn it on, or off again, with the speaker at the right, or M. When on, changes also sound while this tab is in the background.')+
     part('Helicopter tour','The helicopter at the right, or F, flies around the city and over its roofs, round after round. Drag, zoom, pan, pick a building or press Esc to take over from there. It waits while a window like this one is open, and it also flies during a timelapse.')+
-    part('Ride along','The gold button at the right, or C, puts you right behind the car of the city on its round through the streets: a yellow cab in New York, the Batmobile in Gotham, a steam carriage in Steampunk and a hover car in Cyberpunk. Choose another city on the way, and its car takes over. Use the button again, or Esc, to zoom back out to the whole city. Drag or zoom to stay where you are. A timelapse has to be paused or done first, as it keeps changing the streets.')+
+    part('Ride along','The gold button at the right, or C, puts you right behind the car of the city on its round through the streets, and from time to time over a bridge and back: a yellow cab in New York, the Batmobile in Gotham, a steam carriage in Steampunk and a hover car in Cyberpunk. Choose another city on the way, and its car takes over. Use the button again, or Esc, to zoom back out to the whole city. Drag or zoom to stay where you are. A timelapse has to be paused or done first, as it keeps changing the streets.')+
     part('Photo','The camera at the right, or P, takes a picture of what you see, without the panels. Turn and zoom the city first. Save or copy it, with or without the names. With several islands, you can leave some of them out of the picture.')+
     part('Time and tests','Green marks new or rebuilt files. Amber marks edits and retirements. Cleared lots represent deletions. Old outlines trace the previous size. Test coverage shows tested lines as gold windows after dark. Night alone uses cool lamps, never gold.')+
     part('Data','People carry requests, and a gold badge marks arrival over the bridge. Data travels in tractor trailers. They bring answers back over the bridges, and run between warehouses and the files that open them, in the color of the store. Click a building to follow its routes. Without an activity file the traffic is only an illustration.'))
@@ -765,7 +767,7 @@ function setCity(key){
 $('style').innerHTML=Object.entries(cities).map(([key,c])=>'<option value="'+key+'">'+esc(c.name)+'</option>').join('');
 $('style').onchange=e=>setCity(e.target.value);
 wearCity();
-for(const name of ['coverage','changes','ghost','flow','names','areas','night','services','titles','shops'])$(name).onchange=()=>{
+for(const name of ['coverage','changes','ghost','flow','names','areas','night','services','titles','address','shops'])$(name).onchange=()=>{
   if(name==='titles'||name==='shops')makeLots();
   if(name==='services'){if(place?.service)closePanel();makeLots()}
   if(name==='flow'&&$('flow').checked)toast(active().requests?'Data · Reported counts, illustrative routes':'Data · Simulated traffic');
