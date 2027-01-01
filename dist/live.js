@@ -53,50 +53,8 @@ function restOf(piece,spot){
   return Math.abs(dx)+Math.abs(dz)+Math.abs(turn)<1e-9?null:{x:a.x,z:a.z,dx,dz,turn,up:1,sway:[0,0]}
 }
 function settleDown(scene){
-  scene.moves.clear();scene.ghosts.clear();launch(null,scene);
+  scene.moves.clear();scene.ghosts.clear();launch(scene);
   for(const [key,p] of scene.pieces)if(!p.sail)p.pose=restOf(p,scene.spots.get(key))
-}
-
-// A boat goes slowly round a long loop that starts where it was drawn, and bobs.
-const loop={long:17,wide:6,rate:.085};
-function sailing({x,z,turn,k,side,size=1},clock){
-  const t=clock*loop.rate/(.8+.3*k),c=Math.cos(turn),s=Math.sin(turn),u=Math.sin(t)*loop.long*size,v=(1-Math.cos(t))*loop.wide*size*side;
-  return {x,z,dx:u*c-v*s,dz:u*s+v*c,turn:Math.atan2(Math.sin(t)*loop.wide*side,Math.cos(t)*loop.long),up:1,dy:.09*k*Math.sin(clock*1.1+x),sway:[0,0]}
-}
-function sailOn(scene,clock){
-  for(const piece of scene.pieces.values())if(piece.sail){
-    const pose=piece.pose=sailing(piece.sail,clock),d=piece.drift,k=d?1-ease(clamp((clock-d.at)/4,0,1)):0;
-    if(k){pose.dx+=d.x*k;pose.dz+=d.z*k}else piece.drift=null
-  }
-}
-// The widest loop that stays off the land and the piers, on either side.
-function clearLoop(sail,shores,piers){
-  let best=null,most=-1;
-  for(const size of [1,.7,.45,.25])for(const side of [sail.side,-sail.side]){
-    const way={...sail,size,side};let near=Infinity;
-    for(let i=0;i<14&&near>most;i++){
-      const o=sailing(way,i/14*2*Math.PI/loop.rate*(.8+.3*sail.k)),p=[sail.x+o.dx,sail.z+o.dz];
-      for(const q of shores){if(inside(p,q))near=0;for(let j=1;j<q.length;j++)near=Math.min(near,toLine(p,q[j-1],q[j]))}
-      for(const a of piers)near=Math.min(near,Math.hypot(p[0]-a.x,p[1]-a.z)-a.R)
-    }
-    if(near>=10)return way;
-    if(near>most){most=near;best=way}
-  }
-  return best
-}
-// Boats take up their new courses. One that is only a little off glides across.
-function launch(old,scene,clock=0){
-  const {grid:world,harbor}=scene,piers=[...(world.ports||new Map()).values()],sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),piers.map(p=>[p.x,p.z])]);
-  if(harbor.sign!==sign){harbor.sign=sign;harbor.ways=new Map();harbor.shores=world.islands.map(i=>[...coasts(i.plan,-1),...coasts(i.plan,1).reverse()].map(p=>i.at(...p)))}
-  for(const [key,piece] of scene.pieces){
-    const sail=scene.spots.get(key)?.sail;if(!sail)continue;
-    const id=[sail.x,sail.z,sail.turn,sail.side].join(),was=old?.pieces.get(key)?.pose;
-    if(!harbor.ways.has(id))harbor.ways.set(id,clearLoop(sail,harbor.shores,piers));
-    piece.sail=harbor.ways.get(id);
-    const now=sailing(piece.sail,clock),x=was?was.x+was.dx-now.x-now.dx:0,z=was?was.z+was.dz-now.z-now.dz:0;
-    piece.drift=Math.hypot(x,z)>.05&&Math.hypot(x,z)<70?{x,z,at:clock}:null;
-    piece.pose=was&&piece.drift?{...now,dx:now.dx+x,dz:now.dz+z}:now
-  }
 }
 
 // Movements. Each starts now and ends on its own.
@@ -104,7 +62,7 @@ const pace={rise:1500,grow:900,shake:1000,sink:1100,glide:1700};
 const ease=t=>t*t*(3-2*t),spring=t=>1-Math.exp(-6.2*t)*Math.cos(8.5*t)*(1-t);
 // Compare a scene with the one before it and set its buildings in motion.
 function stir(old,next,now){
-  launch(old,next,now/1000);
+  launch(next);
   const {moves,ghosts}=next,start=(key,kind,more={})=>{const m=moves.get(key)||{};m[kind]={at:now,for:pace[kind],...more};moves.set(key,m)};
   const count={rise:0,shake:0,sink:0},rise=key=>start(key,'rise',{wait:Math.min(900,count.rise++*70)}),leave=(key,piece,spot)=>{ghosts.set('gone '+key,{piece,spot});start('gone '+key,'sink');count.sink++};
   for(const [key,piece] of next.pieces){

@@ -29,6 +29,7 @@ const siteFiles = {
   'city.js': 'text/javascript',
   'island.js': 'text/javascript',
   'live.js': 'text/javascript',
+  'traffic.js': 'text/javascript',
   'plan.js': 'text/javascript',
   'project.js': 'text/javascript',
   'links.js': 'text/javascript',

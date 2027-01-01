@@ -285,11 +285,13 @@ function sceneMesh(lots,world,settings,put=null){
     const t=i/46,x=x1-wide+t*(x2-x1+wide*1.9);
     far.push([x,z1-96-22*Math.sin(t*9+.5)-11*Math.sin(t*23)+Math.max(0,x1-60-x)*.34-Math.max(0,x-x2)*.5])
   }
+  world.far=far;world.near=null;
   put('far shore',[far,low],m=>farCity(m,far,-1,rand,{cap:low*.9,deep:Math.max(1500,wide*2)}),{rand});
   if(world.solo||joined&&!world.apps.length||!joined){
     // Across the East River: one shore for the gateway or for outside callers.
     const g=gate(world),z=joined?[...world.spans.values()][0].b[1]:g.b[1],from=world.middle-wide*.75,to=world.middle+wide*.62,near=[];
     for(let i=0;i<=36;i++){const x=from+(to-from)*i/36,edge=Math.max(0,home.box[0]-30-x,x-home.box[1]-20);near.push([x,z+edge*.3+Math.sin(i*1.7)*Math.min(14,edge*.2)])}
+    world.near=near;
     put('near shore',[near,low,joined,g.b,z],m=>farCity(m,near,1,rand,{cap:low*.9,deep:900,clear:(x,Z)=>!joined&&Math.abs(x-g.b[0])<6&&Z<z+130}),{rand});
     if(!joined)put('gate',g,m=>{spanMesh(m,{...g,width:6.4,rise:20,style:'stone',lift:2.6,curve:0,api:{}});m.rect(g.b[0],.12,g.b[1]+62,6.4,124,city.ground.road)})
   }
@@ -306,7 +308,7 @@ function sceneMesh(lots,world,settings,put=null){
   });
   // Ferries and work boats, none on a parallel course.
   let fleet=0;
-  const at=(x,z,k,turn,tint)=>put('boat '+fleet,[x,z,k,turn,tint],m=>boat(m,x,z,k,turn,tint),{sail:{x,z,k,turn,side:fleet++%2?1:-1}}),[a1,a2,b1,b2]=[world.minX,world.maxX,world.minZ,world.maxZ];
+  const at=(x,z,k,turn,tint)=>put('boat '+fleet++,[k,tint],m=>boat(m,x,z,k,turn,tint),{at:{x,z,turn},sail:{x,z,k,turn}}),[a1,a2,b1,b2]=[world.minX,world.maxX,world.minZ,world.maxZ];
   at(tx+16,tz+(fix.trunk?58:26),1.25,.9,0xd9772c);at(tx+(fix.trunk?70:62),tz+(fix.trunk?92:-22),1,2.5,0x3b4a55);
   at(a1-34,b1+(b2-b1)*.55,1,1.2,0x7e3b2f);at(a1+(a2-a1)*.36,home.box[2]-50,1.15,3.3,0xd9772c);at(a1+(a2-a1)*.72,home.box[2]-38,.85,.2,0x47525a);
   for(const isle of world.islands.slice(1)){const [c1,c2,,d2]=isle.box;at(c1+(c2-c1)*.62,d2+26,1.1,-.35,0xd9772c);at(c1+(c2-c1)*.2,d2+44,.8,2.8,0xe9e4d8);at(c2+30,d2-20,.9,1.9,0x3b4a55)}

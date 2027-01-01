@@ -89,7 +89,7 @@ vec3 film(vec3 c){c*=.86;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,.93);c=(c*(2.51*c
 const surfaceSource=`#version 300 es
 precision highp float;precision highp sampler2DShadow;
 in vec3 world;in vec2 grid;flat in vec3 tint;flat in float kind;in float dist;out vec4 pixel;
-uniform vec3 eye,skyFill,groundFill,deep,arch;uniform float range,clock;uniform mat4 lightView;uniform sampler2DShadow shade;
+uniform vec3 eye,skyFill,groundFill,deep,arch;uniform float range,clock,wash;uniform mat4 lightView;uniform sampler2DShadow shade;
 ${skySource}
 float sunlit(vec3 n){
   vec3 s=(lightView*vec4(world+n*.45,1.)).xyz*.5+.5;
@@ -132,7 +132,7 @@ void main(){
     vec3 w=normalize(vec3(wave.x,1.,wave.y)),r=reflect(-to,w);r.y=abs(r.y);
     float edge=.025+.8*pow(1.-max(dot(w,to),0.),5.);
     c=deep*(.8+.45*fbm(p*.011))*(.66+.34*lit)+sky(r)*edge*.85+sunTone*pow(max(dot(r,sun),0.),160.)*lit*.5;
-    if(m==12)c=mix(c,vec3(.75,.8,.82)*(.45+.55*lit)*(1.-night*.85),smoothstep(.36,.7,fbm(p*vec2(.9,1.3)+t*vec2(.3,-.2)))*clamp(1.-grid.x,0.,1.)*.9);
+    if(m==12)c=mix(c,vec3(.75,.8,.82)*(.45+.55*lit)*(1.-night*.85),smoothstep(.36,.7,fbm(p*vec2(.9,1.3)+t*vec2(.3,-.2)))*clamp(1.-grid.x,0.,1.)*.9*wash);
     if(m==15)c+=tint*lamps*.15*pow(clamp(1.-grid.x,0.,1.),2.)*(.45+.9*smoothstep(.25,.8,fbm(p*.6+3.)));
   }else{
     vec3 wall=tint;float crowd=smoothstep(-3.,17.,world.y),shadeIn=n.y>.6?mix(.8,1.,crowd):mix(.5,1.,crowd);
@@ -314,7 +314,7 @@ class HarborRenderer{
   paint(m,at,all=true){
     const gl=this.gl,set=p=>{
       gl.uniform4f(at.spot,p?p.x:0,p?p.z:0,p?Math.cos(p.turn):1,p?Math.sin(p.turn):0);
-      gl.uniform4f(at.shift,p?p.dx:0,p?p.dz:0,p?p.up:1,p?.dy||0);gl.uniform2f(at.sway,p?p.sway[0]:0,p?p.sway[1]:0)
+      gl.uniform4f(at.shift,p?p.dx:0,p?p.dz:0,p?p.up:1,p?.dy||0);gl.uniform2f(at.sway,p?p.sway[0]:0,p?p.sway[1]:0);if(at.wash)gl.uniform1f(at.wash,p?.wash??1)
     };
     set(null);
     if(!m.pieces){this.bind(m,all);gl.drawArrays(gl.TRIANGLES,0,m.buffer.length/STRIDE);return}

@@ -306,7 +306,8 @@ function tick(now){
   }
   view.camera(cam,dx,dy);
   const flow=data?trafficMesh(routes,sim,!!active().requests):null,air=city.signal&&view.gl&&frames.length?airMesh(view,weather):null;
-  view.draw([mesh,mesh?.pieces&&!motion.matches?siteMesh(mesh,now,isLatest()?building?.sites:[]):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
+  const cars=mesh?.pieces&&!data?carsMesh(mesh,fix,calm?0:now/1000,$('night').checked||!!city.signal):null;
+  view.draw([mesh,cars,mesh?.pieces&&!motion.matches?siteMesh(mesh,now,isLatest()?building?.sites:[]):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
   if(dirty)movePins();
   dirty=false;
 }
