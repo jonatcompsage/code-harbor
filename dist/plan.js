@@ -311,6 +311,8 @@ function settle(world){
 function heads(isle,count){
   const inner=isle.plan.blocks.slice(1,-2),edges=inner.map(b=>b.right);
   if(count>edges.length)edges.push(...inner.map(b=>b.mid));
+  // A small island with many APIs: blocks share their shore until all have a place.
+  for(let n=4;count>edges.length;n*=2)for(let k=1;k<n;k+=2)edges.push(...inner.map(b=>b.left+(b.right-b.left)*k/n));
   return edges.sort((a,b)=>a-b)
 }
 const landfall=(isle,x,s,off=0)=>isle.at(x,shoreline(coasts(isle.plan,s),x)+off);
@@ -340,6 +342,8 @@ function linkUp(world,links,growing=false){
       if(world.spans.has(key))continue;
       world.spans.set(key,{key,api:api.key,app});fresh=true
     }
+    // The bridge takes over from the landing.
+    if(from.size&&world.docks.delete(api.key))fresh=true;
     if(!from.size&&!world.docks.has(api.key)){world.docks.set(api.key,{key:api.key,api:api.key});fresh=true}
   }
   if(links.llm)for(const m of links.llm.models)if(m.roles.size&&!world.plots.has(m.key)){world.plots.set(m.key,{key:m.key,kind:m.kind});fresh=true}

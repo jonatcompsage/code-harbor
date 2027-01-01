@@ -650,7 +650,7 @@ function applyBatch(batch,same,history=[]){
   if(!same||follow)index=frames.length-1;
   projectUI();updateScene(same&&follow);
   if(same&&follow&&moved&&following&&!selected&&!place)fly(openingView(),1700);
-  if(!same&&building||same&&building&&!building.over){if(!same)home(true)}
+  if(building&&(!same||!building.over)){if(!same){home(true);$('notice').hidden=true}}
   else if(!same){home(true);toast(!next.size?'No source files yet. The city grows as you save them.':next.size+' files mapped'+(skipped?' · '+skipped+' skipped':'')+(source==='watch'?' · Watching for edits':' · Snapshot loaded'),5000)}
   else{
     const n=changesAt(frames,frames.length-1).length;
@@ -746,7 +746,7 @@ function listen(job){
         }
         await new Promise(done=>setTimeout(done))
       }
-    }catch(err){stop()}finally{busy=false}
+    }catch(err){console.error(err);stop()}finally{busy=false}
   };
   const hear=e=>{const d=JSON.parse(e.data);if(d.revision&&d.revision<=revision)return;waiting.push(d);work()};
   here.addEventListener('change',hear);here.addEventListener('stale',hear);
