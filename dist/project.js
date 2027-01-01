@@ -285,15 +285,18 @@ function coverageOf(f){
 }
 const skipFolder=n=>n.startsWith('.')||/^(node_modules|dist|vendor|build|target|out|venv|__pycache__|bower_components|Pods|bin|obj|cache|generated|third_party)$/i.test(n);
 const allowedSource=n=>!n.startsWith('.')&&!/\.min\./i.test(n)&&/\.(?:[cm]?[jt]sx?|py|rs|go|java|c|cc|cpp|cs|h|hpp|rb|php|kt|kts|swift|scala|lua|exs?|dart|html?|s?css|vue|svelte|sql|sh|r|pl|gd|m|mm|clj|fs|zig|astro)$/i.test(n);
+// Whether a path, as Git writes it, belongs on the map.
+function wanted(name){
+  const parts=name.split('/'),base=parts.pop();
+  return !!name&&!name.includes('\\')&&!/^([a-z]:)?\//i.test(name)&&!parts.some(part=>!part||skipFolder(part))&&(base==='lcov.info'||isCompose(base)||allowedSource(base))
+}
 async function collect(handle){
   const result=[];
   async function visit(dir,prefix){
     for await(const entry of dir.values()){
       if(entry.kind==='directory'){
         if(!skipFolder(entry.name))await visit(entry,prefix+entry.name+'/');
-      }else if(allowedSource(entry.name)||isCompose(entry.name)||entry.name==='lcov.info'){
-        result.push({path:prefix+entry.name,get:()=>entry.getFile()});
-      }
+      }else if(wanted(prefix+entry.name))result.push({path:prefix+entry.name,get:()=>entry.getFile()});
     }
   }
   await visit(handle,'');
@@ -315,31 +318,60 @@ function parseCoverage(text,files){
   }
   return map;
 }
-// Defaults for one snapshot. The command-line reader can raise them.
-const snapshotLimits={files:480,bytes:18e6};
-async function readBatch(entries,previous,limits=snapshotLimits){
-  const files=new Map();
+// Defaults for one snapshot. Every other budget grows in step with the files.
+const snapshotLimits={files:480,bytes:18e6},mostFiles=3000,largestFile=650000;
+function limitsFor(files){
+  const scale=Math.max(1,files/snapshotLimits.files);
+  return {files,bytes:Math.round(snapshotLimits.bytes*scale),historyBytes:Math.round(Math.min(40e6*scale,150e6)),historyPaths:Math.round(720*scale)}
+}
+// When not everything fits, code comes before tests, and tests before pages and
+// examples. Only the path counts, so the choice stays the same as files change.
+function byWorth(a,b){
+  const rank=p=>/(^|\/)(docs?|examples?|samples?|fixtures?|benchmarks?|demos?)\//i.test(p)||/\.(html?|s?css)$/i.test(p)?2:/(^|\/)(tests?|__tests__|specs?|e2e)\/|[._-](test|spec)\.|(^|\/)test_/i.test(p)?1:0;
+  return rank(a.path)-rank(b.path)||byPath(a,b)
+}
+const byPath=(a,b)=>a.path.localeCompare(b.path);
+// Opens each entry, and up to `width` of the ones after it at the same time.
+function readAhead(entries,width,fresh){
+  const jobs=[];
+  const open=async({path,get})=>{
+    const f=await get();if(!f)return null;
+    let text=null;const read=()=>text??=Promise.resolve(f.text());
+    if(width>1&&fresh(path,f))read().catch(()=>{});
+    return {size:f.size,lastModified:f.lastModified,text:read}
+  };
+  return i=>{
+    for(let n=i;n<Math.min(entries.length,i+width);n++)if(!jobs[n]){jobs[n]=open(entries[n]);jobs[n].catch(()=>{})}
+    const job=jobs[i];jobs[i]=true;return job
+  }
+}
+async function readBatch(entries,previous,limits=snapshotLimits,{width=1,note}={}){
+  const files=new Map(),metaOf=f=>f.lastModified+'-'+f.size,plain=p=>!p.endsWith('lcov.info')&&!isCompose(p.split('/').pop());
   // `over` counts only the files left out by the file limit.
   let reports=[],compose=[],used=0,skipped=0,over=0;
-  entries.sort((a,b)=>a.path.localeCompare(b.path));
-  for(const {path,get} of entries){
+  const count=entries.filter(e=>plain(e.path)).length,tight=count>limits.files;
+  entries.sort(tight?byWorth:byPath);
+  const next=readAhead(entries,width,(path,f)=>f.size<=largestFile&&previous?.files.get(path)?.meta!==metaOf(f));
+  for(const [i,{path}] of entries.entries()){
     const setup=isCompose(path.split('/').pop());
-    if(files.size>=limits.files&&!path.endsWith('lcov.info')&&!setup){skipped++;over++;continue}
-    const f=await get();
+    if(files.size>=limits.files&&plain(path)){skipped++;over++;continue}
+    const f=await next(i);
     if(!f)continue;
     if(setup){if(f.size<=200000)compose.push(...readCompose(path,await f.text()||''));continue}
     if(path.endsWith('lcov.info')){
       if(f.size<=4e6)reports.push(await f.text()||'');
       continue;
     }
-    if(f.size>650000||f.size+used>limits.bytes){skipped++;continue}
-    const key=f.lastModified+'-'+f.size,prev=previous?.files.get(path);
+    if(f.size>largestFile||f.size+used>limits.bytes){skipped++;continue}
+    const key=metaOf(f),prev=previous?.files.get(path);
     const text=prev&&prev.meta===key?prev.text:await f.text();
     if(text==null)continue;
     const item=prev&&prev.meta===key?prev:sourceFile(path,text,key);
     if(item.text.includes('\0')){skipped++;continue}
     files.set(path,item);used+=f.size;
+    if(files.size%8===0)note?.(files.size,Math.min(count,limits.files))
   }
+  if(tight){const sorted=[...files].sort(([a],[b])=>a.localeCompare(b));files.clear();for(const [path,file] of sorted)files.set(path,file)}
   const coverage=parseCoverage(reports.join('\n'),files);
   for(const [path,file] of files)if(coverage.has(path)||file.cov)files.set(path,{...file,cov:coverage.get(path)});
   return {files,skipped,over,compose};
@@ -368,5 +400,5 @@ function diffLines(before,after){
 // The command-line reader shares the browser's filters and limits.
 if (typeof module !== 'undefined' && module.exports) {
   if (typeof isCompose === 'undefined') Object.assign(globalThis, require('./services.js'));
-  module.exports = { skipFolder, allowedSource, snapshotLimits, readBatch, sourceFile, coverageOf, changesAt, statusAt };
+  module.exports = { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch, sourceFile, coverageOf, changesAt, statusAt };
 }

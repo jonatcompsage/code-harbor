@@ -1,11 +1,13 @@
 # Code Harbor
 
-Code Harbor draws a folder of source code as a 3D city, in the style of New York or a dark Gotham, so you can see how a project is put together.
+Code Harbor draws source code as a 3D city, in the style of New York or a dark Gotham, so you can see how a project is put together.
 
 - **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
 - **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
 - **Bridges are the API** between the server and each web app. Docker containers are ships in the port.
-- **The city is live.** Save a file and its building shakes and changes. You can also watch the whole project being built from nothing.
+- **Use a folder on your computer or a public GitHub repository.** GitHub needs no server and no sign-in: the page reads it by itself.
+- **The city is live.** Save a file or push a commit, and its building shakes and changes. Delete a file and its building is demolished.
+- **Play the whole project as a timelapse,** built from nothing or taken down again.
 - **Click a building** to read its source, compare saved edits and go back through its Git history.
 
 ![The built-in demo in New York](docs/demo-city.jpg)
@@ -14,11 +16,13 @@ Code Harbor draws a folder of source code as a 3D city, in the style of New York
 
 *The built-in demo, a small made-up store.*
 
-It runs on your own computer, only reads your files, and needs no account or API key.
+It only reads your files, and needs no account or API key. Source from your computer never leaves it.
 
 ## Quick start
 
-Get the code. The repository is private, so sign in to GitHub with an account that has access.
+**In the browser only.** Open `dist/index.html`, choose **Open project** and paste the address of a public GitHub repository. Nothing has to be installed or running. See [In the browser only](#in-the-browser-only).
+
+**With live updates from a folder on your computer.** Get the code. The repository is private, so sign in to GitHub with an account that has access.
 
 ```sh
 git clone https://github.com/jonatcompsage/code-harbor.git
@@ -42,12 +46,23 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 
 Open the `http://127.0.0.1:…` address it prints. Node.js opens it for you. Press Ctrl+C to stop.
 
+Both commands also take a repository in place of the folder:
+
+```sh
+node start.cjs https://github.com/owner/name
+```
+
+```sh
+docker run --rm -it --init -p 127.0.0.1:7070:7070 code-harbor https://github.com/owner/name
+```
+
 ## Live, timelapse or snapshot
 
 | You want to | Add | What happens |
 | --- | --- | --- |
 | Watch the project as you work | nothing | The city follows the folder and changes as files are saved |
 | See how it was built | `--timelapse 5` | The city goes up from an empty island in 5 minutes, then follows your edits |
+| See it taken down | `--timelapse 5 --reverse` | The finished city comes down, building by building, to an empty island |
 | Look at it as it is now | `--snapshot` | The city is drawn once. Later edits are not shown |
 
 ```sh
@@ -66,7 +81,7 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 | --- | --- |
 | New file | A crane and scaffolding appear, and a building goes up |
 | Edited file | The building shakes and takes its new size |
-| Deleted file | The building sinks into the ground |
+| Deleted file | The building is demolished. Tall ones are blown up and fall into their own dust, low ones meet a wrecking ball. A bulldozer clears the rubble |
 | Much bigger project | The streets are laid out again, and the buildings move to their new lots |
 
 You can start with an empty folder. The first building goes up when you save the first file.
@@ -74,10 +89,11 @@ You can start with an empty folder. The first building goes up when you save the
 **The timelapse:**
 
 - It takes up to 10 minutes. Parts of a minute work too, such as `--timelapse 0.5`. Without a number it takes 45 seconds to 4 minutes, depending on the size of the project.
-- It starts when you open the page. **Pause** holds it, and **Play again** starts it over.
-- Files appear in the order Git first saw them. Files of the same commit go up folder by folder, code first, then tests, then pages.
+- It starts when you open the page. You can also start one at any time with **Timelapse**, at the bottom of the page.
+- The three buttons at the top work like a tape: take it down, pause, build it. Change direction whenever you like. The list next to them sets the length, and the cross goes back to the finished city.
+- Files appear in the order Git first saw them, and go in the opposite order. Files of the same commit go up folder by folder, code first, then tests, then pages.
 - A building under a crane is a file that is still being written. Longer files go up in up to four steps.
-- It reads your real files and writes nothing. At the end the city is the same as the normal one.
+- It uses your real files and writes nothing. At the end the city is the same as the normal one. Edits you make on the way show up too.
 
 Boats and the cars on the bridges always move, unless your computer is set to reduce motion. Boats are scenery.
 
@@ -94,6 +110,29 @@ Boats and the cars on the bridges always move, unless your computer is set to re
 
 - More vehicles mean more places in the code that make the call. Calls repeated on a timer count three times.
 - These are estimates, read from the code. Nothing is measured. Click a bridge to see the reason for each endpoint.
+
+## In the browser only
+
+The whole app is the `dist` folder: plain files that any web host can serve, and that also work when you open `dist/index.html` from your disk. There is no server part.
+
+**Open a GitHub repository.** Choose **Open project** and paste its address. These all work:
+
+| Address | What opens |
+| --- | --- |
+| `github.com/owner/name` | The main branch |
+| `github.com/owner/name/tree/some-branch` | Another branch |
+| `github.com/owner/name/tree/main/src` | One folder, good for a large repository |
+
+- The page looks for new commits every 2 minutes while it is open. Each one is shown by itself, with its title on the timeline, and a link to GitHub under Activity.
+- The last five commits are on the timeline from the start.
+- What has been read is kept in the browser, so opening a repository again is quick.
+- It maps up to 480 files. Choose 1,000, 2,000 or 3,000 in the same window.
+
+**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham` for the other city, or `&max=1000` for more files.
+
+**Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Node.js or Docker for those.
+
+A page from a web host can only talk to itself and GitHub. Your folder stays in your browser.
 
 ## Run it with Node.js
 
@@ -177,13 +216,14 @@ To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absol
 | `--max-files 1500` | Map more than the default 480 files, up to 3000 |
 | `--activity counts.json` | Show reported traffic and retired files |
 | `--timelapse 5` | Build the city from nothing in up to 10 minutes, then follow your edits |
+| `--reverse` | Play the timelapse backward: take the city down to nothing |
 | `--snapshot` | Draw the city as it is now, and don't follow edits |
 | `--port 7070` | Use the same port every time, instead of a free one |
 | `--no-open` | Print the address without opening a browser |
 
 Keep the printed address private. A saved file shows on the map in well under a second, or within two seconds with Docker. The Activity panel lists the changes. A timelapse leaves out `--history`.
 
-**Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, the terminal prints the `--max-files` value that includes them. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
+**Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, code comes before tests, and tests before pages and examples. The terminal prints the `--max-files` value that includes everything. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
 
 ## Try it before connecting a repository
 
@@ -207,7 +247,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Inspect line coverage | Supply `lcov.info` and enable Test coverage |
 | See the previous shape | Enable Old outlines and move the time slider |
 | Pause live updates | Project → Pause monitoring |
-| Hold or replay a timelapse | Pause or Play again, at the top |
+| Play, stop or reverse a timelapse | Timelapse at the bottom, then the buttons at the top |
 | See a borough, a language, a service or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
 | Switch between New York and Gotham | City, at the top of the page |
@@ -321,16 +361,14 @@ node start.cjs "/work/store" --history 5 --activity "/work/store-counts.json"
 
 The reader polls this file. The city animates people and trucks based on the counts. Without counts the routes use simulated requests. Test coverage, explicit retirements and traffic do not change a building's size. Gold windows are tested code. Night alone uses cool white.
 
-## Browser-only use
-
-Open `dist/index.html` in a modern browser to try the demo. Use Watch folder when the browser grants directory access. Load snapshot is the fallback. Browser folder selection uses its own filters and does not read Git ignore rules. Use the Node command above for Git history, Git filtering and activity JSON.
-
 ## Verify or modify
 
 Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, live updates, the timelapse, `--snapshot`, moving boats and cars, and size that counts use as well as length are additions to that specification.
 
 ## Troubleshooting
 
+- **GitHub's hourly limit is used up** — GitHub answers 60 requests an hour from one address without signing in. Opening a repository takes about 8, a timelapse up to 20 more, and looking for commits 30 an hour. The page says when it goes on by itself. Opening the same repository again costs less.
+- **A repository can't be opened** — It has to be public. For a private one, clone it and use the folder.
 - **The city is empty** — The folder has no supported source files yet. Save one, or choose a source folder directly. Common build and dependency directories are skipped when nested.
 - **Docker can't read the Git project** — Mount the top folder of the checkout. A linked Git worktree keeps its history in another folder, so use Node.js for it.
 - **No commits yet** — Omit `--history` until the checkout has a commit. Restart the command to load newer commits.

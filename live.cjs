@@ -5,19 +5,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { skipFolder } = require('./dist/project.js');
 
-// What one state of the files has that the one before did not.
-function difference(before, after) {
-  const files = [], gone = [];
-  const covered = f => JSON.stringify(f?.cov ? [...f.cov] : null);
-  for (const [name, file] of after) {
-    const was = before.get(name);
-    if (was === file || (was && was.text === file.text && covered(was) === covered(file))) continue;
-    files.push([name, file.text, file.cov ? [...file.cov] : null]);
-  }
-  for (const name of before.keys()) if (!after.has(name)) gone.push(name);
-  return { files, gone };
-}
-
 // Calls `wake` when something in the folder changes. Returns a way to stop, or
 // null where the system cannot watch a whole folder.
 function watchFolder(root, wake) {
@@ -83,4 +70,4 @@ function liveFeed(project, scan) {
   };
 }
 
-module.exports = { difference, follow, liveFeed };
+module.exports = { follow, liveFeed };

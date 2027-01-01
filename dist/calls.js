@@ -48,26 +48,43 @@ function verbOf(before,after){
   const named=methodIn.exec(after)||methodIn.exec(before);
   return (named?.[1]||[...before.matchAll(verbIn)].at(-1)?.[1]||'get').toUpperCase().replace(/^DEL$/,'DELETE')
 }
+// What the text of one endpoint says about its calls. It is kept with the facts
+// of its file, which last as long as the file stays the same.
+function signsAt(facts,text,line,next){
+  const kept=facts.signs??=new Map(),key=line+'-'+next;
+  if(!kept.has(key)){
+    const body=routeText(text,line,next),first=list=>{for(const [test,why] of list)if(test.test(body))return why;return ''};
+    kept.set(key,{big:first(loadSigns.big),slow:first(loadSigns.slow),push:first(loadSigns.push),file:/application\/(?:zip|pdf|octet-stream)|Content-Disposition/i.test(body)})
+  }
+  return kept.get(key)
+}
+// The verb of a call, and whether it repeats on a timer.
+function callAt(facts,text,line){
+  const kept=facts.callers??=new Map();
+  if(!kept.has(line)){
+    const [before,after]=statementAt(facts.rows??=text.split('\n'),line-1);
+    kept.set(line,{verb:verbOf(before,after),often:/\b(?:refetchInterval|setInterval|useInterval|pollingInterval)\b/.test(before+after)?3:1})
+  }
+  return kept.get(line)
+}
 function weighApi(api,files,facts,slowAt){
   const byFile=new Map(),asks=e=>/^(?:POST|PUT|ANY)$/.test(e.method)||/search|similar|ask|answer|chat/i.test(e.url);for(const e of api.endpoints){if(!byFile.has(e.path))byFile.set(e.path,[]);byFile.get(e.path).push(e.line)}
-  const first=(list,text)=>{for(const [test,why] of list)if(test.test(text))return why;return ''};
   for(const e of api.endpoints){
-    const next=byFile.get(e.path).filter(l=>l>e.line).sort((a,b)=>a-b)[0]??0,body=routeText(files.get(e.path)?.text||'',e.line,next),own=segments(e.url).filter(s=>s!=='{}').slice(-2),last=own.at(-1)||'';
-    const big=first(loadSigns.big,body)||(bigWords.test(last)?'its address says "'+last+'"':''),slow=asks(e)&&slowAt?.(e)||first(loadSigns.slow,body)||(slowWords.test(last)?'its address says "'+last+'"':'');
-    const push=e.stream&&!/application\/(?:zip|pdf|octet-stream)|Content-Disposition/i.test(body)?first(loadSigns.push,body)||'a streamed answer':/webhook/i.test(e.url)?'a webhook':'';
+    const next=byFile.get(e.path).filter(l=>l>e.line).sort((a,b)=>a-b)[0]??0,signs=signsAt(facts.get(e.path),files.get(e.path).text,e.line,next),own=segments(e.url).filter(s=>s!=='{}').slice(-2),last=own.at(-1)||'';
+    const big=signs.big||(bigWords.test(last)?'its address says "'+last+'"':''),slow=asks(e)&&slowAt?.(e)||signs.slow||(slowWords.test(last)?'its address says "'+last+'"':'');
+    const push=e.stream&&!signs.file?signs.push||'a streamed answer':/webhook/i.test(e.url)?'a webhook':'';
     e.load=push?'train':big?slow?'trailer':'truck':slow?'bus':e.method==='GET'||e.method==='HEAD'?'car':'van';
     e.why=push||[big,slow].filter(Boolean).join(', and ');e.uses=0
   }
   // Share out the places that call this API.
   const routes=api.endpoints.map(e=>[e,segments(e.url)]);
   for(const [path] of api.callers){
-    const lines=(files.get(path)?.text||'').split('\n');
-    for(const c of facts.get(path)?.calls||[]){
+    const own=facts.get(path);
+    for(const c of own?.calls||[]){
       const call=segments(c.url),fits=routes.map(([e,r])=>[e,r,sameCall(r,call)]).filter(f=>f[2]);if(!fits.length)continue;
-      const [before,after]=statementAt(lines,c.line-1),verb=verbOf(before,after);
+      const {verb,often}=callAt(own,files.get(path).text,c.line);
       // The same verb first, then the closest address.
       const use=fits.some(([e])=>e.method===verb)?fits.filter(([e])=>e.method===verb):fits,top=Math.max(...use.map(f=>f[2]-(f[1].length===call.length?0:.5))),best=use.filter(f=>f[2]-(f[1].length===call.length?0:.5)===top);
-      const often=/\b(?:refetchInterval|setInterval|useInterval|pollingInterval)\b/.test(before+after)?3:1;
       for(const [e] of best)e.uses+=often/best.length
     }
   }

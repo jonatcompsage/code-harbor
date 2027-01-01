@@ -218,6 +218,17 @@ const modelName=id=>{
   return {key,name:out.join(' ').replace(/^(GPT|ChatGPT) /,'$1-'),kind,major:Number(/(?:^|-)v?(\d+)/.exec(key)?.[1])||1}
 };
 
+// Every name a file uses, without what stands before its last dot.
+function lastNames(f){
+  if(!f.last){f.last=new Set();for(const names of f.defs.values())for(const n of names)f.last.add(n.slice(n.lastIndexOf('.')+1))}
+  return f.last
+}
+// The names used in one part of a file, split at the first dot.
+function tokensOf(f,def){
+  f.words??=new Map();let list=f.words.get(def);
+  if(!list)f.words.set(def,list=[...f.defs.get(def)||[]].map(t=>t.split('.')));
+  return list
+}
 function connect(files,known){
   const facts=new Map();
   for(const [path,file] of files)facts.set(path,factsOf(path,file));
@@ -296,8 +307,7 @@ function connect(files,known){
   }
   for(const model of models.values())for(const role of model.roles){
     if(role.length<6)continue;
-    for(const [path,f] of facts)if(!f.side&&inReach(path)&&!model.uses.some(u=>u.path===path))
-      for(const names of f.defs.values())if(names.has(role)||names.has('settings.'+role)||[...names].some(n=>n.endsWith('.'+role))){model.callers.add(path);break}
+    for(const [path,f] of facts)if(!f.side&&lastNames(f).has(role)&&inReach(path)&&!model.uses.some(u=>u.path===path))model.callers.add(path)
   }
   const llms=[...reach].map(([key,lines])=>{
     const gateways=[...lines.keys()],callers=new Set();
@@ -319,34 +329,36 @@ function connect(files,known){
 
   // Follow each endpoint through the code behind it, counting a layer whenever
   // the trail enters a new file.
-  const trails=new Map();
-  const step=(node)=>{
-    const id=node.join('#');
-    if(trails.has(id))return trails.get(id);
-    const [path,def]=node,f=facts.get(path),out=[];trails.set(id,out);
-    for(const token of f.defs.get(def)||[]){
-      const [head,tail]=token.split('.');
-      if(!tail&&head!==def&&f.defs.has(head)){out.push([path,head]);continue}
+  // A place in the code is a file and a name in it. Each has one object, which
+  // keeps the places it leads to.
+  const spots=new Map(),spotOf=(path,def)=>{
+    let of=spots.get(path);if(!of)spots.set(path,of=new Map());
+    let spot=of.get(def);if(!spot)of.set(def,spot=[path,def]);return spot
+  };
+  const step=node=>{
+    if(node.to)return node.to;
+    const [path,def]=node,f=facts.get(path),out=node.to=[];
+    for(const [head,tail] of tokensOf(f,def)){
+      if(!tail&&head!==def&&f.defs.has(head)){out.push(spotOf(path,head));continue}
       const hit=targets.get(path).get(head);
-      if(hit){const inner=facts.get(hit.path).defs,name=hit.member??tail;out.push([hit.path,inner.has(name)?name:''])}
-      else if(tail&&f.defs.has(head)&&head!==def)out.push([path,head]);
+      if(hit){const inner=facts.get(hit.path).defs,name=hit.member??tail;out.push(spotOf(hit.path,inner.has(name)?name:''))}
+      else if(tail&&f.defs.has(head)&&head!==def)out.push(spotOf(path,head));
       else if(/\.go$/.test(path)){
         const other=tail?byName.get(head)?.get(tail):packages.get(folder(path))?.get(head);
-        if(other&&other!==path)out.push([other,tail||head]);
-        else if(tail&&packages.get(folder(path))?.has(tail)&&tail!==def)out.push([packages.get(folder(path)).get(tail),tail])
+        if(other&&other!==path)out.push(spotOf(other,tail||head));
+        else if(tail&&packages.get(folder(path))?.has(tail)&&tail!==def)out.push(spotOf(packages.get(folder(path)).get(tail),tail))
       }
     }
     return out
   };
   for(const api of apis.values()){
-    let layer=api.endpoints.filter(e=>e.handler).map(e=>[packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler]);
-    const seen=new Map(layer.map(n=>[n.join('#'),0]));
+    let layer=api.endpoints.filter(e=>e.handler).map(e=>spotOf(packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler));
+    const seen=new Set(layer);
     for(let level=0;layer.length&&level<40;level++){
       const next=[];
       for(let i=0;i<layer.length;i++)for(const n of step(layer[i])){
-        const id=n.join('#');
-        if(seen.has(id))continue;
-        seen.set(id,level);
+        if(seen.has(n))continue;
+        seen.add(n);
         if(n[0]===layer[i][0])layer.push(n);else{next.push(n);if(!api.servers.has(n[0])){api.reach.add(n[0])}}
       }
       if(next.length)api.depth=level+1;
@@ -360,8 +372,8 @@ function connect(files,known){
     // An endpoint whose own code leads to a model call takes a while.
     api.load=weighApi(api,files,facts,e=>{
       if(!e.handler||!api.llm)return '';
-      const start=[packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler],seen=new Set([start.join('#')]),line=[start];
-      for(const at of line){if(gateways.has(at[0])&&at!==start)return 'waits for a model';for(const n of step(at)){const id=n.join('#');if(!seen.has(id)){seen.add(id);line.push(n)}}}
+      const start=spotOf(packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler),line=new Set([start]);
+      for(const at of line){if(gateways.has(at[0])&&at!==start)return 'waits for a model';for(const n of step(at))line.add(n)}
       return ''
     })
   }

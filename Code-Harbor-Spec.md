@@ -7,12 +7,13 @@ Code Harbor maps a source tree to an interactive, Manhattan-inspired island. A d
 
 | Mode | Input | Refresh | History |
 | --- | --- | --- | --- |
-| Local reader | `node start.cjs "/path/to/project" [--history 5] [--activity counts.json]` | Poll the loopback reader every five seconds | Optional commits and in-memory edits |
-| Browser watch | A permitted directory handle | Poll the folder every five seconds | In-memory edits |
+| Local reader | `node start.cjs "/path/to/project" [--history 5] [--activity counts.json]` | Pushed by the loopback reader | Optional commits and in-memory edits |
+| GitHub repository | `?repo=owner/name`, the Project window, or `node start.cjs https://github.com/owner/name` | Look for commits every two minutes | The last five commits, and each new one |
+| Browser watch | A permitted directory handle | File change events where the browser has them, and a look every five seconds | In-memory edits |
 | Browser snapshot | A directory of files selected in the browser | Reselect a folder with the same name | Compare manual snapshots |
 | Storefront demo | 35 fictional JavaScript files | Move the timeline | Five authored snapshots |
 
-The CLI accepts one directory. Paths with spaces must be quoted. The optional Git count is an integer from 0 to 10 and defaults to 0. The optional activity path is resolved relative to the terminal's current directory. The reader prints a fresh address on every launch and listens on an operating-system-assigned IPv4 loopback port. Ctrl+C ends the process.
+The CLI accepts one directory or one GitHub address. Paths with spaces must be quoted. The optional Git count is an integer from 0 to 10 and defaults to 0. The optional activity path is resolved relative to the terminal's current directory. The reader prints a fresh address on every launch and listens on an operating-system-assigned IPv4 loopback port. Ctrl+C ends the process.
 
 ### 2. City grammar
 
@@ -56,12 +57,12 @@ The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Jav
 
 | Bound | Behavior |
 | --- | --- |
-| 480 files per snapshot | Read eligible files in path order and report skipped candidates |
+| 480 files per snapshot | Read eligible files in path order and report skipped candidates. When there are more, source comes before tests, and tests before pages, docs and examples |
 | 650,000 bytes per source file | Skip files above the boundary |
 | 18,000,000 source bytes per snapshot | Skip a file if it would exceed the remaining budget |
 | 4,000,000 bytes per LCOV report | Ignore an oversized report |
 | 1,000,000 bytes per activity file | Reject an oversized file |
-| 24 retained timeline frames | Drop the oldest when a new frame exceeds the limit |
+| 400 retained timeline frames, 60 of a GitHub repository and 24 of files chosen once | Drop the oldest when a new frame exceeds the limit |
 | 10 requested commits | Walk first-parent history affecting the chosen path |
 | 40,000,000 historical source bytes or 720 distinct historical paths | Stop adding older revisions before crossing a limit |
 
@@ -77,11 +78,15 @@ Source is decoded as UTF-8. Content containing a NUL byte is skipped. Filtering,
 
 **Live updates.** The local reader watches the folder with the system's file events, and scans every 5 seconds as well (1.5 seconds in a container, where file events are not reliable). It does so only while a page is open. Each change is pushed to the page on `events` as a server-sent event. It holds the revision it follows, the new revision, the changed files and the deleted paths. A page that has missed one gets `stale` and reads the whole `snapshot` once. Up to 24 pages can listen. `--snapshot` has no events and never scans again.
 
-**Timelapse.** `--timelapse` puts `playback.cjs` between the scanner and the page. It reads the folder again on every beat, and passes on a growing part of each file: the first 35% of the lines, then more in up to three further steps. Files are ordered by the first commit that has them, then code, tests and pages. It uses the same events as real edits, and writes nothing.
+**One feed.** Every source gives the page a frame, which holds all files, and then changes, which hold the changed files and the deleted paths. `dist/feed.js` describes both and applies them. `dist/sources.js` has the local reader and folders opened in the browser, `dist/github.js` has repositories, and `dist/session.js` opens any of them in the same way. The rest of the page can't tell them apart. To add a source, write an object with `open`, `watch` and, for the timelapse, `order`.
 
-**Drawing.** With WebGL the city is drawn in pieces, one for each lot, bridge, terminal and so on. A piece is drawn again only when the values that shape it change. One that only moves keeps its shape. Work is spread over several pictures, so the city keeps moving while it changes. Rising, shaking, sinking and moving are worked out on the graphics card. The plan is made again when the files outgrow it by 1.7 times or a new island is needed.
+**GitHub.** The page asks `api.github.com` for the branch, its commits and the file list of a commit, and reads files from `raw.githubusercontent.com` at that commit, 24 at a time. There is no sign-in, and nothing is cloned. Files are known by the hash of their content, so a file that hasn't changed is not read again. Answers for a fixed commit or file are kept in the browser's cache storage for the last three repositories. New commits are shown one at a time, up to the last six. After a rewritten history only the newest counts. Requests are spread over what GitHub allows in an hour, and a hidden tab looks every ten minutes. Links and submodules are left out.
 
-A folder opened in the browser is polled. Background tabs can throttle scans. Multiple saves between two scans can collapse into one change, including a delete-and-recreate cycle. Folder reads reuse unchanged source based on timestamps and byte size. A reload clears in-memory edits. Restart the launcher to refresh its initial Git history. No database or background daemon is required.
+**Timelapse.** `dist/player.js` runs in the page and works with every source. It orders the files by the first commit that has them, then code, tests and pages, and gives each up to four steps: the first 35% of the lines, then more. The files at any moment follow from the number of steps done, so it can stop, turn round and change its length. The order comes from `git log` in the local reader, and from about ten commits spread over the history on GitHub. It writes nothing. On the command line, `--timelapse` and `--reverse` only tell the page how to start.
+
+**Drawing.** With WebGL the city is drawn in pieces, one for each lot, bridge, terminal and so on. A piece is drawn again only when the values that shape it change. One that only moves keeps its shape. Work is spread over several pictures, so the city keeps moving while it changes. Rising, shaking, falling and moving are worked out on the graphics card. The plan is made again when the files outgrow it by 1.7 times or a new island is needed.
+
+Background tabs can throttle scans. Multiple saves between two scans can collapse into one change, including a delete-and-recreate cycle. Folder reads reuse unchanged source based on timestamps and byte size. A reload clears in-memory edits. Restart the launcher to refresh its initial Git history. No database or background daemon is required.
 
 ### 6. Test coverage
 
@@ -141,10 +146,12 @@ The local reader binds only to `127.0.0.1` and creates a random, 24-byte URL tok
 | Named front-end assets | Only the fixed allowlist embedded in `start.cjs` |
 | `snapshot` | Project name, revision, current frame and optional history |
 | `snapshot?since=N` | HTTP 204 when unchanged, otherwise the current frame and an empty history list |
+| `events?since=N` | Server-sent events, one for each change |
+| `order` | For each file, the number of the commit that brought it in |
 
-Each frame carries `title`, `skipped` and `files`. Each file is a tuple of path, full source and optional line/hit pairs. Current frames may include `requests` pairs and `retired` paths. The client escapes text before displaying it and does not evaluate the scanned project. A failed scan returns HTTP 503 and pauses monitoring. The viewer does not require an external network service. The local reader does not serve arbitrary paths, edit the project or install dependencies.
+Each frame carries `title`, `skipped` and `files`. Each file is a tuple of path, full source and optional line/hit pairs. Current frames may include `requests` pairs and `retired` paths. The client escapes text before displaying it and does not evaluate the scanned project. A failed scan returns HTTP 503 and pauses monitoring. The viewer does not require an external network service, and the local reader's content policy lets its page reach nothing but itself. Started with a GitHub address, the command reads no folder and serves only the page, which may then reach `api.github.com` and `raw.githubusercontent.com`. The same policy is in `dist/index.html` for web hosts. The local reader does not serve arbitrary paths, edit the project or install dependencies.
 
-The source may contain sensitive literals or previously committed secrets. Git filtering is not secret detection. Do not load untrusted projects or share the displayed address. The packaged demo and test data are fictional. The optional reporter is separate from the reader and writes only the file you configure and its temporary replacement.
+The source may contain sensitive literals or previously committed secrets. Git filtering is not secret detection. Do not share the displayed address. Names and text from a repository are shown as text and never run. The packaged demo and test data are fictional. The optional reporter is separate from the reader and writes only the file you configure and its temporary replacement.
 
 ### 9. Source map and verification
 
@@ -157,17 +164,23 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `dist/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
 | `dist/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
 | `dist/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
-| `dist/app.js` | Camera, picking, inspector, search, timeline, live updates and polling |
-| `live.cjs` | Folder watching, changes between two scans, server-sent events |
-| `playback.cjs` | The order, the steps and the clock of a timelapse |
+| `dist/app.js` | Camera, picking, inspector, search and timeline |
+| `dist/feed.js` | Frames and changes: what every source sends |
+| `dist/sources.js` | The local reader and folders opened in the browser |
+| `dist/github.js` | Public GitHub repositories and their new commits |
+| `dist/player.js` | The order, the steps and the clock of a timelapse, in both directions |
+| `dist/session.js` | Opening a project, following it, and the timelapse controls |
+| `live.cjs` | Folder watching and server-sent events |
 | `dist/live.js` | The city in pieces, movements, cranes and dust |
+| `dist/wreck.js` | Demolition, rubble and the bulldozer |
 | `dist/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
 | `dist/rails.js` | Elevated lines, stations and trains for live updates |
 | `dist/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
-| `live-test.cjs` | Live updates over HTTP, the timelapse and snapshot mode |
+| `source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |
+| `live-test.cjs` | Live updates over HTTP, what the page is told about a timelapse, and snapshot mode |
 | `scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
 
 Run `npm test` in the extracted directory. The suite uses Node built-ins, Git, a disposable fixture and a loopback port. No package downloads are required. The scene suite exercises a software renderer with a minimal DOM harness. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.

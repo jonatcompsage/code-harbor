@@ -8,12 +8,11 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
 const { monitor, createServer, firstCommits } = require('./start.cjs');
-const { difference } = require('./live.cjs');
-const { playback, inOrder, stepsFor, draft } = require('./playback.cjs');
+const { difference } = require('./dist/feed.js');
 
 const open = [];
-async function serve(project, still) {
-  const { server, prefix } = createServer(project, still);
+async function serve(project, how) {
+  const { server, prefix } = createServer(project, how);
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   open.push(server);
   return 'http://127.0.0.1:' + server.address().port + prefix;
@@ -87,59 +86,20 @@ async function edits(root) {
   console.log('PASS live updates: additions, edits, deletion, missed changes, limits, and no reading without a page');
 }
 
+// The page plays the timelapse. The reader says how, and in which order.
 async function timelapse(root) {
-  const files = { 'src/main.js': 40, 'src/core/a.js': 150, 'src/core/b.js': 10, 'src/core/c.js': 500, 'test/a.test.js': 30, 'web/page.html': 20 };
-  for (const [name, n] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-    fs.writeFileSync(path.join(root, name), code('x', n));
-  }
-  const project = await monitor(root), names = [...project.files().keys()];
-  assert.deepEqual(inOrder(names, new Map()).sort(), [...names].sort());
-  assert.equal(inOrder(names, new Map())[0], 'src/main.js');
-  assert(inOrder(names, new Map()).indexOf('src/core/c.js') < inOrder(names, new Map()).indexOf('test/a.test.js'));
-  // The first commit that has a file decides before anything else.
-  assert.equal(inOrder(names, new Map(names.map(n => [n, n === 'web/page.html' ? 1 : 2])))[0], 'web/page.html');
-  const steps = stepsFor(names, project.files(), new Map());
-  for (const name of names) {
-    const shares = steps.filter(s => s.name === name).map(s => s.share);
-    assert.equal(shares.at(-1), 1); assert.deepEqual(shares, [...shares].sort((a, b) => a - b));
-  }
-  assert.equal(draft('a\nb\nc\nd\n', .5), 'a\nb\nc\n');
-  const film = playback(project, { seconds: 4 }), base = await serve(film), get = async route => (await fetch(base + route));
-  assert.equal((await (await get('snapshot')).json()).current.files.length, 0);
-  await wait(600);
-  assert.equal(film.snapshot().current.files.length, 0, 'it waits for a page');
-  const page = await listen(base, film.revision), seen = new Set(), half = new Set();
-  await page.until(p => p.events.length > 1);
-  await get('playback?do=hold'); await page.until(p => p.events.at(-1).data.build?.held);
-  const held = page.files.size; await wait(900); assert.equal(page.files.size, held, 'it stops while it is held');
-  await get('playback?do=play');
-  // A real edit during the film ends up in it.
-  fs.writeFileSync(path.join(root, 'src/core/b.js'), code('y', 12)); files['src/core/b.js'] = 0;
-  await page.until(p => p.events.at(-1).data.build?.over, 15000);
-  let revision = 0;
-  for (const { name, data } of page.events) {
-    assert.equal(name, 'change'); if (revision) assert.equal(data.from, revision); revision = data.revision;
-    for (const [file, text] of data.files) {
-      seen.add(file); const real = fs.readFileSync(path.join(root, file), 'utf8');
-      if (text !== real && file !== 'src/core/b.js') { half.add(file); assert(real.startsWith(text), file + ' is not the start of the real file'); }
-    }
-    for (const site of data.build.sites) assert(half.has(site) || site === 'src/core/b.js');
-  }
-  assert.deepEqual([...seen].sort(), [...names].sort()); assert(half.has('src/core/c.js'));
-  for (const name of names) assert.equal(page.files.get(name), fs.readFileSync(path.join(root, name), 'utf8'));
-  // Then it follows the folder, and it can start again.
-  fs.writeFileSync(path.join(root, 'src/new.js'), code('n', 4));
-  await page.until(p => p.files.has('src/new.js'));
-  await get('playback?do=again');
-  await page.until(p => p.events.at(-1).name === 'restart' || p.events.some(e => e.name === 'restart'));
-  assert((await (await get('snapshot')).json()).current.files.length < names.length);
-  page.close();
-  console.log('PASS timelapse: order, first lines first, holding, edits on the way, the real files at the end, and again');
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: root });
+  fs.mkdirSync(path.join(root, 'src')); git('init', '-q');
+  for (const name of ['b', 'a']) { fs.writeFileSync(path.join(root, 'src', name + '.js'), code(name, 4)); git('add', '.'); git('commit', '-qm', name); }
+  const base = await serve(await monitor(root), { film: { seconds: 300, reverse: true } }), read = async route => (await fetch(base + route)).json();
+  const first = await read('snapshot');
+  assert.deepEqual(first.film, { seconds: 300, reverse: true }); assert.equal(first.current.files.length, 2);
+  assert.deepEqual(await read('order'), [['src/b.js', 1], ['src/a.js', 2]]);
+  console.log('PASS timelapse: the reader passes on its length, its direction and the order of the commits');
 }
 
 async function snapshots(root) {
-  const base = await serve(await monitor(root), true), read = async () => (await fetch(base + 'snapshot')).json();
+  const base = await serve(await monitor(root), { still: true }), read = async () => (await fetch(base + 'snapshot')).json();
   const first = await read();
   assert(first.still);
   fs.writeFileSync(path.join(root, 'src/later.js'), code('l', 4));
@@ -149,6 +109,14 @@ async function snapshots(root) {
   const command = (...flags) => spawnSync(process.execPath, [path.join(__dirname, 'start.cjs'), root, '--no-open', ...flags], { encoding: 'utf8', timeout: 10000 });
   assert.match(command('--timelapse', '11').stderr, /up to 10 minutes/);
   assert.match(command('--timelapse', '--snapshot').stderr, /not both/);
+  assert.match(command('--reverse', '--snapshot').stderr, /not both/);
+  // With a repository the page is all there is to serve, and it may ask GitHub.
+  const { server, prefix } = createServer(null); await new Promise(done => server.listen(0, '127.0.0.1', done)); open.push(server);
+  const page = 'http://127.0.0.1:' + server.address().port + prefix, main = await fetch(page + '?repo=a/b');
+  assert.equal(main.status, 200); assert.match(main.headers.get('content-security-policy'), /connect-src https:\/\/api\.github\.com https:\/\/raw\.githubusercontent\.com;/);
+  assert(!(await main.text()).includes('code-harbor-local'));
+  for (const route of ['snapshot', 'events?since=1', 'order']) assert.equal((await fetch(page + route)).status, 404);
+  assert.doesNotMatch((await fetch(base)).headers.get('content-security-policy'), /github/);
   console.log('PASS snapshot: the city as it was, whatever is saved later');
 }
 

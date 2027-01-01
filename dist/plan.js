@@ -482,7 +482,8 @@ function buildLots(world,frames,index,isDemo,links=null,served=null){
     const file=current.get(path);
     let prev;
     for(let i=index-1;i>=0&&!prev;i--)prev=frames[i].files.get(path);
-    if(!file&&!prev)continue;
+    // A timelapse leaves bare ground. Otherwise a deleted file leaves a cleared lot.
+    if(!file&&(!prev||world.bare))continue;
     const status=statusAt(frames,index,path);
     const [x,z]=isle.at(p.x,p.z),turn=heading(isle.plan,p.x,p.z)+(p.seed%9===0?.05:0),twins=links?.twins.get(path),leaf=isle.plan.owner.get(path);
     const parcel={...p,x,z,turn,flat:p,path,id:design(path),slot:id++,status,file,isle,copy:isle.copies.has(path),twins,hood:leaf,borough:leaf.in,services:file&&!file.retired&&served?.get(path)||null};

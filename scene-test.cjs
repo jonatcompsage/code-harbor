@@ -28,7 +28,7 @@ const document = {
   querySelectorAll: () => [], querySelector: () => null
 };
 const env = vm.createContext({
-  Buffer, console, performance, innerWidth: 960, innerHeight: 760, document, assert,
+  Buffer, console, URLSearchParams, URL, location: { search: '', pathname: '/' }, performance, innerWidth: 960, innerHeight: 760, document, assert,
   window: { devicePixelRatio: 1, addEventListener() {} }, requestAnimationFrame() {},
   setInterval: fn => { env.poll = fn; }, clearInterval() {}, setTimeout() {}, clearTimeout() {},
   matchMedia: () => ({ matches: false })
@@ -86,12 +86,14 @@ async function check() {
   data.history = [{ title: 'Initial', files: [['app.js', 'old', null]], skipped: 0 }];
   data.current.retired = ['plan.js'];
   data.current.requests = [['app.js', 2]];
-  env.fetch = async () => ({ status: 200, ok: true, json: async () => data });
-  await run('connectReader()');
+  env.data = data;
+  // A source that says what it is told to.
+  run("let speak;const stub={kind:'local',name:'stub',keep:400,limits:limitsFor(3000),live:true,open:async()=>data,watch(tell){speak=tell;return ()=>{}},pace:()=>'Live'}");
+  await run('openProject(stub)');
   assert(run("frames.length===2 && active().files.size==="+data.current.files.length+" && active().files.get('plan.js').retired"));
   assert(run("active().requests.get('app.js')===2 && source==='watch'"));
   run(`
-    const batch=unpackFrame({files:[['a.js','const x=1',null]],skipped:0,requests:[['a.js',9]]});
+    const batch=applyFrame({files:[['a.js','const x=1',null]],skipped:0,requests:[['a.js',9]]});
     applyBatch(batch,true);
     assert.equal(frames.length,3);
     applyBatch({...batch,requests:new Map([['a.js',4]])},true);
@@ -448,9 +450,11 @@ async function check() {
     frames.push({...active(),files,web:undefined});index=frames.length-1;makeLots();
     const next=cityPieces(first,lots,grid,layerOptions());assert(next.drawn>0&&next.drawn<next.pieces.size/3);
     const now=performance.now();stir(first,next,now);
-    assert.deepEqual([...next.moves].filter(([,m])=>m.shake).map(([k])=>k.endsWith(path)),[true]);assert.equal([...next.moves].filter(([,m])=>m.sink).length,1);
+    assert.deepEqual([...next.moves].filter(([,m])=>m.shake).map(([k])=>k.endsWith(path)),[true]);assert.equal([...next.moves].filter(([,m])=>m.wreck).length,1);assert.equal(next.rubble.size,1);
     assert(moveOn(next,now+300));assert(siteMesh(next,now+300).buffer.every(Number.isFinite));
-    for(let t=0;t<6000;t+=100)moveOn(next,now+t);assert.equal(next.moves.size+next.ghosts.size,0);assert(!moveOn(next,now+6000));
+    for(const t of [900,1700,2600,4000]){moveOn(next,now+t);assert(siteMesh(next,now+t).buffer.every(Number.isFinite))}
+    for(let t=0;t<6000;t+=100)moveOn(next,now+t);assert.equal(next.moves.size+next.ghosts.size,0);assert(!moveOn(next,now+6000));siteMesh(next,now+20000);assert.equal(next.rubble.size,0);
+    for(const height of [4,16,18,90])for(const t of [0,.1,.3,.5,.9,1]){const lot={...lots[0],height};assert(wreckFallen(lot,t)<=1&&wreckFallen(lot,t)>=wreckFallen(lot,t-.1));assert(Number.isFinite(wreckPose({sway:[0,0]},lot,t,t*900).dy))}
     // Boats sail from place to place over water, and cars keep to the bridge.
     const shores=grid.islands.map(i=>[...coasts(i.plan,-1),...coasts(i.plan,1).reverse()].map(p=>i.at(...p))),from=new Map([...next.harbor.fleet].map(([k,b])=>[k,[b.x,b.z]])),far=new Map();
     for(let t=0;t<400;t+=.1){sailOn(next,t);for(const [k,b] of next.harbor.fleet){if(t%1<.1)assert(!shores.some(q=>inside([b.x,b.z],q)),k+' is on land');if(t%1<.1)assert([...grid.beds.values()].every(q=>bedGap(q,[b.x,b.z])>0),k+' is on a provider\u2019s island');far.set(k,Math.max(far.get(k)||0,Math.hypot(b.x-from.get(k)[0],b.z-from.get(k)[1])))}}

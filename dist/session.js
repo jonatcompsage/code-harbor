@@ -1,0 +1,187 @@
+'use strict';
+// The project on the page: opening one, following its changes, and playing its
+// timelapse. Every source in sources.js and github.js is handled the same way.
+// `whole` is the project as it is now. The city shows that, or what the
+// timelapse has built of it so far.
+const isLocal=!!document.querySelector('meta[name="code-harbor-local"]');
+let origin=null,whole=null,halt=null,film=null,beat=null,stage=false,past=null,minutes=0;
+
+const clock=()=>new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+// Stop hearing about changes, however they arrive.
+function hush(){halt?.();halt=null}
+function showWork(text,part){
+  if(!text){$('notice').hidden=true;return}
+  toast(text+'…',90000);$('notice').style.setProperty('--part',part??0)
+}
+async function openProject(next,{plan=null,same=false}={}){
+  const job=++epoch,mine=()=>job===epoch,note=(text,part)=>{if(mine())showWork(text,part)};
+  hush();note('Opening '+(next.name||'the project'));
+  try{
+    const first=await next.open(note);if(!mine())return;
+    const earlier=[];for(const frame of first.history||[])earlier.push(applyFrame(frame,earlier.at(-1)?.files));
+    endFilm();whole=applyFrame(first.current,earlier.at(-1)?.files);
+    origin=next;source=next.live?'watch':'snapshot';projectName=next.name;limits=next.limits;paused=false;
+    projectUI();showWork();applyBatch(whole,same,earlier);keepAddress();
+    if(next.truncated)toast('This repository is too large to list in full. Open one of its folders instead.',9000);
+    const wish=plan||first.film;
+    if(wish){minutes=wish.seconds?wish.seconds/60:0;await play(!!wish.reverse)}
+    if(mine())follow()
+  }catch(err){
+    if(!mine())return;
+    console.error(err);if(!origin)demo();
+    toast(err.message,12000);follow()
+  }
+}
+// Changes wait until the one before them has been drawn. Those that arrive in
+// the meantime are drawn together.
+function follow(){
+  hush();if(!origin?.live||paused)return;
+  const waiting=[];let busy=false,over=false;
+  const rest=text=>{hush();paused=true;projectUI();toast(text,9000)};
+  const work=async()=>{
+    if(busy)return;busy=true;
+    try{
+      while(waiting.length&&!over){
+        for(const change of waiting.splice(0))whole=change.all?applyFrame(change.all,whole.files):applyChange(change,whole.files);
+        showWhole();
+        do await new Promise(done=>setTimeout(done,document.hidden?250:8));while(drawing&&!over)
+      }
+    }catch(err){console.error(err);rest('Monitoring paused. Resume it in Project.')}finally{busy=false}
+  };
+  const stop=origin.watch(change=>{
+    if(over)return;
+    if(change?.trouble)return rest(change.trouble);
+    if(change){waiting.push(change);work()}
+    else{lastScan=clock();if(mode==='activity')showMoment()}
+  });
+  halt=()=>{over=true;stop()}
+}
+function showWhole(){
+  const batch=film?film.take(whole):whole;
+  building=film?film.about():null;applyBatch(batch,true);showFilm()
+}
+// One line about the moment on the screen, for the activity list.
+function momentLine(){
+  const frame=active();
+  if(source==='demo'||film&&!film.about().over||origin?.commits&&frame.detail)
+    return esc(frame.detail||'')+(/^https:\/\/github\.com\//.test(frame.link||'')?' · <a href="'+esc(frame.link)+'" target="_blank" rel="noreferrer">Open on GitHub</a>':'');
+  if(source==='snapshot')return 'Folder snapshot · choose it again to compare';
+  return paused?'Monitoring paused.':esc(origin.pace()+' · last update '+lastScan)
+}
+function showMoment(){const line=$('content').querySelector('.muted');if(line)line.innerHTML=momentLine()}
+
+// The timelapse.
+const filmLengths=[.5,1,2,5,10],filmBeat=420;
+function endFilm(){clearInterval(beat);beat=null;film=null;building=null;past=null;stage=false;showFilm()}
+async function play(down){
+  if(film){
+    // At either end it starts over from the other one.
+    const {over,empty}=film.about();
+    if(down?empty:over){const restart=film.again(down);building=film.about();if(down||!over)applyBatch(restart,true);else applyBatch(restart,false)}
+    else film.play(down);
+    following=true;building=film.about();return showFilm()
+  }
+  const job=epoch,from=whole||stillOf(frames.at(-1));
+  let born=new Map();
+  if(origin?.order){born=await origin.order((text,part)=>{if(job===epoch)showWork(text,part)});if(job!==epoch||film)return;showWork()}
+  past=frames;whole=from;if(source==='demo')source='snapshot';
+  film=filmOf(whole,{seconds:minutes*60,reverse:down,born});building=film.about();following=true;stage=true;
+  if(!down)applyBatch(film.batch(),false);
+  projectUI();showFilm();
+  let last=performance.now();
+  beat=setInterval(()=>{
+    // Nothing new while the last step is still being drawn.
+    if(!film||drawing)return;
+    const now=performance.now(),mine=film,next=film.step(Math.min(1000,now-last));last=now;
+    if(!next)return;
+    // The analysis and the new lots each get a picture of their own.
+    next.web=connect(next.files);
+    requestAnimationFrame(()=>setTimeout(()=>{if(film===mine&&film.batch().files===next.files){building=film.about();applyBatch(next,true);showFilm()}}))
+  },filmBeat)
+}
+const stillOf=frame=>({files:frame.files,title:frame.title,detail:frame.detail,skipped:frame.skipped||0,requests:frame.requests||null,compose:frame.compose||[]});
+function holdFilm(){if(!film)return;const {held,back}=film.about();if(held)film.play(back);else film.hold();building=film.about();showFilm()}
+// Back to the finished city, with the timeline it had before.
+function closeFilm(){
+  const before=past,had=film;endFilm();
+  if(!origin){if(had)demo();return}
+  if(had)applyBatch(whole,false,before.slice(0,-1))
+}
+function showFilm(){
+  const now=film?.about(),running=!!now&&!now.held&&!(now.back?now.empty:now.over);
+  $('film').hidden=!stage;$('playFilm').setAttribute('aria-pressed',String(stage));if(!stage)return;
+  const text=!now?'Timelapse · '+(whole||frames.at(-1)).files.size+' files':now.back&&now.empty?'Taken down · '+now.of+' files':now.over?'Built · '+now.of+' files'+(origin?.live?' · following changes':''):
+    (now.held?'Paused':now.back?'Taking down':'Building')+' · '+now.files+' of '+now.of+' files';
+  $('filmText').textContent=text;$('filmBar').style.setProperty('--part',now?now.part:1);
+  for(const [id,on] of [['filmBack',running&&now.back],['filmOn',running&&!now.back]])$(id).setAttribute('aria-pressed',String(on));
+  $('filmHold').disabled=!now||!running&&!now.held;$('filmHold').innerHTML=icon(now?.held?'play':'pause');
+  $('filmHold').title=now?.held?'Go on':'Pause';$('filmHold').setAttribute('aria-label',$('filmHold').title)
+}
+$('filmTime').innerHTML='<option value="0">Auto</option>'+filmLengths.map(n=>'<option value="'+n+'">'+(n<1?n*60+' s':n+' min')+'</option>').join('');
+$('filmTime').onchange=e=>{minutes=Number(e.target.value);film?.last(minutes*60)};
+$('playFilm').onclick=()=>{if(stage)closeFilm();else{stage=true;showFilm()}};
+$('filmBack').onclick=()=>play(true);$('filmOn').onclick=()=>play(false);$('filmHold').onclick=holdFilm;$('filmClose').onclick=closeFilm;
+
+// Choosing a project.
+let mostFilesWanted=snapshotLimits.files;
+function openRepo(text,more={}){
+  const repo=repoFrom(text);
+  if(!repo){toast('That is not a GitHub repository. Use an address such as github.com/owner/name.',7000);return false}
+  openProject(githubSource(repo,{limits:limitsFor(mostFilesWanted),history:more.history}),more);return true
+}
+// The address of the page opens the same repository again.
+function keepAddress(){
+  if(isLocal)return;
+  const q=new URLSearchParams(location.search);for(const k of ['repo','max','timelapse','reverse'])q.delete(k);
+  let text=q.toString();
+  if(origin?.kind==='github'){
+    const {repo}=origin;text=['repo='+[repo.owner,repo.name,...repo.ref.length?['tree',...repo.ref]:[]].map(encodeURIComponent).join('/'),limits.files!==snapshotLimits.files&&'max='+limits.files,text].filter(Boolean).join('&')
+  }
+  try{window.history.replaceState(null,'',location.pathname+(text?'?'+text:''))}catch(err){/* A page opened as a file keeps its address. */}
+}
+function projectDialog(){
+  const canWatch=typeof window.showDirectoryPicker==='function',left=active().skipped??skipped,kind=origin?.kind;
+  const facts=[active().files.size+' files',count(frames.length,'snapshot'),source==='demo'&&'Sample project'].filter(Boolean).join(' · ');
+  const state=source!=='watch'?'':paused?'Monitoring paused.':kind==='local'?'A saved file shows here at once. Last update '+lastScan+'.':origin.pace()+' while this page is open. Last look '+lastScan+'.';
+  const sizes=[480,1000,2000,mostFiles];
+  dialog('Project','<p><strong>'+esc(projectName)+'</strong> · '+facts+'</p>'+(state?'<p>'+esc(state)+'</p>':'')+
+    (left?'<p>'+left+' files are over the limits and not on the map.'+(kind==='local'?' Restart the command with a larger --max-files to map more.':' Map more files below, or open one folder of the project.')+'</p>':'')+
+    (isLocal?'<p>The local reader watches the folder you passed to Node, and this page can reach nothing else. For a GitHub repository, run <code>node start.cjs https://github.com/owner/name</code>.</p>':
+      '<form id="repoForm"><label for="repoUrl">Public GitHub repository</label><div class="field"><input id="repoUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="github.com/owner/name"><button class="primary">Open</button></div>'+
+      '<p class="muted">A branch or a folder works too: github.com/owner/name/tree/main/src. New commits show within a few minutes.</p></form>'+
+      '<label class="field">Files to map at most <select id="most">'+sizes.map(n=>'<option'+(n===mostFilesWanted?' selected':'')+' value="'+n+'">'+n.toLocaleString()+'</option>').join('')+'</select></label>')+
+    '<p>'+(canWatch?'You can also open a folder on this computer. Saved changes show while the page is open.':'You can also load a folder on this computer. This browser cannot watch it for changes. Chrome and Edge can.')+' Your source stays on this device.</p>'+
+    '<div class="choices">'+(canWatch?'<button id="watchNow">Watch folder</button>':'')+'<button id="snap">Load folder once</button>'+
+    (isLocal&&kind!=='local'?'<button id="local" class="primary">Connect to local reader</button>':'')+
+    (source==='watch'?'<button id="pause">'+(paused?'Resume':'Pause')+' monitoring</button>':'')+(source!=='demo'?'<button id="demo">Demo city</button>':'')+'</div>'+
+    '<details><summary>What gets mapped</summary><p>Up to '+limits.files.toLocaleString()+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB in all. When there are more, code comes before tests, and tests before pages and examples. Hidden folders, dependencies and common build outputs are left out. Include lcov.info to show line coverage. The timeline is kept in memory until the page closes. Routes are illustrative. An optional activity file can add request counts.</p></details>');
+  const close=()=>$('dialog').close(),on=(id,run)=>{if($(id))$(id).onclick=()=>{close();run()}};
+  if($('repoForm'))$('repoForm').onsubmit=e=>{e.preventDefault();if(openRepo($('repoUrl').value))close()};
+  if($('most'))$('most').onchange=e=>{mostFilesWanted=Number(e.target.value)};
+  on('local',()=>openProject(localSource()));on('snap',()=>$('folder').click());on('demo',demo);
+  on('pause',()=>{paused=!paused;hush();projectUI();updateScene();follow()});
+  if($('watchNow'))$('watchNow').onclick=async()=>{
+    try{
+      const handle=await window.showDirectoryPicker({mode:'read'}),same=kind==='folder'&&!film&&await origin.handle.isSameEntry(handle);
+      close();openProject(folderSource(handle,isLocal?snapshotLimits:limitsFor(mostFilesWanted)),{same})
+    }catch(err){if(err.name!=='AbortError'){close();toast('This folder can’t be watched. Choose it once instead.',5800);$('folder').click()}}
+  }
+}
+$('folder').onchange=e=>{
+  const files=Array.from(e.target.files);e.target.value='';if(!files.length)return;
+  const next=pickedSource(files,isLocal?snapshotLimits:limitsFor(mostFilesWanted));
+  openProject(next,{same:origin?.kind==='picked'&&!film&&next.name===projectName})
+};
+$('project').onclick=$('connect').onclick=projectDialog;
+
+// What the page opens with: the local reader, a repository in the address, or
+// the demo. `?repo=owner/name&timelapse=5&reverse` also starts the timelapse.
+function start(){
+  const q=new URLSearchParams(location.search),most=Number(q.get('max'));
+  if(Number.isInteger(most)&&most>0)mostFilesWanted=Math.min(mostFiles,most);
+  if(q.has('city'))setCity(q.get('city'));
+  if(isLocal){document.body.inert=true;openProject(localSource()).finally(()=>{document.body.inert=false;requestAnimationFrame(tick)});return}
+  demo();requestAnimationFrame(tick);
+  if(q.get('repo'))openRepo(q.get('repo'),{history:q.has('history')?Math.min(10,Number(q.get('history'))||0):undefined,plan:q.has('timelapse')||q.has('reverse')?{seconds:(Number(q.get('timelapse'))||0)*60,reverse:q.has('reverse')}:null})
+}
+start();

@@ -5,23 +5,13 @@ const path = require('node:path');
 const http = require('node:http');
 const { randomBytes } = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
-const { skipFolder, allowedSource, snapshotLimits, readBatch } = require('./dist/project.js');
-const { difference, follow, liveFeed } = require('./live.cjs');
-const { playback } = require('./playback.cjs');
+const { skipFolder, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./dist/project.js');
+const { packFiles, difference } = require('./dist/feed.js');
+const { repoFrom } = require('./dist/github.js');
+const { isCompose } = require('./dist/services.js');
+const { follow, liveFeed } = require('./live.cjs');
 
-const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] | --snapshot] [--no-open]';
-const maxFilesAllowed = 3000;
-
-// Every other budget grows in step with the file limit.
-function limitsFor(files) {
-  const scale = Math.max(1, files / snapshotLimits.files);
-  return {
-    files,
-    bytes: Math.round(snapshotLimits.bytes * scale),
-    historyBytes: Math.round(Math.min(40e6 * scale, 150e6)),
-    historyPaths: Math.round(720 * scale)
-  };
-}
+const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
 const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
@@ -31,6 +21,7 @@ const siteFiles = {
   'city.js': 'text/javascript',
   'island.js': 'text/javascript',
   'live.js': 'text/javascript',
+  'wreck.js': 'text/javascript',
   'traffic.js': 'text/javascript',
   'rails.js': 'text/javascript',
   'calls.js': 'text/javascript',
@@ -51,6 +42,11 @@ const siteFiles = {
   'stores.js': 'text/javascript',
   'languages.js': 'text/javascript',
   'shops.js': 'text/javascript',
+  'feed.js': 'text/javascript',
+  'player.js': 'text/javascript',
+  'sources.js': 'text/javascript',
+  'github.js': 'text/javascript',
+  'session.js': 'text/javascript',
   'app.js': 'text/javascript'
 };
 
@@ -83,13 +79,6 @@ function isCheckout(root) {
     }
     if (path.dirname(at) === at) return false;
   }
-}
-
-function wanted(name) {
-  const parts = name.split('/');
-  const base = parts.pop();
-  return !!name && !name.includes('\\') && !path.isAbsolute(name) &&
-    !parts.some(part => !part || skipFolder(part)) && (base === 'lcov.info' || isCompose(base) || allowedSource(base));
 }
 
 const gone = error => ['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code);
@@ -191,7 +180,7 @@ function activityData(filename, batch) {
 function packFrame(batch, about) {
   return {
     ...about,
-    files: [...batch.files].map(([key, f]) => [key, f.text, f.cov ? [...f.cov] : null])
+    files: packFiles(batch.files)
   };
 }
 
@@ -217,7 +206,7 @@ async function history(root, limit, limits) {
     const chosen = blobs.filter(b => {
       // Ignore historical reports and use the same source limits as live scans.
       if (b.path.endsWith('lcov.info')) return false;
-      if (mapped >= limits.files || b.size > 650000 || used + b.size > limits.bytes) { skipped++; return false; }
+      if (mapped >= limits.files || b.size > largestFile || used + b.size > limits.bytes) { skipped++; return false; }
       mapped++;
       used += b.size;
       return true;
@@ -265,8 +254,8 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   const root = fs.realpathSync(folder);
   if (!fs.statSync(root).isDirectory()) throw Error('Choose a directory.');
   if (!Number.isInteger(count) || count < 0 || count > 10) throw Error('History must be 0 to 10.');
-  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > maxFilesAllowed) {
-    throw Error('Max files must be 1 to ' + maxFilesAllowed + '.');
+  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > mostFiles) {
+    throw Error('Max files must be 1 to ' + mostFiles + '.');
   }
   const limits = limitsFor(maxFiles);
   const tracked = isCheckout(root);
@@ -297,25 +286,29 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   return project;
 }
 
-function createServer(project, still = false) {
+// Serves the page, and with a `project` its files and changes too. `film` has the
+// page open with a timelapse. Without a project nothing on this computer is read,
+// and the page may ask GitHub instead.
+function createServer(project, { still = false, film = null } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map();
   for (const [name, type] of Object.entries(siteFiles)) {
     let body = fs.readFileSync(path.join(__dirname, 'dist', name), 'utf8');
-    if (name === 'index.html') body = body.replace('<head>', '<head><meta name="code-harbor-local" content="1">');
+    if (project && name === 'index.html') body = body.replace('<head>', '<head><meta name="code-harbor-local" content="1">');
     assets.set(name, { type, body });
   }
   let scanning;
   // Requests and the live updates share one scan at a time.
   // A snapshot stays as it was when the reader started.
   const scan = () => still ? Promise.resolve(project.revision) : scanning ||= project.scan().finally(() => { scanning = null; });
-  const feed = liveFeed(project, scan);
+  const feed = project && liveFeed(project, scan);
+  let order = null;
   const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; " + (project ? '' : 'connect-src https://api.github.com https://raw.githubusercontent.com; ') + "style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     const reply = (code, body, type = 'text/plain') => {
       res.writeHead(code, { 'Content-Type': type + '; charset=utf-8' });
       res.end(body);
@@ -328,18 +321,19 @@ function createServer(project, still = false) {
       return reply(404, 'Not found');
     }
     const route = req.url.slice(prefix.length) || 'index.html';
-    const file = assets.get(route);
+    const file = assets.get(route.startsWith('?') ? 'index.html' : route);
     if (file) return reply(200, file.body, file.type);
+    if (!project) return reply(404, 'Not found');
     const listen = /^events(?:\?since=(\d+))?$/.exec(route);
     if (listen && !still) { if (!feed.add(req, res, listen[1])) reply(503, 'Too many open pages.'); return; }
-    const order = /^playback\?do=(hold|play|again)$/.exec(route);
-    if (order && project.control) { project.control(order[1]); return reply(204, ''); }
+    // When each file first came in, for the timelapse.
+    if (route === 'order') return reply(200, JSON.stringify([...order ||= firstCommits(project)]), 'application/json');
     const match = /^snapshot(?:\?since=(\d+))?$/.exec(route);
     if (!match) return reply(404, 'Not found');
     try {
       const version = await scan();
       if (Number(match[1]) === version) return reply(204, '');
-      reply(200, JSON.stringify({ ...project.snapshot(!match[1]), still }), 'application/json');
+      reply(200, JSON.stringify({ ...project.snapshot(!match[1]), still, film }), 'application/json');
     } catch {
       reply(503, 'Unable to refresh the project. Retry the scan.');
     }
@@ -362,11 +356,12 @@ async function main(args) {
   if (!args.length || args[0].startsWith('--')) throw Error(usage);
   // The Docker image sets both. Elsewhere only this computer can open the map.
   const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';
-  let count = 0, activity = null, maxFiles, play = false, still = false, minutes, open = !process.env.CODE_HARBOR_HOST;
+  let count, activity = null, maxFiles, play = false, back = false, still = false, minutes, open = !process.env.CODE_HARBOR_HOST;
   let port = Number(process.env.CODE_HARBOR_PORT || 0);
   for (let i = 1; i < args.length; i++) {
     if (args[i] === '--no-open') { open = false; continue; }
     if (args[i] === '--snapshot') { still = true; continue; }
+    if (args[i] === '--reverse') { play = back = true; continue; }
     if (args[i] === '--timelapse' || args[i] === '--playback') {
       play = true;
       if (/^(\d+(\.\d+)?|\.\d+)$/.test(args[i + 1])) minutes = Number(args[++i]);
@@ -382,21 +377,9 @@ async function main(args) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('The port must be 0 to 65535.');
   if (play && still) throw Error('Choose --timelapse or --snapshot, not both.');
   if (minutes !== undefined && (minutes < .1 || minutes > 10)) throw Error('A timelapse takes up to 10 minutes, for example --timelapse 5.');
-  const project = await monitor(args[0], play ? 0 : count, activity, maxFiles);
-  const { server, prefix } = createServer(play ? playback(project, { seconds: minutes * 60, born: firstCommits(project) }) : project, still);
-  const { current, history } = project.snapshot(true);
-  console.log(current.files.length + ' source files, ' + current.skipped + ' skipped, ' +
-    history.length + ' Git revisions. ' + (project.tracked ? 'Git working tree.' : 'Plain directory.'));
-  if (play) console.log('Timelapse: the city is built from nothing when the page opens, then follows your edits.');
-  else if (still) console.log('Snapshot: the city as it is now. Later edits are not shown.');
-  else if (!current.files.length) console.log('No supported source files here yet. The city grows as they are saved.');
-  if (project.over) {
-    const all = current.files.length + project.over;
-    console.log(project.over + ' files are over the limit and not on the map. ' + (all > maxFilesAllowed
-      ? 'Choose a subfolder, or add --max-files ' + maxFilesAllowed + '.'
-      : 'Add --max-files ' + all + ' to include them.'));
-  }
-  if (project.tracked && !count && !play) console.log('Add --history 5 to put recent commits on the timeline.');
+  const film = play ? { seconds: (minutes || 0) * 60, reverse: back } : null;
+  const remote = /^(https?:\/\/|git@|(www\.)?github\.com\/)/i.test(args[0]) && !fs.existsSync(args[0]);
+  const { server, prefix, query } = remote ? fromGitHub(args[0], { activity, still, count, maxFiles, film }) : await fromFolder(args[0], { count, activity, maxFiles, still, film });
   server.on('error', error => {
     console.error(error.code === 'EADDRINUSE' ? 'Port ' + port + ' is in use. Choose another with --port.' : error.message);
     process.exitCode = 1;
@@ -404,11 +387,41 @@ async function main(args) {
   // As the first process in a container, Node ignores Ctrl+C unless told to stop.
   if (process.pid === 1) for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
   server.listen(port, listenOn, () => {
-    const url = 'http://127.0.0.1:' + server.address().port + prefix;
+    const url = 'http://127.0.0.1:' + server.address().port + prefix + (query || '');
     console.log('Open ' + url);
     console.log('Keep this address private. Press Ctrl+C to stop.');
     if (open) openBrowser(url);
   });
+}
+
+// The browser reads the repository by itself. This only serves the page.
+function fromGitHub(address, { activity, still, count, maxFiles, film }) {
+  const repo = repoFrom(address);
+  if (!repo) throw Error('Use an address such as https://github.com/owner/name.');
+  if (activity || still) throw Error('--activity and --snapshot are for a folder on this computer.');
+  if (maxFiles !== undefined && (maxFiles < 1 || maxFiles > mostFiles)) throw Error('Max files must be 1 to ' + mostFiles + '.');
+  const parts = [repo.owner, repo.name, ...repo.ref.length ? ['tree', ...repo.ref] : []];
+  const query = ['repo=' + parts.map(encodeURIComponent).join('/'), maxFiles && 'max=' + maxFiles, count !== undefined && 'history=' + Math.min(10, count),
+    film && 'timelapse=' + (film.seconds / 60 || ''), film?.reverse && 'reverse'].filter(Boolean).join('&');
+  console.log('GitHub: the page reads ' + repo.owner + '/' + repo.name + ' by itself and looks for new commits. No folder on this computer is read.');
+  return { ...createServer(null), query: '?' + query };
+}
+
+async function fromFolder(folder, { count = 0, activity, maxFiles, still, film }) {
+  const project = await monitor(folder, film ? 0 : count, activity, maxFiles), { current, history } = project.snapshot(true);
+  console.log(current.files.length + ' source files, ' + current.skipped + ' skipped, ' +
+    history.length + ' Git revisions. ' + (project.tracked ? 'Git working tree.' : 'Plain directory.'));
+  if (film) console.log('Timelapse: the city is ' + (film.reverse ? 'taken down to nothing' : 'built from nothing') + ' when the page opens, and follows your edits.');
+  else if (still) console.log('Snapshot: the city as it is now. Later edits are not shown.');
+  else if (!current.files.length) console.log('No supported source files here yet. The city grows as they are saved.');
+  if (project.over) {
+    const all = current.files.length + project.over;
+    console.log(project.over + ' files are over the limit and not on the map. ' + (all > mostFiles
+      ? 'Choose a subfolder, or add --max-files ' + mostFiles + '.'
+      : 'Add --max-files ' + all + ' to include them.'));
+  }
+  if (project.tracked && !count && !film) console.log('Add --history 5 to put recent commits on the timeline.');
+  return createServer(project, { still, film });
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(error => {

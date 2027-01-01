@@ -2,6 +2,8 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b1d1f">
+<!-- Nothing but this page and GitHub can be reached. The local reader allows less: only itself. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Code Harbor · 3D development map</title>
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 </head>
@@ -13,12 +15,19 @@
   <div class="grow"></div>
   <label id="cities"><i data-i="city"></i><span>City</span><select id="style" aria-label="City"></select></label>
   <button id="find" aria-label="Find file"><i data-i="search"></i><span>Find file</span><kbd>⌘ K</kbd></button>
-  <button id="connect" class="primary"><i data-i="folder"></i><span>Watch folder</span></button>
+  <button id="connect" class="primary"><i data-i="folder"></i><span>Open project</span></button>
 </header>
 <main id="map">
   <canvas id="city" aria-label="3D map of source files. Select a building to read its code, or use Find file to choose one with the keyboard." tabindex="0">A 3D code city</canvas>
   <div id="markers"></div>
-  <div id="build" class="float" role="status" hidden><span id="buildText"></span><i id="buildBar"></i><button id="buildStop">Pause</button></div>
+  <div id="film" class="float" role="group" aria-label="Timelapse" hidden>
+    <button id="filmBack" title="Take it down" aria-label="Take it down" aria-pressed="false"><i data-i="back"></i></button>
+    <button id="filmHold" title="Pause" aria-label="Pause"><i data-i="pause"></i></button>
+    <button id="filmOn" title="Build it" aria-label="Build it" aria-pressed="false"><i data-i="play"></i></button>
+    <div><span id="filmText" role="status"></span><i id="filmBar"></i></div>
+    <select id="filmTime" aria-label="Length"></select>
+    <button id="filmClose" title="Close the timelapse" aria-label="Close the timelapse"><i data-i="close"></i></button>
+  </div>
   <div id="side">
   <div id="layers" class="float">
     <button id="layerTitle" aria-expanded="true"><i data-i="layers"></i>Layers <i data-i="down"></i></button>
@@ -64,6 +73,7 @@
     </div>
     <button id="next" aria-label="Next snapshot" title="Next snapshot"><i data-i="right"></i></button>
     <div class="divider"></div>
+    <button id="playFilm" aria-pressed="false"><i data-i="film"></i><span>Timelapse</span></button>
     <button id="activity"><i data-i="pulse"></i><span>Activity</span><em id="count"></em></button>
   </div>
   <div id="notice" role="status" class="float" hidden></div>
@@ -71,5 +81,5 @@
 </main>
 <dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button id="dismiss" aria-label="Close"><i data-i="close"></i></button></div><div id="dialogBody"></div></dialog>
 <input type="file" multiple webkitdirectory id="folder" hidden>
-<script src="newyork.js"></script><script src="city.js"></script><script src="signs.js"></script><script src="languages.js"></script><script src="buildings.js"></script><script src="services.js"></script><script src="providers.js"></script><script src="project.js"></script><script src="calls.js"></script><script src="links.js"></script><script src="boroughs.js"></script><script src="stacks.js"></script><script src="plan.js"></script><script src="stores.js"></script><script src="shops.js"></script><script src="ports.js"></script><script src="bridges.js"></script><script src="island.js"></script><script src="live.js"></script><script src="traffic.js"></script><script src="rails.js"></script><script src="gotham.js"></script><script src="areas.js"></script><script src="app.js"></script>
+<script src="newyork.js"></script><script src="city.js"></script><script src="signs.js"></script><script src="languages.js"></script><script src="buildings.js"></script><script src="services.js"></script><script src="providers.js"></script><script src="project.js"></script><script src="feed.js"></script><script src="player.js"></script><script src="sources.js"></script><script src="github.js"></script><script src="calls.js"></script><script src="links.js"></script><script src="boroughs.js"></script><script src="stacks.js"></script><script src="plan.js"></script><script src="stores.js"></script><script src="shops.js"></script><script src="ports.js"></script><script src="bridges.js"></script><script src="island.js"></script><script src="wreck.js"></script><script src="live.js"></script><script src="traffic.js"></script><script src="rails.js"></script><script src="gotham.js"></script><script src="areas.js"></script><script src="app.js"></script><script src="session.js"></script>
 </body></html>

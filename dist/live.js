@@ -1,7 +1,7 @@
 'use strict';
 // The city in pieces. A saved file redraws its own building and nothing else,
 // and every piece can move: a new building rises, an edited one shakes and takes
-// its new size, a deleted one sinks, and all of them glide when a city that has
+// its new size, a deleted one is demolished, and all of them glide when a city that has
 // outgrown its streets is laid out again.
 
 // What a piece looks like follows from plain values. Links to the rest of the
@@ -44,7 +44,7 @@ function cityPieces(old,lots,world,settings,draft=null,until=Infinity){
     pieces.set(key,piece);
     return piece.out
   });
-  return Object.assign(scene,{pieces,spots,drawn,moves:old?.moves||new Map(),ghosts:old?.ghosts||new Map(),cranes:old?.cranes||new Map(),harbor:old?.harbor||{},grid:world})
+  return Object.assign(scene,{pieces,spots,drawn,moves:old?.moves||new Map(),ghosts:old?.ghosts||new Map(),cranes:old?.cranes||new Map(),rubble:old?.rubble||new Map(),harbor:old?.harbor||{},grid:world})
 }
 // Where a piece stands at rest. Nothing to do where it was drawn in place.
 function restOf(piece,spot){
@@ -53,7 +53,7 @@ function restOf(piece,spot){
   return Math.abs(dx)+Math.abs(dz)+Math.abs(turn)<1e-9?null:{x:a.x,z:a.z,dx,dz,turn,up:1,sway:[0,0]}
 }
 function settleDown(scene){
-  scene.moves.clear();scene.ghosts.clear();launch(scene);
+  scene.moves.clear();scene.ghosts.clear();scene.rubble.clear();launch(scene);
   for(const [key,p] of scene.pieces)if(!p.sail)p.pose=restOf(p,scene.spots.get(key))
 }
 
@@ -64,13 +64,19 @@ const ease=t=>t*t*(3-2*t),spring=t=>1-Math.exp(-6.2*t)*Math.cos(8.5*t)*(1-t);
 function stir(old,next,now){
   launch(next);
   const {moves,ghosts}=next,start=(key,kind,more={})=>{const m=moves.get(key)||{};m[kind]={at:now,for:pace[kind],...more};moves.set(key,m)};
-  const count={rise:0,shake:0,sink:0},rise=key=>start(key,'rise',{wait:Math.min(900,count.rise++*70)}),leave=(key,piece,spot)=>{ghosts.set('gone '+key,{piece,spot});start('gone '+key,'sink');count.sink++};
+  const count={rise:0,shake:0,sink:0},rise=key=>start(key,'rise',{wait:Math.min(900,count.rise++*70)}),leave=(key,piece,spot)=>{
+    const gone='gone '+key,wait=Math.min(900,count.sink++*60);ghosts.set(gone,{piece,spot});
+    if(!spot?.lot||spot.stack)return start(gone,'sink',{wait});
+    const lasts=wreckTime(spot);start(gone,'wreck',{for:lasts,wait});
+    if(next.rubble.size<40)next.rubble.set(gone,{lot:spot,key,tint:wallTint(piece),at:now+wait+lasts*.55});
+    return wait+lasts*.6
+  };
   for(const [key,piece] of next.pieces){
     const was=old.pieces.get(key),a=old.spots.get(key),b=next.spots.get(key);
     if(!was){if(b?.text!==undefined||piece.built)rise(key);else if(!b?.sail)piece.pose=restOf(piece,b);continue}
     if(!a||!b||b.sail)continue;
     if(b.lot&&a.text===undefined&&b.text!==undefined){rise(key);continue}
-    if(b.lot&&a.text!==undefined&&b.text===undefined){leave(key,was,a);start(key,'rise',{wait:500});continue}
+    if(b.lot&&a.text!==undefined&&b.text===undefined){const after=leave(key,was,a);start(key,'rise',{wait:after??500});continue}
     // Land that was drawn again has no old place to come from.
     if((b.lot||piece===was)&&(Math.hypot(a.x-b.x,a.z-b.z)>.01||Math.abs(a.turn-b.turn)>.001)){
       const m=moves.get(key)?.glide,k=m?1-ease(clamp((now-m.at)/m.for,0,1)):0;
@@ -93,18 +99,21 @@ function moveOn(scene,now){
     const pose=rest||{x:piece.home?.x||0,z:piece.home?.z||0,dx:0,dz:0,turn:0,up:1,sway:[0,0]};
     if(m.rise)pose.up=Math.max(.004,spring(at('rise')));
     if(m.grow)pose.up*=1+(m.grow.from-1)*(1-spring(at('grow')));
-    if(m.sink)pose.up=Math.max(.004,1-ease(at('sink')));
+    // Bridges and whole islands go down into the water.
+    if(m.sink){const t=ease(at('sink'));pose.up=Math.max(.004,1-.7*t);pose.dy=-40*t}
+    if(m.wreck)wreckPose(pose,spot,at('wreck'),now);
     if(m.glide){const k=1-ease(at('glide'));pose.dx+=m.glide.x*k;pose.dz+=m.glide.z*k;pose.turn+=m.glide.turn*k}
     const t=m.shake?at('shake'):m.sink?at('sink'):1;
     if(t<1){const k=.085*(1-t)**1.5,w=now*.052;pose.sway=[Math.sin(w)*k,Math.sin(w*1.31+1)*k*.7]}
-    for(const k of Object.keys(m))if(at(k)>=1){if(k==='sink')scene.ghosts.delete(key);delete m[k]}
+    for(const k of Object.keys(m))if(at(k)>=1){if(k==='sink'||k==='wreck')scene.ghosts.delete(key);delete m[k]}
     if(Object.keys(m).length)piece.pose=pose;else{piece.pose=restOf(piece,spot);scene.moves.delete(key)}
   }
   return true
 }
 // Cranes and scaffolding stand at a building while it goes up and for as long as
 // its file is still being written. Dust rises where the ground shakes.
-function siteMesh(scene,now,sites=[]){
+// `seen(x,z)` says 0 for what is out of the picture and 1 for what is far away.
+function siteMesh(scene,now,sites=[],seen=()=>2){
   const cranes=scene.cranes,dt=clamp((now-(cranes.seen||now))/1000,0,.1),busy=new Set();cranes.seen=now;
   for(const [key,move] of scene.moves)if(move.rise&&now>=move.rise.at+(move.rise.wait||0))busy.add(key);
   if(sites.length){
@@ -112,12 +121,12 @@ function siteMesh(scene,now,sites=[]){
     for(const path of sites){const key=scene.keys.get(path);if(key)busy.add(key)}
   }
   for(const key of busy)if(!cranes.has(key)&&cranes.size<36){const s=scene.spots.get(key);if(s?.lot&&!s.stack&&s.text!==undefined)cranes.set(key,0)}
-  if(!scene.moves.size&&!cranes.size)return null;
+  if(!scene.moves.size&&!cranes.size&&!scene.rubble.size)return null;
   const m=new Mesh();m.dynamic=true;let clouds=0;
   for(const [key,was] of cranes){
     const lot=scene.spots.get(key),up=clamp(was+(busy.has(key)?dt*3:-dt*2),0,1);
     if(!lot||!up&&!busy.has(key)){cranes.delete(key);continue}
-    cranes.set(key,up);if(up)onLot(m,lot,()=>{
+    cranes.set(key,up);if(up&&seen(lot.x,lot.z))onLot(m,lot,()=>{
       const w=6*lot.sx,d=5.9*lot.sz,h=(lot.height+5)*ease(up),top=lot.body*(scene.pieces.get(key).pose?.up??1),tint=0xf0b429,x=w+.9,z=-d-.5,turn=Math.sin(now*.0006+lot.x)*.9+2.4,c=Math.cos(turn),s=Math.sin(turn);
       if(h<1)return;
       m.box(x,.2,z,.5,h,.5,tint,0xd99a1c);m.beam([x-c*3,h,z-s*3],[x+c*9,h,z+s*9],.42,tint);m.beam([x,h+1.7,z],[x+c*8.4,h+.2,z+s*8.4],.14,0xc98d17);m.box(x-c*2.6,h-.9,z-s*2.6,1.1,.9,1.1,0x6c6f73);
@@ -127,11 +136,18 @@ function siteMesh(scene,now,sites=[]){
   }
   for(const [key,move] of scene.moves){
     const kind=move.shake?'shake':move.sink?'sink':null,lot=scene.ghosts.get(key)?.spot||scene.spots.get(key);
-    if(!kind||!lot?.lot||lot.stack||clouds++>=30)continue;
+    if(!kind||!lot?.lot||lot.stack||!seen(lot.x,lot.z)||clouds++>=30)continue;
     onLot(m,lot,()=>{
       const t=clamp((now-move[kind].at)/move[kind].for,0,1),w=6*lot.sx,d=5.9*lot.sz;if(t>=1)return;
       for(let i=0;i<9;i++){const a=i*.698+lot.x,r=1+t*(1.1+.5*Math.sin(i*2.4)),k=(.55+.35*Math.sin(i*1.7+1))*Math.sin(Math.PI*Math.min(1,t*1.15+.08));if(k>.05)m.drum(Math.cos(a)*w*r,.15+t*1.3,Math.sin(a)*d*r,k*.75,k,0xcfc3ae,k*.45,6)}
     })
   }
+  let wrecks=0;
+  for(const [key,{wreck}] of scene.moves){
+    const lot=wreck&&scene.ghosts.get(key)?.spot,t=lot&&(now-wreck.at-(wreck.wait||0))/wreck.for;
+    const near=lot&&t>0&&t<1&&seen(lot.x,lot.z);if(near&&wrecks++<12)wreckMesh(m,lot,t,now,near<2||wrecks>5)
+  }
+  // A lot that is built on again has no rubble.
+  for(const [key,heap] of scene.rubble)if(scene.spots.get(heap.key)?.text!==undefined||now>heap.at+rubbleStays+rubbleClears)scene.rubble.delete(key);else{const near=seen(heap.lot.x,heap.lot.z);if(near)rubbleMesh(m,heap,now,near<2)};
   return m.done()
 }
