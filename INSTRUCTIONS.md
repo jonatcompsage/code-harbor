@@ -60,11 +60,11 @@ The whole app is the `web` folder: plain files that any web host can serve, and 
 - The page looks for new commits every 2 minutes while it is open. Each one is shown by itself, with its title on the timeline, and a link to GitHub under Activity.
 - The last five commits are on the timeline from the start.
 - What has been read is kept in the browser, so opening a repository again is quick.
-- It maps up to 480 files. Choose 1,000, 2,000 or 3,000 in the same window.
+- It maps up to 1,500 files. To change that, type another number in the same window, up to 3,000. See [how many files to map](#how-many-files-to-map).
 
 **Put it on GitHub Pages.** Fork this repository, then choose **Settings → Pages → Deploy from a branch**, `main` and `/ (root)`. The page opens on the repository it was published from, so your fork shows itself.
 
-**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham` for the other city, or `&max=1000` for more files.
+**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham` for the other city, or `&max=3000` for more files.
 
 **Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Node.js or Docker for those.
 
@@ -149,7 +149,7 @@ To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absol
 | Option | Effect |
 | --- | --- |
 | `--history 5` | Put up to 10 recent commits on the timeline |
-| `--max-files 1500` | Map more than the default 480 files, up to 3000 |
+| `--max-files 3000` | Map more or fewer than the default 1500 files, up to 3000 |
 | `--activity counts.json` | Show reported traffic and retired files |
 | `--timelapse 5` | Build the city from nothing in up to 10 minutes, then follow your edits |
 | `--reverse` | Play the timelapse backward: take the city down to nothing |
@@ -159,7 +159,16 @@ To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absol
 
 Keep the printed address private. A saved file shows on the map in well under a second, or within two seconds with Docker. The Activity panel lists the changes. A timelapse leaves out `--history`.
 
-**Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, code comes before tests, and tests before pages and examples. The terminal prints the `--max-files` value that includes everything. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
+### How many files to map
+
+The map holds up to 1,500 supported files, and you can choose any number up to 3,000:
+
+- **On the page:** choose **Project**, type a number under **Files to map at most**, then **Update this map**. It works for a GitHub repository, a folder opened in the browser, and a folder you started with Node.js or Docker. The number is kept until you close the tab.
+- **When you start it:** add `--max-files 3000`.
+
+More files take longer to load and need a faster computer. When a project has more than the limit, code comes before tests, and tests before pages and examples. Project shows how many were left out. You can also open one folder of it, such as `/work/store/packages/payments/src`.
+
+A file can be up to 650,000 bytes. All files together can be about 56 MB with the default, and up to 112 MB with 3,000 files. The reader only reads files and Git objects. It never runs the target application, builds or tests.
 
 ## Try the sample activity
 

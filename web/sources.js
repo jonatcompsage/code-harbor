@@ -3,17 +3,18 @@
 // local reader, which pushes each change, or from a folder opened in the browser.
 
 // The command `node start.cjs /path` serves this page and watches the folder.
-function localSource(){
+// `most` asks it for another number of files.
+function localSource(most=0){
   let revision=0;
-  const read=async since=>{
-    const res=await fetch('snapshot'+(since?'?since='+since:''),{cache:'no-store'});
+  const read=async(since,size)=>{
+    const res=await fetch('snapshot'+(since?'?since='+since:size?'?most='+size:''),{cache:'no-store'});
     if(res.status===204)return null;
     if(!res.ok)throw Error('The local reader does not answer. Check the terminal and reload.');
     const data=await res.json();revision=data.revision;return data
   };
   const source={
     kind:'local',name:'',keep:400,limits:snapshotLimits,live:true,
-    async open(){const data=await read();Object.assign(source,{name:data.name,limits:data.limits||snapshotLimits,live:!data.still});return data},
+    async open(){const data=await read(0,most);Object.assign(source,{name:data.name,limits:data.limits||snapshotLimits,live:!data.still});return data},
     async order(){try{return new Map(await(await fetch('order')).json())}catch(err){return new Map()}},
     watch(tell){
       const feed=new EventSource('events?since='+revision);let lost=null,turn=Promise.resolve();
@@ -74,7 +75,7 @@ function folderSource(handle,limits=snapshotLimits){
 function pickedSource(list,limits=snapshotLimits){
   const files=[...list],name=files[0].webkitRelativePath.split('/')[0];
   return {
-    kind:'picked',name,keep:24,limits,live:false,
+    kind:'picked',name,list:files,keep:24,limits,live:false,
     async open(note){
       const entries=files.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),get:async()=>f})).filter(e=>wanted(e.path));
       const batch=await readBatch(entries,null,limits,{width:16,note:(n,of)=>note?.('Reading '+name+' · '+n+' of '+of+' files',n/of)});

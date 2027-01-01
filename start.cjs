@@ -10,7 +10,7 @@ const { packFiles, difference } = require('./web/feed.js');
 const { repoFrom } = require('./web/github.js');
 const { follow, liveFeed } = require('./live.cjs');
 
-const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
+const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 1500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
 const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
@@ -259,20 +259,23 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   const root = fs.realpathSync(folder);
   if (!fs.statSync(root).isDirectory()) throw Error('Choose a directory.');
   if (!Number.isInteger(count) || count < 0 || count > 10) throw Error('History must be 0 to 10.');
-  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > mostFiles) {
-    throw Error('Max files must be 1 to ' + mostFiles + '.');
-  }
-  const limits = limitsFor(maxFiles);
+  const allowed = most => {
+    if (!Number.isInteger(most) || most < 1 || most > mostFiles) throw Error('Max files must be 1 to ' + mostFiles + '.');
+    return limitsFor(most);
+  };
+  let limits = allowed(maxFiles);
   const tracked = isCheckout(root);
   if (count && !tracked) throw Error('No Git checkout here. Omit --history for folder monitoring.');
   let previous = await workingTree(root, tracked, limits);
-  const past = await history(root, count, limits);
+  let past = await history(root, count, limits);
   const describe = batch => ({ title: 'Working tree', ...activityData(activityPath, batch), skipped: batch.skipped, compose: batch.compose,
     manifests: batch.manifests });
   const listeners = new Set();
   let revision = 1, about = describe(previous), noted = JSON.stringify(about);
   const project = {
-    root, tracked, past, limits, listeners, name: path.basename(root), over: previous.over,
+    root, tracked, listeners, name: path.basename(root), over: previous.over,
+    get past() { return past; },
+    get limits() { return limits; },
     get revision() { return revision; },
     files: () => previous.files,
     about: () => about,
@@ -285,6 +288,14 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
         for (const tell of listeners) tell({ from: revision - 1, revision, ...about, ...change });
       }
       return revision;
+    },
+    // The page may ask for more files, or fewer. The commits are read again to match.
+    async resize(most) {
+      const next = allowed(most);
+      if (next.files === limits.files) return revision;
+      const before = limits;
+      limits = next;
+      try { past = await history(root, count, limits); return await project.scan(); } catch (error) { limits = before; throw error; }
     },
     follow: look => follow(root, look),
     snapshot: initial => ({ name: project.name, revision, limits, current: packFrame(previous, about), history: initial ? past : [] })
@@ -307,6 +318,7 @@ function createServer(project, { still = false, film = null } = {}) {
   // Requests and the live updates share one scan at a time.
   // A snapshot stays as it was when the reader started.
   const scan = () => still ? Promise.resolve(project.revision) : scanning ||= project.scan().finally(() => { scanning = null; });
+  const resize = most => scanning = (scanning || Promise.resolve()).catch(() => {}).then(() => project.resize(most)).finally(() => { scanning = null; });
   const feed = project && liveFeed(project, scan);
   let order = null;
   const server = http.createServer(async (req, res) => {
@@ -334,10 +346,10 @@ function createServer(project, { still = false, film = null } = {}) {
     if (listen && !still) { if (!feed.add(req, res, listen[1])) reply(503, 'Too many open pages.'); return; }
     // When each file first came in, for the timelapse.
     if (route === 'order') return reply(200, JSON.stringify([...order ||= firstCommits(project)]), 'application/json');
-    const match = /^snapshot(?:\?since=(\d+))?$/.exec(route);
-    if (!match) return reply(404, 'Not found');
+    const match = /^snapshot(?:\?(?:since=(\d+)|most=(\d{1,4})))?$/.exec(route), most = Number(match?.[2]);
+    if (!match || match[2] && (most < 1 || most > mostFiles)) return reply(404, 'Not found');
     try {
-      const version = await scan();
+      const version = most ? await resize(most) : await scan();
       if (Number(match[1]) === version) return reply(204, '');
       reply(200, JSON.stringify({ ...project.snapshot(!match[1]), still, film }), 'application/json');
     } catch {
