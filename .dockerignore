@@ -2,9 +2,13 @@
 # out of it, such as projects kept here for reference and their keys.
 *
 !package.json
-!start.cjs
-!live.cjs
-!window.cjs
+!LICENSE
+!go.mod
+!embed.go
+!embed_native.go
+!embed_plain.go
+!server/*.go
+!server/GO-LICENSE
 !web/*.js
 !web/*.html
 !web/*.css

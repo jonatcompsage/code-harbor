@@ -13,11 +13,9 @@ const { follow, liveFeed } = require('./live.cjs');
 const { openWindow } = require('./window.cjs');
 const { version } = require('./package.json');
 
-// An executable made by build.cjs carries the page inside it.
-const packed = globalThis.codeHarborFiles;
-const pageFile = name => packed ? packed(name) : fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
+const pageFile = name => fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
 
-const usage = (packed ? 'code-harbor' : 'node start.cjs') + ' ["/path/to/project" | https://github.com/owner/name] [--window [app|direct]] [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
+const usage = 'node start.cjs ["/path/to/project" | https://github.com/owner/name] [--window [app|direct]] [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
 const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
@@ -391,7 +389,7 @@ function currentFolder(here = process.cwd(), home = os.homedir()) {
   const real = folder => { try { return fs.realpathSync(folder); } catch { return path.resolve(folder); } };
   const folder = real(here);
   // Started by a double click, this is the home folder or the whole disk.
-  if (folder === real(home) || folder === path.parse(folder).root) throw Error('This is not a project folder. Go to one first, or name it: ' + (packed ? 'code-harbor' : 'node start.cjs') + ' "/path/to/project"');
+  if (folder === real(home) || folder === path.parse(folder).root) throw Error('This is not a project folder. Go to one first, or name it: node start.cjs "/path/to/project"');
   return folder;
 }
 
@@ -399,7 +397,6 @@ function currentFolder(here = process.cwd(), home = os.homedir()) {
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
   if (args.length === 1 && ['--version', '-v'].includes(args[0])) return console.log('Code Harbor ' + version);
-  if (args.length === 1 && args[0] === '--licenses' && packed) return console.log(packed('LICENSES'));
   if (!args.length || args[0].startsWith('-')) args = [currentFolder(), ...args];
   // The Docker image sets both. Elsewhere only this computer can open the map.
   const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';

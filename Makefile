@@ -1,17 +1,18 @@
 # Code Harbor as one file for each system, in bin/. Nothing is installed on this
-# computer: downloads and `make setup` stay in .local/, inside this folder.
+# computer: Go's files, downloads and `make setup` stay in .local/, inside this folder.
 DESKTOPS := desktop desktop-mac desktop-linux desktop-windows desktop-pi
-.PHONY: all mac linux windows pi native $(DESKTOPS) setup test clean
+.PHONY: all release mac linux windows pi native $(DESKTOPS) setup test clean
 
 all:
 	node build.cjs all
 
-mac linux windows pi native $(DESKTOPS):
+# The four, packed with checksums into bin/release/
+release mac linux windows pi native $(DESKTOPS):
 	node build.cjs $@
 
 # This computer's version, as .local/bin/code-harbor
 SYSTEM := $(shell uname -s)-$(shell uname -m)
-THIS := $(if $(filter Darwin-arm64,$(SYSTEM)),mac,$(if $(filter Linux-x86_64,$(SYSTEM)),linux,$(if $(filter Linux-aarch64,$(SYSTEM)),pi,)))
+THIS := $(if $(filter Darwin-%,$(SYSTEM)),mac,$(if $(filter Linux-x86_64,$(SYSTEM)),linux,$(if $(filter Linux-aarch64,$(SYSTEM)),pi,)))
 
 setup:
 	@test -n "$(THIS)" || { echo "There is no build for this computer. Use: node start.cjs /path/to/project"; exit 1; }

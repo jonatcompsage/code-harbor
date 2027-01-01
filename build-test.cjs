@@ -1,55 +1,42 @@
 'use strict';
-// The executable and its windows, without building or downloading anything.
+// What goes into the builds, and the windows, without building or downloading anything.
+// server-test.cjs looks at the executable itself.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
-const { scriptsFrom, joined, targets } = require('./build.cjs');
+const { spawnSync } = require('node:child_process');
+const { targets } = require('./build.cjs');
 const { siteFiles, currentFolder } = require('./start.cjs');
 const { waysFor, findBrowser, openWindow } = require('./window.cjs');
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
 
-function parts() {
-  const names = [...scriptsFrom('start.cjs').keys()];
-  for (const name of ['start.cjs', 'live.cjs', 'window.cjs', 'package.json', 'web/project.js', 'web/services.js']) assert(names.includes(name), name);
-  for (const name of Object.keys(siteFiles)) assert(fs.existsSync(path.join(__dirname, 'web', name)), name);
-  for (const { sum, electronSum } of Object.values(targets)) assert(/^[0-9a-f]{64}$/.test(sum) && /^[0-9a-f]{64}$/.test(electronSum));
-  // The Docker image needs the same scripts.
-  for (const name of names.filter(n => !n.startsWith('web/'))) assert(read('Dockerfile').includes(name) && read('.dockerignore').includes('!' + name), name + ' is not in the Docker image');
-  console.log('PASS build: every script and page file has a place in the executable and the image');
+// Every script that `first` needs, by its path.
+function scriptsFrom(first, found = new Set()) {
+  if (found.has(first)) return found;
+  found.add(first);
+  if (!first.endsWith('.json')) for (const [, next] of read(first).matchAll(/\brequire\('(\.[^']+)'\)/g)) scriptsFrom(path.posix.join(path.posix.dirname(first), next), found);
+  return found;
 }
 
-// The joined script, with a stand-in for the part of Node that only an executable has.
-async function packed(top) {
-  const main = path.join(top, 'joined.cjs'), stand = path.join(top, 'stand.cjs'), project = path.join(top, 'project');
-  fs.mkdirSync(path.join(project, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(project, 'src/a.js'), 'export const a = 1;\n');
-  fs.writeFileSync(main, joined());
-  fs.writeFileSync(stand, `const M = require('node:module'), load = M._load, fs = require('node:fs');
-M._load = (name, ...more) => name === 'node:sea' ? { getAsset: n => n === 'LICENSES' ? 'MIT' : fs.readFileSync(${JSON.stringify(path.join(__dirname, 'web') + path.sep)} + n, 'utf8') } : load(name, ...more);`);
-  const run = (cwd, ...args) => spawnSync(process.execPath, ['-r', stand, main, ...args], { cwd, encoding: 'utf8', timeout: 20000 });
-  assert.equal(run(top, '--version').stdout.trim(), 'Code Harbor ' + require('./package.json').version);
-  assert.match(run(top, '--help').stdout, /^code-harbor \[/);
-  assert.match(run(os.homedir(), '--no-open').stderr, /not a project folder.*code-harbor "/);
-  assert.match(run(project, '--window', '--no-open').stderr, /needs a screen/);
-  assert.match(run(project, '--window', 'direct', '--snapshot').stderr, /live changes only/);
-  // Without a path it maps the folder it was started in, also with only options.
-  const child = spawn(process.execPath, ['-r', stand, main, '--no-open'], { cwd: project });
-  try {
-    let said = ''; child.stdout.on('data', text => { said += text; }); child.stderr.on('data', text => { said += text; });
-    for (let i = 0; i < 200 && !/Open http/.test(said); i++) await wait(50);
-    const url = /Open (http\S+)/.exec(said)?.[1]; assert(url, said);
-    const data = await (await fetch(url + 'snapshot')).json();
-    assert.equal(data.name, 'project'); assert.deepEqual(data.current.files.map(f => f.path ?? f[0]), ['src/a.js']);
-    for (const name of ['app.js', 'mark.svg']) assert.equal(await (await fetch(url + name)).text(), read('web/' + name));
-  } finally { child.kill(); }
+function parts(top) {
+  const names = [...scriptsFrom('start.cjs')];
+  for (const name of ['start.cjs', 'live.cjs', 'window.cjs', 'package.json', 'web/project.js', 'web/services.js']) assert(names.includes(name), name);
+  // The executable serves everything in web/, and start.cjs what it lists.
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, 'web')).filter(n => !n.startsWith('.')).sort(), Object.keys(siteFiles).sort());
+  for (const { electronSum, go } of Object.values(targets)) assert(/^[0-9a-f]{64}$/.test(electronSum) && go.length);
+  // The Docker image builds from the same files as the executable.
+  const inImage = read('.dockerignore'), carried = [...read('embed.go').matchAll(/^\/\/go:embed (.+)$/gm)].flatMap(m => m[1].split(' '));
+  assert(carried.length > 4); for (const name of [...carried, ...fs.readdirSync(__dirname).filter(n => /^(go\.mod|embed.*\.go)$/.test(n)), 'server/*.go', 'server/GO-LICENSE']) assert(inImage.includes('\n!' + name + '\n'), name + ' is not in the Docker image');
+  const project = path.join(top, 'project'), run = (...args) => spawnSync(process.execPath, [path.join(__dirname, 'start.cjs'), ...args], { cwd: project, encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: project, USERPROFILE: project } });
+  fs.mkdirSync(project); assert.equal(run('--version').stdout.trim(), 'Code Harbor ' + require('./package.json').version);
+  assert.match(run('--no-open').stderr, /not a project folder/);
   assert.throws(() => currentFolder(path.parse(top).root, top), /not a project folder/);
   assert.throws(() => currentFolder(top, top), /not a project folder/);
   assert.equal(currentFolder(project, top), fs.realpathSync(project));
-  console.log('PASS build: as one file it serves the same page and maps the current folder, but never the home folder');
+  console.log('PASS build: every script and page file has a place in the executable and the image, and the home folder is never mapped');
 }
 
 async function windows(top) {
@@ -106,6 +93,6 @@ async function direct() {
 
 (async () => {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-harbor-build-')));
-  try { parts(); await Promise.all([packed(top), windows(top), direct()]); }
+  try { parts(top); await Promise.all([windows(top), direct()]); }
   finally { fs.rmSync(top, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exit(1); });

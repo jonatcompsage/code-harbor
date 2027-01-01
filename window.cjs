@@ -30,18 +30,10 @@ function findBrowser({ platform = process.platform, env = process.env, there = f
   return places.find(place => there(place)) || null;
 }
 
-// The Mac programs are inside the executable. With plain Node.js they are where
-// `make native` leaves them.
-function helper(name, room) {
-  const packed = globalThis.codeHarborFiles;
-  if (!packed) {
-    const file = path.join(__dirname, '.local', 'native', name);
-    if (!fs.existsSync(file)) throw Error('Run "make native" first. It builds the window for macOS.');
-    return file;
-  }
-  if (name === 'code-harbor-direct') fs.writeFileSync(path.join(room, 'stage.js'), packed('native/stage.js'));
-  const file = path.join(room, name);
-  fs.writeFileSync(file, packed('native/' + name, true), { mode: 0o700 });
+// The Mac programs are where `make native` leaves them.
+function helper(name) {
+  const file = path.join(__dirname, '.local', 'native', name);
+  if (!fs.existsSync(file)) throw Error('Run "make native" first. It builds the window for macOS.');
   return file;
 }
 
@@ -70,7 +62,7 @@ function start(way, url, room, pages) {
       child.once('exit', () => clearInterval(timer));
     });
   }
-  const child = spawn(helper('code-harbor-' + way, room), [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(helper('code-harbor-' + way), [], { stdio: ['pipe', 'pipe', 'pipe'] });
   // The address goes in this way, as other users can see a command line. When this
   // program ends, the input ends, and the window closes.
   child.stdin.on('error', () => {});

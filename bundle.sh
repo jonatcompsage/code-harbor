@@ -12,7 +12,7 @@ for chip in "$@"; do
   case $chip in amd64|arm64) ;; *) echo "Choose amd64 or arm64." >&2; exit 1;; esac
   file=$here/bundles/code-harbor-$chip.tar
   docker build -q --platform "linux/$chip" -t code-harbor "$here" >/dev/null
-  docker save -o "$file" code-harbor
+  docker save -o "$file" code-harbor:latest
   gzip -f "$file"
   echo "bundles/code-harbor-$chip.tar.gz  $(($(wc -c < "$file.gz") / 1000000)) MB"
 done

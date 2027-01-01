@@ -1,7 +1,7 @@
 'use strict';
 // Runs every test file at the same time and prints each one's output whole.
 const { execFile } = require('node:child_process');
-const tests = [['monitor-test.cjs'], ['source-test.cjs'], ['links-test.cjs'], ['local-test.cjs'], ['live-test.cjs'], ['build-test.cjs'],
+const tests = [['monitor-test.cjs'], ['source-test.cjs'], ['links-test.cjs'], ['local-test.cjs'], ['live-test.cjs'], ['build-test.cjs'], ['server-test.cjs'],
   ['scene-test.cjs'], ['scene-test.cjs', 'gotham'], ['scene-test.cjs', 'steampunk'], ['scene-test.cjs', 'cyberpunk']];
 
 Promise.all(tests.map(args => new Promise(done => {

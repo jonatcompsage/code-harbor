@@ -1,11 +1,13 @@
 'use strict';
-// Makes Code Harbor into one file that needs neither Node.js nor Docker.
+// Makes Code Harbor into one file for each system. It needs nothing else to run.
 //   node build.cjs mac linux windows pi     into bin/, or all four without a name
+//   node build.cjs release                  all four, packed with checksums into bin/release/
 //   node build.cjs native                   only the windows for macOS, for use with Node.js
 //   node build.cjs desktop                  an Electron app for this computer (or desktop-mac,
 //                                           desktop-linux, desktop-windows, desktop-pi)
-// It uses Node's own single executable feature. Nothing is installed: the official
-// files are downloaded to .local/cache, and must match the checksums below.
+// The server in server/ is written in Go, which builds for every system from any other.
+// Nothing is installed: Go's own files stay in .local/go. Electron is downloaded to
+// .local/cache, and must match the checksums below.
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
@@ -14,60 +16,33 @@ const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
 const here = __dirname, cache = path.join(here, '.local', 'cache'), native = path.join(here, '.local', 'native');
-const nodeVersion = '26.15.1', electronVersion = '45.8.3';
+const electronVersion = '45.8.3';
 const targets = {
-  mac: { node: 'node-v26.15.1-darwin-arm64.tar.gz', sum: '61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515',
+  mac: { go: ['darwin/arm64', 'darwin/amd64'],
     electron: 'darwin-arm64', electronSum: '84f1ec67f762bcdefc201c230cbbf289259e9e095ff7327094f6a3c9776a9cb2' },
-  linux: { node: 'node-v26.15.1-linux-x64.tar.gz', sum: '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd',
+  linux: { go: ['linux/amd64'],
     electron: 'linux-x64', electronSum: '274b637d90afc70e027efac2423161769b4ccc953c3af248d0287af6e6fe5d4c' },
-  windows: { node: 'win-x64/node.exe', sum: 'b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e',
+  windows: { go: ['windows/amd64'],
     electron: 'win32-x64', electronSum: 'ecd177071a451c969516cc945187ea1c9dcd5c95804c852081e8d36a994c7600' },
-  pi: { node: 'node-v26.15.1-linux-arm64.tar.gz', sum: '445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5',
+  pi: { go: ['linux/arm64'],
     electron: 'linux-arm64', electronSum: '25f49e194042f771abd72b5524ed4750112d4da7101a3ee35f788c8ddbe1f447' }
 };
-const thisComputer = ({ 'darwin arm64': 'mac', 'linux x64': 'linux', 'win32 x64': 'windows', 'linux arm64': 'pi' })[process.platform + ' ' + process.arch];
+const thisComputer = ({ 'darwin arm64': 'mac', 'darwin x64': 'mac', 'linux x64': 'linux', 'win32 x64': 'windows', 'linux arm64': 'pi' })[process.platform + ' ' + process.arch];
 const run = (command, args, more) => execFileSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e8, ...more });
-const size = file => Math.round(fs.statSync(file).size / 1e6) + ' MB';
+const sumOf = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const size = file => (fs.statSync(file).size / 1e6).toFixed(1) + ' MB';
 
-// Every script that `first` needs, by its path. An executable can only load what is in it.
-function scriptsFrom(first) {
-  const found = new Map(), look = name => {
-    if (found.has(name)) return;
-    const text = fs.readFileSync(path.join(here, name), 'utf8').replace(/^#!.*/, '');
-    found.set(name, text);
-    if (name.endsWith('.json')) return;
-    for (const [, next] of text.matchAll(/\brequire\('(\.[^']+)'\)/g)) look(path.posix.join(path.posix.dirname(name), next));
-  };
-  look(first);
-  return found;
-}
-
-// Those scripts as one, which starts the way `node start.cjs` does.
-function joined(first = 'start.cjs') {
-  const parts = [...scriptsFrom(first)].map(([name, text]) => JSON.stringify(name) + ': ' + (name.endsWith('.json')
-    ? '{ data: ' + JSON.stringify({ version: JSON.parse(text).version }) + ' }'
-    : '{ run(module, exports, require, __filename, __dirname) {' + text + '\n} }'));
-  return `'use strict';
-const sea = require('node:sea'), posix = require('node:path').posix, modules = new Map();
-globalThis.codeHarborFiles = (name, raw) => raw ? Buffer.from(sea.getRawAsset(name)) : sea.getAsset(name, 'utf8');
-const scripts = {
-${parts.join(',\n')}
-};
-function load(name) {
-  if (modules.has(name)) return modules.get(name).exports;
-  const script = scripts[name], module = { exports: script.data || {} };
-  modules.set(name, module);
-  const inside = next => next.startsWith('.') ? load(posix.join(posix.dirname(name), next)) : require(next);
-  inside.main = modules.get(${JSON.stringify(first)});
-  script.run?.(module, module.exports, inside, name, posix.dirname(name));
-  return module.exports;
-}
-load(${JSON.stringify(first)});
-`;
+// Go with its files in this folder, and only the version that is installed.
+function go(args, more = {}) {
+  const top = path.join(here, '.local', 'go'), home = path.join(top, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  const env = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, GOENV: 'off', GOPATH: top, GOCACHE: path.join(top, 'cache'), GOTOOLCHAIN: 'local', GOFLAGS: '-buildvcs=false', GOPROXY: 'off', GOTELEMETRY: 'off', CGO_ENABLED: '0', ...more };
+  try { return run('go', args, { cwd: here, env }); }
+  catch (error) { throw error.code === 'ENOENT' ? Error('Building needs Go 1.24 or newer: https://go.dev/dl/') : error; }
 }
 
 async function download(url, sum, name) {
-  const file = path.join(cache, name), right = () => createHash('sha256').update(fs.readFileSync(file)).digest('hex') === sum;
+  const file = path.join(cache, name), right = () => sumOf(file) === sum;
   if (fs.existsSync(file) && right()) return file;
   console.log('Downloading ' + name);
   fs.mkdirSync(cache, { recursive: true });
@@ -78,15 +53,13 @@ async function download(url, sum, name) {
   return file;
 }
 
-// Node itself for one system, and its licence.
-async function nodeFor(name) {
-  const { node, sum } = targets[name], site = 'https://nodejs.org/dist/v' + nodeVersion + '/';
-  const file = await download(site + node, sum, node.replace('/', '-').replace('win-x64-node.exe', 'node-v' + nodeVersion + '-win-x64.exe'));
-  if (!file.endsWith('.tar.gz')) return { node: file };
-  const folder = file.slice(0, -7), top = path.basename(folder);
-  if (!fs.existsSync(path.join(folder, 'LICENSE')) || !fs.existsSync(path.join(folder, 'bin/node')))
-    run('tar', ['-xzf', file, '-C', cache, top + '/bin/node', top + '/LICENSE']);
-  return { node: path.join(folder, 'bin/node'), license: path.join(folder, 'LICENSE') };
+// One file for Macs with Apple silicon and with Intel.
+function bothChips(halves, to) {
+  fs.rmSync(to, { force: true }); // macOS remembers the signature of a file it replaces.
+  run('strip', ['-x', ...halves], { stdio: 'ignore' });
+  run('lipo', ['-create', ...halves, '-output', to]);
+  run('codesign', ['--force', '--sign', '-', '--identifier', path.basename(to), to], { stdio: 'ignore' });
+  for (const half of halves) fs.rmSync(half);
 }
 
 // The two small programs that show a window on macOS.
@@ -96,40 +69,48 @@ function buildNative() {
   for (const [name, source, frameworks] of [['code-harbor-view', 'window.swift', ['AppKit', 'WebKit']], ['code-harbor-direct', 'direct.swift', ['AppKit', 'JavaScriptCore', 'OpenGL']]]) {
     const from = path.join(here, 'native', source), to = path.join(native, name);
     if (fs.existsSync(to) && fs.statSync(to).mtimeMs > fs.statSync(from).mtimeMs) continue;
-    try { run('xcrun', ['swiftc', '-O', '-suppress-warnings', '-target', 'arm64-apple-macos13.0', ...frameworks.flatMap(f => ['-framework', f]), '-o', to, from]); }
+    const halves = ['arm64', 'x86_64'].map(chip => [chip, to + '-' + chip]);
+    try {
+      for (const [chip, half] of halves) run('xcrun', ['swiftc', '-O', '-suppress-warnings', '-target', chip + '-apple-macos13.0', ...frameworks.flatMap(f => ['-framework', f]), '-o', half, source], { cwd: path.dirname(from) });
+      bothChips(halves.map(h => h[1]), to);
+    }
     catch { throw Error(source + ' did not build. It needs Apple\'s command line tools: xcode-select --install'); }
   }
   fs.copyFileSync(path.join(here, 'native', 'stage.js'), path.join(native, 'stage.js'));
 }
 
-async function build(name) {
+function build(name) {
   if (name === 'mac') buildNative();
-  const { siteFiles } = require('./start.cjs');
-  const [target, host] = [await nodeFor(name), await nodeFor(thisComputer)];
   const work = path.join(here, '.local', 'build', name), out = path.join(here, 'bin', name, 'code-harbor' + (name === 'windows' ? '.exe' : ''));
-  fs.rmSync(work, { recursive: true, force: true });
   fs.mkdirSync(work, { recursive: true });
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  const assets = { LICENSES: path.join(work, 'LICENSES') };
-  // Windows comes without a licence file. It is the same text for every system.
-  const nodeLicense = target.license || host.license || (await nodeFor('linux')).license;
-  fs.writeFileSync(assets.LICENSES, 'Code Harbor\n\n' + fs.readFileSync(path.join(here, 'LICENSE'), 'utf8') + '\n\nNode.js\n\n' + fs.readFileSync(nodeLicense, 'utf8'));
-  for (const file of Object.keys(siteFiles)) assets[file] = path.join(here, 'web', file);
-  if (name === 'mac') for (const file of ['code-harbor-view', 'code-harbor-direct', 'stage.js']) assets['native/' + file] = path.join(native, file);
-  fs.writeFileSync(path.join(work, 'main.cjs'), joined());
-  // A new file each time: macOS remembers the signature of the one it replaces.
-  const made = path.join(work, path.basename(out));
-  fs.writeFileSync(path.join(work, 'sea.json'), JSON.stringify({
-    main: path.join(work, 'main.cjs'), output: made, executable: target.node, assets,
-    // Both hold code for the computer that builds, and break on any other.
-    useCodeCache: false, useSnapshot: false, disableExperimentalSEAWarning: true
-  }));
-  run(host.node, ['--build-sea', path.join(work, 'sea.json')]);
-  if (name === 'mac') run('codesign', ['--force', '--sign', '-', made], { stdio: ['ignore', 'pipe', 'ignore'] });
-  fs.chmodSync(made, 0o755);
-  fs.renameSync(made, out);
+  const made = targets[name].go.map(system => {
+    const [GOOS, GOARCH] = system.split('/'), file = path.join(work, 'code-harbor-' + GOARCH);
+    go(['build', '-trimpath', '-ldflags', '-s -w', ...name === 'mac' ? ['-tags', 'native'] : [], '-o', file, './server'], { GOOS, GOARCH });
+    return file;
+  });
+  if (name === 'mac') bothChips(made, out);
+  else { fs.rmSync(out, { force: true }); fs.renameSync(made[0], out); fs.chmodSync(out, 0o755); }
   fs.rmSync(work, { recursive: true, force: true });
   console.log(path.relative(here, out) + '  ' + size(out));
+  return out;
+}
+
+// What goes with a release: one archive for each system, which keeps the file
+// executable, and the checksums. Nobody's name or folder goes in.
+function release(files) {
+  const { version } = require('./package.json'), out = path.join(here, 'bin', 'release');
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+  const sums = files.map(file => {
+    const name = path.basename(path.dirname(file)), zip = name === 'windows';
+    const to = path.join(out, 'code-harbor-' + version + '-' + name + (zip ? '.zip' : '.tar.gz')), from = { cwd: path.dirname(file), env: { ...process.env, COPYFILE_DISABLE: '1' } };
+    if (zip && process.platform !== 'win32') run('zip', ['-qX9', to, path.basename(file)], from);
+    else run('tar', [...zip ? ['-a'] : ['-z'], ...process.platform === 'linux' ? ['--owner=0', '--group=0', '--numeric-owner'] : ['--uid', '0', '--gid', '0', '--uname', 'root', '--gname', 'root'], '-cf', to, path.basename(file)], from);
+    console.log(path.relative(here, to) + '  ' + size(to));
+    return sumOf(to) + '  ' + path.basename(to) + '\n';
+  });
+  fs.writeFileSync(path.join(out, 'SHA256SUMS'), sums.join(''));
 }
 
 // The same app in a window with its own Chromium, from the official Electron files.
@@ -173,16 +154,21 @@ async function desktop(name) {
 }
 
 async function main(names) {
-  if (!names.length || names.includes('all')) names = ['mac', 'linux', 'windows', 'pi'];
-  for (const name of names) if (!targets[name] && !/^(native|desktop(-(mac|linux|windows|pi))?)$/.test(name)) throw Error('Choose mac, linux, windows, pi, native or desktop.');
-  if (!thisComputer) throw Error('This builds on Apple silicon Macs, and on 64-bit Linux and Windows.');
+  const pack = names.includes('release');
+  if (pack && process.platform !== 'darwin') throw Error('A release holds the Mac version too, so it can only be made on a Mac.');
+  if (!names.length || names.includes('all') || pack) names = ['mac', 'linux', 'windows', 'pi'];
+  for (const name of names) if (!targets[name] && !/^(native|desktop(-(mac|linux|windows|pi))?)$/.test(name)) throw Error('Choose mac, linux, windows, pi, release, native or desktop.');
+  const made = [];
   for (const name of names) {
     if (name === 'mac' && process.platform !== 'darwin') { console.log('mac: skipped, it can only be built on a Mac.'); continue; }
     if (name === 'native') buildNative();
-    else if (name.startsWith('desktop')) await desktop(name.slice(8) || thisComputer);
-    else await build(name);
+    else if (name.startsWith('desktop')) {
+      if (name === 'desktop' && !thisComputer) throw Error('Name a system: desktop-mac, desktop-linux, desktop-windows or desktop-pi.');
+      await desktop(name.slice(8) || thisComputer);
+    } else made.push(build(name));
   }
+  if (pack) release(made);
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error('Build — ' + error.message); process.exitCode = 1; });
-module.exports = { scriptsFrom, joined, targets };
+module.exports = { go, targets };

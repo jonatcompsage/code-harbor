@@ -85,20 +85,21 @@ No project at hand? Map Code Harbor itself with `node start.cjs web`.
 
 ## Build an executable
 
-One file with everything in it, for computers without Node.js or Docker. Building needs Node.js 18.17 or newer and an internet connection the first time. On Windows, or without `make`, use `node build.cjs mac`, `linux`, `windows`, `pi` or `desktop` instead.
+One file with everything in it, for computers without Node.js or Docker. Building needs [Go](https://go.dev/dl/) 1.24 or newer and Node.js 18.17 or newer, and no internet connection. On Windows, or without `make`, use `node build.cjs mac`, `linux`, `windows`, `pi`, `release` or `desktop` instead.
 
 ```sh
 make          # all four systems, in bin/
 make mac      # or one of them: mac, linux, windows, pi
 make setup    # this computer's version, as .local/bin/code-harbor
+make release  # all four, packed with checksums in bin/release/. Mac only
 make clean    # remove everything that was built and downloaded
 ```
 
 | File | For |
 | --- | --- |
-| `bin/mac/code-harbor` | Macs with Apple silicon. Can only be built on a Mac with Apple's command line tools (`xcode-select --install`) |
+| `bin/mac/code-harbor` | Macs with Apple silicon or Intel, macOS 13 or newer. Can only be built on a Mac with Apple's command line tools (`xcode-select --install`) |
 | `bin/linux/code-harbor` | 64-bit Intel and AMD Linux |
-| `bin/windows/code-harbor.exe` | 64-bit Windows |
+| `bin/windows/code-harbor.exe` | 64-bit Windows 10 or newer |
 | `bin/pi/code-harbor` | 64-bit Raspberry Pi OS, and other ARM Linux |
 
 ```sh
@@ -108,10 +109,11 @@ make clean    # remove everything that was built and downloaded
 ```
 
 - It takes the same options as `node start.cjs`, and `--version` and `--licenses`.
-- Each file is 100 to 155 MB, as it contains Node.js. Downloads stay in `.local/`, inside this folder, and are checked against known checksums. Nothing is written to your home folder.
+- The Mac file is about 15 MB, and the others about 7 MB. Nothing else has to be installed to run them.
+- Go's own files stay in `.local/`, inside this folder. Nothing is written to your home folder.
 - From your home folder or the top of the disk, it asks for a path instead of reading everything.
 - Commit history needs Git on the computer. Without it, the map shows the files only.
-- On Linux it needs `libatomic1`. If it is missing: `sudo apt install libatomic1`.
+- To use a downloaded archive, unpack it and start the file inside: `tar -xzf code-harbor-*-mac.tar.gz`, then `./code-harbor /path/to/project`.
 - The files are not signed by a known developer. If macOS refuses one that you downloaded, allow it under **System Settings → Privacy & Security**. On Windows, choose **More info → Run anyway**.
 
 ## Open it in its own window
@@ -133,7 +135,7 @@ make clean    # remove everything that was built and downloaded
 
 ## Run it with Docker
 
-Start [Docker](https://docs.docker.com/get-docker/) first. The image holds Node.js, Git and Code Harbor, and is about 180 MB.
+Start [Docker](https://docs.docker.com/get-docker/) first. The image holds only Code Harbor and Git, and is about 30 MB.
 
 **Build the image once,** in the folder with the code. Do it again after you update the code.
 
@@ -170,7 +172,7 @@ Pack everything into one file:
 ./bundle.sh
 ```
 
-This writes two files of about 70 MB to `bundles/`: `code-harbor-amd64.tar.gz` for Windows, Linux and Intel Macs, and `code-harbor-arm64.tar.gz` for Apple silicon Macs. Copy the right one over. That computer needs only Docker:
+This writes two files of about 13 MB to `bundles/`: `code-harbor-amd64.tar.gz` for Windows, Linux and Intel Macs, and `code-harbor-arm64.tar.gz` for Apple silicon Macs. Copy the right one over. That computer needs only Docker:
 
 ```sh
 docker load -i code-harbor-amd64.tar.gz
