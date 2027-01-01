@@ -365,12 +365,20 @@ function noProject(){
   frames=[{files:new Map(),title:'No project'}];slots=[];index=0;grid=cityPlan(slots,active().files);
   selected=hovered='';place=null;cutaway=false;hidePanel();projectUI();updateScene();home(true)
 }
+// The view from before a building or a place was opened: closing it goes back
+// there, or to the whole city when that was a close look too.
+let viewBefore=null;
+function keepView(){viewBefore??=following?{}:{...cam,...transition?.to}}
+function goBack(was){
+  if(was.dist>=Math.max(cam.dist,70))fly({az:was.az,el:was.el,dist:was.dist,target:[...was.target]});else home()
+}
 function hidePanel(){
-  $('panel').hidden=true;$('map').classList.remove('with-panel');mode='';dirty=true
+  viewBefore=null;$('panel').hidden=true;$('map').classList.remove('with-panel');mode='';dirty=true
 }
 function closePanel(){
-  const hadCut=cutaway,faded=fades(place);hidePanel();selected=hovered='';place=null;cutaway=false;
-  if(hadCut||faded){rebuild();if(hadCut)home()}else{resetHighlight();pins()}
+  const hadCut=cutaway,faded=fades(place),was=viewBefore;hidePanel();selected=hovered='';place=null;cutaway=false;
+  if(hadCut||faded)rebuild();else{resetHighlight();pins()}
+  if(was)goBack(was)
 }
 // A panel wears the color of the borough, service or language it is about.
 function panel(kind,heading,hue){
@@ -382,7 +390,7 @@ function openFile(path,move=true,line=0){
   if(!lots.find(l=>l.path===path))return;
   const oldCut=cutaway||fades(place);cutaway=false;hovered='';place=null;selected=path;tab='code';jump=line;
   showFile();if(oldCut||lots.length>90)rebuild();else{resetHighlight();pins()}
-  if(move)focusBuilding();
+  if(move){keepView();focusBuilding()}
 }
 function statusPill(state){return '<span class="status '+state+'">'+(state==='same'?'Unchanged':state[0].toUpperCase()+state.slice(1))+'</span>'}
 function syntax(s){
@@ -405,10 +413,10 @@ function showFile(){
   content.innerHTML='<div class="pad facts">'+statusPill(l.status==='absent'?'deleted':l.status)+'<span>'+file.count+' lines'+extra+'</span>'+(l.code&&l.file?'<span>'+(l.weight?.users?'used by '+count(l.weight.users,'file'):'no file imports it')+'</span>':'')+(l.stack?'':'<span>~'+file.branches+' decisions</span>')+(l.code&&!file.retired&&madeOf(l.path,file)?'<span title="A guess from the words in the code">'+esc(madeOf(l.path,file))+'</span>':'')+(l.lang?'<span title="The year the language was first released, not the age of this file">'+l.lang.name+' · language from '+l.lang.year+'</span>':'')+(l.shop?'<span title="A guess from its name, what it uses and who calls it">'+l.shop.name+' · '+l.shop.means+'</span>':'')+(cov!=null?'<span>'+cov+'% coverage</span>':'')+(style&&!l.stack?'<span>'+style+' · inferred'+'</span>':'')+'</div>'+
     '<div class="pad facts"><button class="focusBtn" id="focus">'+icon('aim')+' Focus</button>'+(l.file&&!l.stack?'<button class="focusBtn" id="inside">'+icon('cube')+(cutaway?'Restore roof':'Cutaway')+'</button>':'')+(l.file&&origin?.link?'<a class="focusBtn" href="'+esc(origin.link(l.path))+'" target="_blank" rel="noreferrer">'+icon('code')+' GitHub</a>':'')+'</div>'+
     '<div class="tabs"><button data-tab="code">'+(l.file?'Source':'Last source')+'</button><button data-tab="diff">Changes</button><button data-tab="past">History</button></div><section id="read"></section>';
-  $('focus').onclick=()=>focusBuilding(true);
+  $('focus').onclick=()=>{keepView();focusBuilding(true)};
   const ties=tiesOf(l);
   if(ties.length){const box=document.createElement('div');box.className='pad ties';for(const [label,go] of ties){const b=document.createElement('button');b.textContent=label;b.onclick=go;box.append(b)}content.querySelector('.tabs').before(box)}
-  if($('inside'))$('inside').onclick=()=>{cutaway=!cutaway;rebuild();showFile();focusBuilding(true)};
+  if($('inside'))$('inside').onclick=()=>{keepView();cutaway=!cutaway;rebuild();showFile();focusBuilding(true)};
   const read=$('read');read.style.cssText='display:flex;flex:1;flex-direction:column;min-height:185px';
   for(const b of content.querySelectorAll('[data-tab]')){
     b.classList.toggle('active',tab===b.dataset.tab);b.onclick=()=>{tab=b.dataset.tab;showFile()}
@@ -495,7 +503,7 @@ function openPlace(key,move=true){
   const p=places().find(p=>p.key===key);if(!p)return;
   const redraw=cutaway||fades(place)||fades(p);cutaway=false;hovered=hovering='';selected='';place=p;
   if(redraw)rebuild();
-  showPlace();resetHighlight();pins();if(move)focusPlace(p)
+  showPlace();resetHighlight();pins();if(move){keepView();focusPlace(p)}
 }
 const count=(n,word)=>n+' '+word+(n===1?'':'s');
 function showPlace(){
@@ -762,7 +770,7 @@ function pickAt(x,y){
 }
 canvas.onpointerdown=e=>{
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-  const p=cursor(e);pointers.set(e.pointerId,p);transition=null;following=false;
+  const p=cursor(e);pointers.set(e.pointerId,p);transition=null;
   startPoint=p;drag=pointers.size>1||e.button!==0;hover('');canvas.style.cursor='grabbing'
 };
 canvas.onpointermove=e=>{
@@ -771,6 +779,7 @@ canvas.onpointermove=e=>{
   const dx=p[0]-old[0],dy=p[1]-old[1];pointers.set(e.pointerId,p);
   if(Math.hypot(...sub(p,startPoint))>4)drag=true;
   if(!drag)return;
+  following=false;
   if(pointers.size>1){
     const q=[...pointers.values()].find(x=>x!==p);
     cam.dist=clamp(cam.dist*Math.hypot(...sub(old,q))/Math.max(1,Math.hypot(...sub(p,q))),12,Math.max(345,grid.span*5));

@@ -256,7 +256,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | See a borough, a language, a service, a construct or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
 | Switch between New York and Gotham | City, at the top of the page |
-| Close the panel | Esc |
+| Close the panel and zoom back out | ×, Esc, or a click on the water |
 
 ## Boroughs and buildings
 
