@@ -2,9 +2,10 @@
 // Connection detection on a small fictional shop with two interfaces.
 const assert = require('node:assert/strict');
 const { sourceFile } = require('./web/project.js');
-const { connect, apiKey, modelName } = require('./web/links.js');
+const { connect, factsOf, apiKey, modelName } = require('./web/links.js');
 const { readCompose } = require('./web/services.js');
 
+let targetTests;
 const helper = Array.from({ length: 12 }, (_, i) => `export const label${i} = value => String(value) + ' item ${i}';`).join('\n');
 const shop = {
   'server/app.js': "const express = require('express');\nconst orders = require('./orders');\nconst app = express();\napp.use('/api/v1/orders', orders);\napp.get('/api/v1/health', (req, res) => res.send('ok'));\n",
@@ -150,6 +151,195 @@ if (require.main === module) {
   ]);
   assert(!JSON.stringify(compose).includes('hunter2'));
   console.log('PASS services: imports, calls, users, settings and compose files');
+  {
+  // Swift files are linked by the types they declare and mention.
+    const swift = app => {
+      const { uses } = connect(new Map(Object.entries(app).map(([p, t]) => [p, sourceFile(p, t)])));
+      return Object.fromEntries([...uses].map(([p, to]) => [p, [...to].sort()]).filter(([, to]) => to.length));
+    };
+    const phone = {
+      'App/ShopApp.swift': 'import SwiftUI\n@main\nstruct ShopApp: App {\n  var body: some Scene { WindowGroup { CartView() } }\n}\n',
+      'App/CartView.swift': 'struct CartView: View {\n  @State private var store = CartStore.shared\n  enum Mode { case open }\n  var mode: Mode\n  let title = "Badge \\(Price(1).text) Ghost"\n}\n',
+      'App/CartStore.swift': '/* Badge /* nested */ Price */\nfinal class CartStore {\n  static let shared = CartStore()\n  class func make() {}\n  struct Line {}\n}\nprivate struct Hidden {}\n',
+      'App/Price.swift': 'public struct Price { let text = #"raw " Badge \\(Ghost)"# }\n',
+      'App/Badge.swift': 'struct Badge<Ghost> { let g: Ghost; let h: Other.Price }\n',
+      'App/Ghost.swift': 'protocol Ghost {}\n// CartStore\n',
+      'App/Mode.swift': 'enum Mode {}\n',
+      'App/Loose.swift': 'let a: Hidden, b: Line, c: Mock\n',
+      'App/CartStore+Sum.swift': 'extension CartStore { func sum() -> Price { Price() } }\n',
+      'ShopTests/CartTests.swift': 'struct Mock {}\nlet s = CartStore()\n'
+    };
+    assert.deepEqual(swift(phone), {
+      'App/ShopApp.swift': ['App/CartView.swift'],
+      'App/CartView.swift': ['App/CartStore.swift', 'App/Price.swift'],
+      'App/CartStore+Sum.swift': ['App/CartStore.swift', 'App/Price.swift'],
+      'ShopTests/CartTests.swift': ['App/CartStore.swift']
+    });
+    assert(factsOf('App/ShopApp.swift', sourceFile('App/ShopApp.swift', phone['App/ShopApp.swift'])).entry, '@main is a way in');
+    assert(factsOf('ShopTests/CartTests.swift', sourceFile('', '')).side && !factsOf('App/Price.swift', sourceFile('', '')).side);
+    // Package targets need an import, and a name with two equal owners is left out.
+    assert.deepEqual(swift({
+      'Package.swift': 'let package = Package(name: "Kit", targets: [.target(name: "Core"), .target(name: "UI"), .target(name: "Net")])\n',
+      'Sources/Core/User.swift': 'public struct User {}\n',
+      'Sources/Net/User.swift': 'struct User {}\n',
+      'Sources/Net/Api.swift': 'import Core\nlet u: User\nlet v: Core.User\n',
+      'Sources/UI/Row.swift': 'import Core\nlet u: User\n',
+      'Sources/UI/Blind.swift': 'let u: User\n'
+    }), { 'Sources/Net/Api.swift': ['Sources/Net/User.swift'], 'Sources/UI/Row.swift': ['Sources/Core/User.swift'] });
+    assert.deepEqual(swift({ 'a/X.swift': 'struct X {}', 'b/X.swift': 'struct X {}', 'c/Y.swift': 'let x: X', 'a/Z.swift': 'let x: X' }), { 'a/Z.swift': ['a/X.swift'] });
+    console.log('PASS Swift: types, packages, tests, comments and strings');
+    // Members added by extensions, and names at the top level of a file.
+    assert.deepEqual(swift({
+      'Package.swift': 'let log = 1\n',
+      'App/Styles.swift': 'struct Capsule: ButtonStyle {}\nextension ButtonStyle where Self == Capsule { static var capsule: Capsule { Capsule() } }\n',
+      'App/View+Card.swift': 'extension View {\n  func card() -> some View { let inset = 4; return padding(inset) }\n  func padding() {}\n  private func secret() {}\n}\nfileprivate extension View { func quiet() {} }\n',
+      'App/Table.swift': 'extension Table: Source { func rows() {} }\n',
+      'App/Order.swift': 'struct Order { var total = 0; func ship() {} }\n',
+      'App/Order+Sum.swift': 'extension Order {\n  static let preview = Order()\n  var taxed: Int { total }\n  func ship() {}\n}\n',
+      'App/Item+Preview.swift': 'extension Item { static let preview = 1 }\n',
+      'App/Order+Mail.swift': 'extension Order { func mail() { print(taxed) } }\n',
+      'App/log.swift': 'func log(_ s: String) {}\nlet apiRoot = "x"\nprivate func hush() {}\nfunc total() {}\n',
+      'App/A.swift': 'let a: S = .capsule\n',
+      'App/B.swift': 'let c = d\n  .card().padding()\n',
+      'App/C.swift': 'let e = f.rows(); let g = h.secret(); let i = j.quiet(); let k = l.ship(); let m = n.inset\n',
+      'App/D.swift': 'let o = Order.preview\n',
+      'App/E.swift': 'let p = q.preview\n',
+      'App/F.swift': 'func r() { log("apiRoot") ; hush() }\n',
+      'App/G.swift': 'func s(log: Int) { use(log) ; t(apiRoot: 1) }\n',
+      'App/H.swift': 'struct U { let v = w(apiRoot) }\n',
+      'App/I.swift': 'let x = y.log\n'
+    }), {
+      'App/Order+Sum.swift': ['App/Order.swift'], 'App/Order+Mail.swift': ['App/Order+Sum.swift', 'App/Order.swift'],
+      'App/A.swift': ['App/Styles.swift'], 'App/B.swift': ['App/View+Card.swift'],
+      'App/D.swift': ['App/Order+Sum.swift', 'App/Order.swift'], 'App/F.swift': ['App/log.swift'], 'App/H.swift': ['App/log.swift']
+    });
+    // Long comments and strings must not slow the reader down.
+    const began = Date.now();
+    factsOf('Big.swift', sourceFile('Big.swift', 'let a = [' + '"x", '.repeat(40000) + ']\n/*' + ' - '.repeat(60000) + '*/\nlet b = """\n' + 'word, '.repeat(40000) + '\n"""\n'));
+    assert(Date.now() - began < 3000, 'large Swift file took ' + (Date.now() - began) + ' ms');
+    console.log('PASS Swift: extensions and global names');
+    const read = app => connect(new Map(Object.entries(app).map(([p, t]) => [p, sourceFile(p, t)])));
+    // Packages show services and models, with or without a server.
+    const phoneApp = read({
+      'App/Main.swift': 'import SwiftUI\nimport FirebaseCore\n@main\nstruct Main: App { init() { FirebaseApp.configure() } }\n',
+      'App/Files.swift': 'import AWSS3\n\n/* two\nlines */\nfinal class Files {\n  func make() async throws { client = try S3Client(region: "us-east-1") }\n}\n',
+      'App/Upload.swift': 'struct Upload { let files = Files() }\n',
+      'App/Db.swift': 'import GRDB\nlet db = try DatabaseQueue(path: "a")\n',
+      'App/Rows.swift': 'import GRDB\nfunc rows() { try db.read { try Row.fetchAll($0) } }\n',
+      'App/Quiet.swift': 'import StripeCore\n// STPAPIClient\n',
+      'App/Plain.swift': 'let s = S3Client()\n',
+      'App/Ask.swift': 'import SwiftAnthropic\nstruct Asker {\n  let answerModel = "claude-opus-5-5"\n}\n',
+      'App/Web.swift': '// https://api.openai.com/v1\n',
+      'App/Chat.swift': 'import SwiftUI\nstruct Chat { let asker = Asker() }\n'
+    });
+    const found = Object.fromEntries(phoneApp.services.list.map(s => [s.name, [[...s.opens.keys()], [...s.uses.keys()]]]));
+    assert.deepEqual(found, {
+      SQLite: [['App/Db.swift'], ['App/Rows.swift']], 'Amazon S3': [['App/Files.swift'], ['App/Upload.swift']],
+      Anthropic: [['App/Ask.swift'], ['App/Chat.swift']], Firebase: [['App/Main.swift'], []]
+    });
+    assert.equal(phoneApp.services.of.get('App/Files.swift')[0].line, 6);
+    assert.deepEqual(phoneApp.llms[0].models.map(m => [m.name, [...m.roles]]), [['Claude Opus 5.5', ['answerModel']]]);
+    // A Vapor server, and an app that calls it.
+    const both = read({
+      'server/Package.swift': 'let package = Package(name: "Api", targets: [.executableTarget(name: "App")])\n',
+      'server/Sources/App/routes.swift': 'import Vapor\nfunc routes(_ app: Application) throws {\n  app.get { req in "ok" }\n  app.get("api", "v1", "health") { req in Health.check() }\n  // app.get("api", "v1", "ghost") { req in 1 }\n  let api = app.grouped("api", "v1")\n  try api.register(collection: OrderController())\n  api.webSocket("live") { req, ws in }\n  req.client.get("https://x.com/api/v1/none")\n}\n',
+      'server/Sources/App/OrderController.swift': 'import Vapor\nstruct OrderController: RouteCollection {\n  let store: OrderStore\n  func boot(routes: RoutesBuilder) throws {\n    let orders = routes.grouped("orders")\n    orders.get(use: index)\n    orders.group(":id") { order in\n      order.delete(use: self.remove)\n    }\n  }\n  func index(req: Request) async throws -> [Int] { try await store.list() }\n  func remove(req: Request) async throws -> Int { 1 }\n}\n',
+      'server/Sources/App/OrderStore.swift': 'struct OrderStore { func list() -> [Int] { [] } }\n',
+      'server/Sources/App/Health.swift': 'enum Health { static func check() -> String { "ok" } }\n',
+      'ios/App.swift': 'import SwiftUI\n@main\nstruct Shop: App { let api = Api() }\n',
+      'ios/Api.swift': 'import Foundation\nstruct Api {\n  let a = URL(string: "https://shop.example/api/v1/orders")!\n  func one(id: Int) { request("\\(base)/api/v1/orders/\\(id)") }\n  let h = base.appendingPathComponent("api/v1/health")\n  // "/api/v1/live"\n}\n'
+    });
+    const route = name => both.apis.find(a => a.key === name);
+    assert.deepEqual(both.apps.map(a => a.name), ['ios']);
+    assert.deepEqual(both.apis.map(a => a.key).sort(), ['health', 'live', 'orders', 'root']);
+    assert.deepEqual(route('orders').endpoints.map(e => e.method + ' ' + e.url), ['GET /api/v1/orders', 'DELETE /api/v1/orders/:id']);
+    assert.deepEqual([route('orders').depth, route('health').depth, route('live').kind], [1, 1, 'stream']);
+    assert.deepEqual([...route('orders').callers], [['ios/Api.swift', [3, 4]]]);
+    assert.deepEqual([[...route('health').callers.keys()], [...route('live').callers.keys()]], [['ios/Api.swift'], []]);
+    const bird = read({ 'Sources/main.swift': 'import Hummingbird\nlet router = Router()\nrouter.get("/todos/:id") { _, _ in 1 }\n' });
+    assert.deepEqual(bird.apis.map(a => a.key), ['todos']);
+    // Every way to a model provider, and mentions that are not calls.
+    for (const [key, text] of [
+      ['openai', 'import OpenAI\nlet ai = OpenAI(apiToken: key)\n'],
+      ['google', 'import GoogleGenerativeAI\nlet ai = GenerativeModel(name: "gemini-3-pro", apiKey: key)\n'],
+      ['google', 'import FirebaseAI\nlet ai = FirebaseAI.firebaseAI()\n'],
+      ['bedrock', 'import AWSBedrockRuntime\nlet ai = try BedrockRuntimeClient(region: "us-east-1")\n'],
+      ['ollama', 'import OllamaKit\nlet ai = OllamaKit()\n'],
+      ['anthropic', 'import Foundation\nfunc ask() async throws { _ = try await URLSession.shared.data(for: URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)) }\n'],
+      ['other', 'import OpenAI\nlet ai = OpenAI(baseURL: "http://localhost:8000/v1")\n'],
+      ['', 'let docs = "https://api.openai.com/v1"\n// import OpenAI\n']
+    ]) assert.equal(read({ 'App/Ask.swift': text }).llms.map(l => l.key).join(), key, text);
+    // The verb of a call decides which endpoint it uses, and names said often tie two files.
+    const sent = read({
+      'server/routes.swift': 'import Vapor\nfunc routes(_ app: Application) {\n  app.get("api", "orders", ":id") { req in 1 }\n  app.post("api", "orders", ":id") { req in 1 }\n}\n',
+      'ios/App.swift': 'import SwiftUI\n@main\nstruct Shop: App { let a = Api(); let b = Api() }\n',
+      'ios/Api.swift': 'import Foundation\nstruct Api {\n  func save(id: Int) {\n    var request = URLRequest(url: URL(string: "https://shop.example/api/orders/\\(id)")!)\n    request.httpMethod = "POST"\n  }\n}\n'
+    });
+    assert.deepEqual(sent.apis[0].endpoints.map(e => [e.method, e.uses]), [['GET', 0], ['POST', 1]]);
+    assert.deepEqual(sent.talk, [{ a: 'ios/Api.swift', b: 'ios/App.swift', n: 2, both: false }]);
+    assert(!read({ 'AppTests/Db.swift': 'import GRDB\nlet db = try DatabaseQueue()\n' }).services.list.length, 'tests use stand-ins');
+    console.log('PASS Swift: package services, models, server routes and callers');
+  }
+  // Targets of an Xcode project, in both of its formats, part the code into islands.
+  {
+    const { xcodeTargets } = require('./web/xcode.js'), { readBatch } = require('./web/project.js');
+    const object = (id, isa, rest) => `\t\t${id} /* ${isa} */ = {isa = ${isa}; ${rest}};\n`;
+    const pbx = objects => `// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tobjects = {\n${objects.join('')}\t};\n\trootObject = P /* Project */;\n}\n`;
+    const target = (id, name, kind, phases, folders = '') => object(id, 'PBXNativeTarget', `buildPhases = (${phases}); fileSystemSynchronizedGroups = (${folders}); name = ${name}; productType = "com.apple.product-type.${kind}"; `);
+    const classic = pbx([
+      object('P', 'PBXProject', 'mainGroup = G; projectDirPath = ""; targets = (T2, T1, T3, );'),
+      object('G', 'PBXGroup', 'children = (GA, GW, F4, F5, ); sourceTree = "<group>";'),
+      object('GA', 'PBXGroup', 'children = (F1, F2, ); path = Shop; sourceTree = "<group>";'),
+      object('GW', 'PBXGroup', 'children = (F3, ); path = "Shop Widget"; sourceTree = "<group>";'),
+      object('F1', 'PBXFileReference', 'path = ShopApp.swift; sourceTree = "<group>";'), object('F2', 'PBXFileReference', 'path = Item.swift; sourceTree = "<group>";'),
+      object('F3', 'PBXFileReference', 'path = "Wid\\"get.swift"; sourceTree = "<group>";'), object('F4', 'PBXFileReference', 'path = Tests/ShopTests.swift; sourceTree = SOURCE_ROOT;'),
+      object('F5', 'PBXFileReference', 'path = ../../Out.swift; sourceTree = "<group>";'),
+      ...[1, 2, 3, 4, 5].map(n => object('B' + n, 'PBXBuildFile', `fileRef = F${n};`)),
+      object('S1', 'PBXSourcesBuildPhase', 'files = (B1, B2, B5, );'), object('S2', 'PBXSourcesBuildPhase', 'files = (B3, B2, );'), object('S3', 'PBXSourcesBuildPhase', 'files = (B4, );'),
+      target('T1', 'Shop', 'application', 'S1, '), target('T2', '"Shop Widget"', 'app-extension', 'S2, '), target('T3', 'ShopTests', 'bundle.unit-test', 'S3, ')
+    ]);
+    assert.deepEqual(xcodeTargets('ios/Shop.xcodeproj/project.pbxproj', classic).map(t => [t.name, t.kind, t.files]), [
+      ['Shop Widget', 'app-extension', ['ios/Shop Widget/Wid"get.swift', 'ios/Shop/Item.swift']],
+      ['Shop', 'application', ['ios/Shop/ShopApp.swift', 'ios/Shop/Item.swift']], ['ShopTests', 'bundle.unit-test', ['ios/Tests/ShopTests.swift']]]);
+    const folders = pbx([
+      object('P', 'PBXProject', 'mainGroup = G; projectDirPath = ""; targets = (T1, T2, );'),
+      object('G', 'PBXGroup', 'children = (GA, GK, ); sourceTree = "<group>";'),
+      object('GA', 'PBXFileSystemSynchronizedRootGroup', 'exceptions = (E1, E2, ); path = App; sourceTree = "<group>";'),
+      object('GK', 'PBXFileSystemSynchronizedRootGroup', 'path = Kit; sourceTree = "<group>";'),
+      object('E1', 'PBXFileSystemSynchronizedBuildFileExceptionSet', 'membershipExceptions = (Info.plist, Old/Gone.swift, ); target = T1;'),
+      object('E2', 'PBXFileSystemSynchronizedBuildFileExceptionSet', 'membershipExceptions = (Shared.swift, ); target = T2;'),
+      target('T1', 'App', 'application', '', 'GA, '), target('T2', 'Kit', 'framework', '', 'GK, ')
+    ]);
+    const readAll = async app => {
+      const batch = await readBatch(Object.entries(app).map(([path, text]) => ({ path, get: async () => ({ size: text.length, lastModified: 1, text: async () => text }) })));
+      return { ...batch, links: connect(batch.files, undefined, batch.manifests) };
+    };
+    for (const bad of ['', '{', '{objects = {}; rootObject = P;}', 'x'.repeat(50), classic.slice(0, 900)]) assert.deepEqual(xcodeTargets('a.xcodeproj/project.pbxproj', bad), []);
+    targetTests = async () => {
+      const app = {
+        'App.xcodeproj/project.pbxproj': folders, 'App/Main.swift': 'import SwiftUI\n@main\nstruct Main: App { let b = Badge(); let s = Shared() }\n', 'App/Shared.swift': 'struct Shared {}\n',
+        'App/Old/Gone.swift': 'struct Gone {}\n', 'Kit/Badge.swift': 'public struct Badge {}\n', 'Kit/Row.swift': 'let s = Shared()\n', 'Loose.swift': 'let a = 1\n'
+      };
+      const one = await readAll(app), at = p => one.links.home(p);
+      assert(!one.files.has('App.xcodeproj/project.pbxproj') && !one.manifests[0][1].includes('PBX'), 'the project file stays behind');
+      assert.equal(one.links.main, 'App'); assert.deepEqual(one.links.apps.map(a => a.name), ['Kit']);
+      assert.deepEqual(['App/Main.swift', 'App/Shared.swift', 'App/Old/Gone.swift', 'Loose.swift', 'Kit/Badge.swift', 'Kit/New.swift'].map(at), [-1, -1, -1, -1, 0, 0]);
+      assert.deepEqual(one.links.copies.map(c => c.path + c.app).sort(), ['App/Shared.swift0', 'Kit/Badge.swift-1']);
+      // What two targets share, and how: compiled in both, or used from the other.
+      const shared = l => l.shares.map(s => s.a + ':' + s.b + ' ' + s.files.map(f => f.path + (f.both ? ' both' : ' used')).sort().join());
+      assert.deepEqual(shared(one.links), ['-1:0 App/Shared.swift both,Kit/Badge.swift used']);
+      // With a server elsewhere the app is an island too, and keeps its bridge.
+      const two = await readAll({ ...app, 'App/Api.swift': 'let u = URL(string: "https://x.example/api/v1/orders")!\n', 'server/app.js': "const app = require('express')();\napp.get('/api/v1/orders', (q, r) => r.json([]));\n" });
+      assert.deepEqual(two.links.apps.map(a => a.name), ['App', 'Kit']); assert.deepEqual([...two.links.apis[0].callers.keys()], ['App/Api.swift']); assert.equal(two.links.home('server/app.js'), -1);
+      assert.deepEqual(shared(two.links), ['0:1 App/Shared.swift both,Kit/Badge.swift used']);
+      // Same names in two targets: each keeps to its own.
+      const old = await readAll({ 'ios/Shop.xcodeproj/project.pbxproj': classic, 'ios/Shop/ShopApp.swift': 'struct ShopApp { let i = Item() }\n', 'ios/Shop/Item.swift': 'struct Item {}\n', 'ios/Shop Widget/Wid"get.swift': 'let i = Item()\n', 'ios/Tests/ShopTests.swift': 'let i = Item()\n' });
+      assert.deepEqual(old.links.apps.map(a => a.name), ['Shop Widget', 'ShopTests']); assert(old.links.copies.some(c => c.path === 'ios/Shop/Item.swift' && c.app === 0));
+      // Without Swift files a target is no island.
+      assert.deepEqual((await readAll({ 'App.xcodeproj/project.pbxproj': folders, 'App/main.m': 'int main() {}\n', 'Kit/a.m': 'int a;\n' })).links.apps, []);
+      console.log('PASS Xcode: targets in both formats, shared files, and islands');
+    };
+  }
   // What each call is like decides what drives over its bridge.
   {
     const files = new Map(Object.entries({
@@ -249,3 +439,4 @@ if (require.main === module) {
   }
   console.log('PASS routes, mounts, callers, depth, streaming, models, reused code and separate interfaces');
 }
+targetTests?.().catch(error => { console.error(error); process.exitCode = 1; });

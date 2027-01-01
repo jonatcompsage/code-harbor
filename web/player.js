@@ -88,7 +88,7 @@ function filmOf(whole,{seconds,reverse=false,born=new Map()}={}){
   function batch(){
     const state=film.about(),settled=done>steps.length*.1;
     return {...whole,files:built,title:state.over?whole.title:state.files+' of '+state.of+' files',detail:state.over?whole.detail:'Timelapse',
-      requests:whole.requests&&new Map([...whole.requests].filter(([name])=>built.has(name))),compose:settled?whole.compose:[],manifests:settled?whole.manifests||[]:[]}
+      requests:whole.requests&&new Map([...whole.requests].filter(([name])=>built.has(name))),compose:settled?whole.compose:[],manifests:(whole.manifests||[]).filter(([path])=>settled||isXcode(path))}
   }
   const film={
     about:()=>({files:built.size,of:whole.files.size,part:steps.length?done/steps.length:1,over:over(),empty:empty()&&!!steps.length,back,held,

@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict');
-const files=['city','services','project','app'].map(n=>fs.readFileSync('web/'+n+'.js','utf8'));
+const files=['city','services','xcode','project','app'].map(n=>fs.readFileSync('web/'+n+'.js','utf8'));
 const run=require('./test-project.cjs')+`
 (async()=>{
  const sample=testProject();const path='payments/checkout.js';
@@ -36,4 +36,4 @@ const run=require('./test-project.cjs')+`
  console.log('PASS sample history, folder filtering, saved changes, additions, deletion, rebuild, LCOV and line comparisons');
 })()
 `;
-eval(files[0]+files[1]+files[2]+run)
+eval(files.slice(0,4).join("")+run)

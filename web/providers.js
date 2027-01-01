@@ -2,23 +2,24 @@
 // Where language models are served. A provider gets an island and a bridge as
 // soon as code makes a call to it. One that nothing calls is not on the map.
 //   sdk     its library, as imported             api   its address
+//   swift   its packages for Swift
 //   open    a client that can be pointed at      named words that name it
 //           another provider's address
 const providers=[
-  {key:'bedrock',name:'Bedrock',by:'Amazon',color:0xff7a1f,named:/bedrock/i,
+  {key:'bedrock',name:'Bedrock',by:'Amazon',color:0xff7a1f,swift:/^(?:AWSBedrockRuntime|SotoBedrockRuntime)$/,named:/bedrock/i,
     api:/^bedrock[\w-]*\.[\w.{}$-]*(?:amazonaws\.com|api\.aws)/},
-  {key:'openai',name:'OpenAI',by:'OpenAI',title:'Sam Altman Island',color:0x0b8f77,open:true,named:/openai/i,
+  {key:'openai',name:'OpenAI',by:'OpenAI',title:'Sam Altman Island',color:0x0b8f77,open:true,swift:/^(?:OpenAI|SwiftOpenAI|OpenAIKit|OpenAISwift)$/,named:/openai/i,
     sdk:/^(?:openai|async_openai|OpenAI|com\.openai|langchain_openai|llama_index\.(?:llms|embeddings)\.openai|@openai\/agents|@ai-sdk\/(?:openai|azure)|@langchain\/openai|github\.com\/(?:openai\/openai-go|sashabaranov\/go-openai))(?:$|[./:\\])/,
     api:/^(?:(?:[\w-]+\.)?api\.openai\.com|[\w.{}$-]+\.openai\.azure\.com)$/},
   {key:'xai',name:'Grok',by:'xAI',color:0x6a2fd6,named:/xai|grok/i,
     sdk:/^(?:xai_sdk|langchain_xai|@ai-sdk\/xai|@langchain\/xai)(?:$|[./:\\])/,api:/^(?:[\w-]+\.)?api\.x\.ai$/},
-  {key:'anthropic',name:'Anthropic',by:'Anthropic',color:0xe9c98f,open:true,named:/anthropic|claude/i,
+  {key:'anthropic',name:'Anthropic',by:'Anthropic',color:0xe9c98f,open:true,swift:/^(?:SwiftAnthropic|AnthropicSwiftSDK|Anthropic)$/,named:/anthropic|claude/i,
     sdk:/^(?:anthropic|Anthropic|com\.anthropic|claude_agent_sdk|langchain_anthropic|@anthropic-ai\/(?:sdk|claude-agent-sdk|claude-code|vertex-sdk|bedrock-sdk)|@ai-sdk\/anthropic|@langchain\/anthropic|github\.com\/anthropics\/anthropic-sdk-go)(?:$|[./:\\])/,
     api:/^api\.anthropic\.com$/},
-  {key:'google',name:'Google AI',by:'Google',color:0x7fd1ff,soft:true,named:/gemini|google|vertex/i,
+  {key:'google',name:'Google AI',by:'Google',color:0x7fd1ff,soft:true,swift:/^(?:GoogleGenerativeAI|FirebaseAI|FirebaseVertexAI)$/,named:/gemini|google|vertex/i,
     sdk:/^(?:google\.(?:generativeai|genai)|vertexai|langchain_google_(?:genai|vertexai)|@google\/(?:genai|generative-ai)|@google-cloud\/vertexai|@ai-sdk\/google(?:-vertex)?)(?:$|[./:\\])/,
     api:/^(?:generativelanguage|[\w{}$-]*aiplatform)\.googleapis\.com$/},
-  {key:'ollama',name:'Ollama',by:'this computer',color:0xc7cdd6,soft:true,named:/ollama/i,sdk:/^(?:ollama|langchain_ollama|ollama-ai-provider)(?:$|[./:\\])/,api:/^(?:localhost|127\.0\.0\.1|ollama):11434$/},
+  {key:'ollama',name:'Ollama',by:'this computer',color:0xc7cdd6,soft:true,swift:/^(?:Ollama|OllamaKit)$/,named:/ollama/i,sdk:/^(?:ollama|langchain_ollama|ollama-ai-provider)(?:$|[./:\\])/,api:/^(?:localhost|127\.0\.0\.1|ollama):11434$/},
   // An OpenAI or Anthropic client pointed at an address that none of the others own.
   {key:'other',name:'Another model server',by:'an address in the code',color:0xff9fd0,open:true,named:/litellm|openrouter|vllm|groq|deepseek|together|fireworks|mistral|lm_?studio|proxy|gateway|local/i,sdk:/^@ai-sdk\/openai-compatible$/}
 ];
@@ -31,7 +32,7 @@ const makers=[['openai',/^(?:gpt|chatgpt|o\d|text-embedding-(?:3|ada)|dall-e|whi
 const vendorId=/^(?:(?:us|eu|ap|apac|global)\.)?(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\./;
 const makerOf=id=>vendorId.test(id)?'bedrock':makers.find(m=>m[1].test(id))?.[0]||null;
 const serves=(key,id)=>{const by=makerOf(id);return ['other','ollama'].includes(key)||!by||by===key||key==='bedrock'&&by==='anthropic'&&!/^claude-\w+-latest/.test(id)||key==='google'&&by==='anthropic'};
-const requestCall=/\b(?:fetch|axios(?:\.\w+)?|got(?:\.\w+)?|ky(?:\.\w+)?|urlopen|requests\.\w+|httpx\.\w+|https?\.(?:get|post|request|Get|Post|NewRequest\w*)|\w*(?:[Cc]lient|[Ss]ession|http)\w*\.(?:post|get|stream|request|send\w*|PostAsync|SendAsync|PostAsJsonAsync|do|Do)|reqwest::[\w:]+|curl_init|Net::HTTP[\w.:]*|Faraday\.\w+|HTTPS?Connection|Request(?:\.Builder)?|HttpRequest\.newBuilder|XMLHttpRequest|WebSocket|EventSource)\s*\(|^[^\n]*\bcurl\s/m;
+const requestCall=/\b(?:fetch|axios(?:\.\w+)?|got(?:\.\w+)?|ky(?:\.\w+)?|urlopen|requests\.\w+|httpx\.\w+|https?\.(?:get|post|request|Get|Post|NewRequest\w*)|\w*(?:[Cc]lient|[Ss]ession|http)\w*\.(?:post|get|stream|request|send\w*|PostAsync|SendAsync|PostAsJsonAsync|do|Do)|reqwest::[\w:]+|curl_init|Net::HTTP[\w.:]*|Faraday\.\w+|HTTPS?Connection|Request(?:\.Builder)?|HttpRequest\.newBuilder|XMLHttpRequest|WebSocket|EventSource|URLRequest|AF\.(?:request|upload|download|streamRequest)|(?:URLSession\.shared|\w*[Ss]ession)\.(?:data|bytes|upload|download|\w+Task\w*))\s*\(|^[^\n]*\bcurl\s/m;
 const hostAt=/["'`](https?:\/\/|wss:\/\/)?([\w.{}$-]+(?::\d+)?)(?=[\/"'`])/g;
 const hostKey=host=>providers.find(p=>p.api?.test(host))?.key;
 
@@ -70,7 +71,7 @@ const wordsIn=text=>(text.match(/[A-Za-z_]\w{2,}/g)||[]).filter(w=>!dullWord.tes
 // What one file shows about model providers. Comments and docstrings don't count.
 //   reach   calls it makes       hosts  addresses it names      lent  client types only
 //   routed  "provider/model"     could  a way to a provider that a setting turns on
-const providerWord=/openai|x\.ai|xai|grok|anthropic|claude|bedrock|litellm|\.converse|generativeai|genai|vertex|11434|ollama|base_?url|api_?base|pydantic_ai|crewai/i;
+const providerWord=/openai|x\.ai|xai|grok|anthropic|claude|bedrock|litellm|\.converse|generativeai|genai|firebaseai|vertex|11434|ollama|base_?url|api_?base|pydantic_ai|crewai/i;
 function providerFacts(path,text,facts){
   const out={reach:[],hosts:[],lent:[],routed:[],could:[],router:0};
   if(!providerWord.test(text))return out;
@@ -78,7 +79,10 @@ function providerFacts(path,text,facts){
   const add=(key,index,more)=>{if(!out.reach.some(r=>key&&r.key===key&&!!r.soft===!!more?.soft))out.reach.push({key,line:line(index),...more})};
   // Each library it imports, with the name it goes by here.
   const libs=[];
-  if(script)for(const [name,{spec,member}] of facts.imports){
+  if(facts.swift)for(const spec of facts.swift.modules){
+    const p=providers.find(p=>p.swift?.test(spec));
+    if(p)libs.push({p,spec,sure:true,at:code.search(new RegExp('\\bimport\\s+(?:\\w+\\s+)?'+spec+'\\b'))})
+  }else if(script)for(const [name,{spec,member}] of facts.imports){
     const full=/\.py$/i.test(path)&&member?spec+'.'+member:spec,p=providers.find(p=>p.sdk?.test(spec)||p.sdk?.test(full));
     const at=code.search(new RegExp('\\b(?:from|import|require)\\b[^\\n]*'+spec.replace(/[^\w]/g,'\\$&')));
     if(at<0&&!code.includes("'"+spec+"'")&&!code.includes('"'+spec+'"'))continue;
@@ -99,8 +103,8 @@ function providerFacts(path,text,facts){
     for(const m of to.matchAll(hostAt)){const key=hostKey(m[2]);if(key)return {key};if(m[1])return {key:'other'}}
     return {ask:wordsIn(to),or:p.key}
   };
-  for(const {p,name,member,spec,at} of libs){
-    if(!name){const t=aim(p,'','',true);add(t.key,at,{...t,...(p.soft?{soft:true}:{})});continue}
+  for(const {p,name,member,spec,at,sure} of libs){
+    if(!name){const t=aim(p,'','',true);add(t.key,at,{...t,...(p.soft&&!sure?{soft:true}:{})});continue}
     let called=false;
     if(!/\btypes\b|_exceptions|\/(?:resources|helpers|error)/.test(spec))for(const m of code.matchAll(new RegExp('(\\b(?:class|def|function|type|interface)\\s+)?(?<![\\w$.])'+name.replace(/\$/g,'\\$&')+'((?:\\s*\\.\\s*\\w+)*)\\s*(?:<[^<>()]*>\\s*)?\\(','g'))){
       const callee=(member&&member!=='default'?member:name)+(m[2]||'');
@@ -208,7 +212,7 @@ function landOn(main,a,b,known){
 function openWater(world,count,length){
   const main=world.islands[0],R=berth.reach,half=length/2,taken=[...world.beds.values()],a=taken[0].a,[tipX,tipZ]=main.at(main.plan.maxX,0);
   const rings=world.islands.map(isle=>dense([...coasts(isle.plan,-1),...coasts(isle.plan,1).reverse()].map(p=>isle.at(...p)),12));
-  const lines=[...world.spans.values()].filter(s=>s.a&&s.b).map(s=>[s.a,s.b]);
+  const lines=crossings(world);
   for(const d of world.docks.values())if(d.a)lines.push([d.a,[d.a[0]+d.out[0]*28,d.a[1]+d.out[1]*28]]);
   const gates=gatesOf(world),shore=gates.find(g=>g.side>0)?.b[1]??Infinity;for(const o of [...gates,...world.necks.values()])lines.push([o.a,o.b]);
   // The landmark and the boats near the tip.

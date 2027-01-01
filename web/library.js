@@ -331,15 +331,17 @@ function libraryMesh(m,p){
 
 // The list, the panel for all libraries, and one for each.
 // Past commits carry no manifests, so they use the latest ones.
-const manifestsOf=f=>f.manifests?.length?f.manifests:frames.at(-1).manifests||[];
-const shelfOf=f=>f.shelf??=librariesOf(f.files,manifestsOf(f));
+const manifestsOf=f=>f.manifests?.length?f.manifests:frames.at(-1)?.manifests||[];
+// An Xcode project is kept with them, but names no libraries.
+const listsOf=f=>manifestsOf(f).filter(([path])=>!isXcode(path));
+const shelfOf=f=>f.shelf??=librariesOf(f.files,listsOf(f));
 function libraryPlaces(){
   const shelf=shelfOf(active());if(!shelf.list.length)return [];
   return shelf.places??=[{key:'library',shelf},...shelf.list.map(b=>({key:'book:'+b.key,book:b,main:b.users,also:[],files:b.users.map(u=>u[0])}))]
 }
 const kindName=k=>ecosystems[k][0];
 function showShelf(p,add){
-  const {list,idle}=p.shelf,kinds=new Map(),manifest=manifestsOf(active()).length>0,loose=list.filter(b=>manifest&&!b.from);
+  const {list,idle}=p.shelf,kinds=new Map(),manifest=listsOf(active()).length>0,loose=list.filter(b=>manifest&&!b.from);
   for(const b of list){if(!kinds.has(b.kind))kinds.set(b.kind,[]);kinds.get(b.kind).push(b)}
   const row=b=>[b.name+(b.version?' '+b.version:''),(b.users.length?'used by '+count(b.users.length,'file'):'loaded by Bundler')+(b.dev?' · for development':''),'place:book:'+b.key];
   for(const [k,books] of [...kinds].sort((a,b)=>b[1].length-a[1].length))add(kindName(k),books.map(row));
@@ -352,7 +354,7 @@ function showBook(p,add){
   const b=p.book;add('Used by',b.users.slice(0,80).map(([q,line])=>[short(q),q,line]));add('More',[['All libraries','The public library','place:library']]);
   return {
     top:kindName(b.kind)+' library',name:b.name,facts:[...(b.version?['version '+b.version]:[]),'used by '+count(b.users.length,'file'),...(b.dev?['for development']:[])],
-    note:b.from?'Listed in '+b.from+'.':manifestsOf(active()).length?'No manifest of this project lists it. It may come along with another library.':''
+    note:b.from?'Listed in '+b.from+'.':listsOf(active()).length?'No manifest of this project lists it. It may come along with another library.':''
   }
 }
 // The libraries one file imports, the most used first.

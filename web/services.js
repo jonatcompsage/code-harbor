@@ -3,26 +3,30 @@
 // in a comment is not enough. One row here adds a service.
 //   lib    the library, as imported     opens  code that makes the connection
 //   calls  code that uses one           image  a container that provides it
+//   swift  the same three for Swift, where `lib` is a module from a package
 const services=[
-  {key:'database',name:'Database',color:0x2f6bff,emblem:'drum',lib:/^(?:sqlalchemy|sqlmodel|psycopg2?|asyncpg|alembic|sqlite3|aiosqlite|pymysql|MySQLdb|peewee|django\.db|pg|postgres|mysql2?|knex|typeorm|sequelize|drizzle-orm|better-sqlite3|@prisma\/client|database\/sql|gorm\.io\/gorm|github\.com\/(?:jackc\/pgx|lib\/pq|jmoiron\/sqlx))(?:$|[./])/,
+  {key:'database',swift:{lib:/^(?:GRDB|SQLite|SQLiteNIO|FMDB|PostgresNIO|PostgresKit|PostgresClientKit|MySQLNIO|MySQLKit|RealmSwift|Fluent\w*)$/,opens:/\b(?:Database(?:Queue|Pool)|FMDatabase(?:Queue|Pool)?|Connection|PostgresClient|(?:Postgres|MySQL|SQLite)Connection(?:\.(?:connect|open))?|Realm)\s*\(|\.databases\.use\(/,calls:/\.(?:fetchAll|fetchOne|fetchCount|execute\w*|prepare|query|save|insert|update|delete|create|read|write|objects|pluck)\s*\(/},name:'Database',color:0x2f6bff,emblem:'drum',lib:/^(?:sqlalchemy|sqlmodel|psycopg2?|asyncpg|alembic|sqlite3|aiosqlite|pymysql|MySQLdb|peewee|django\.db|pg|postgres|mysql2?|knex|typeorm|sequelize|drizzle-orm|better-sqlite3|@prisma\/client|database\/sql|gorm\.io\/gorm|github\.com\/(?:jackc\/pgx|lib\/pq|jmoiron\/sqlx))(?:$|[./])/,
     opens:/\b(?:create_(?:async_)?engine|(?:psycopg2?|asyncpg|sqlite3|aiosqlite|pymysql)\.(?:connect|create_pool)|new (?:Pool|PrismaClient|Sequelize|DataSource)|mysql\.create(?:Connection|Pool)|sql\.Open|sqlx\.(?:Open|Connect)|pgxpool\.New\w*|gorm\.Open|knex)\s*\(/,
     calls:/\.(?:execute|executemany|scalars?|commit|flush|fetchall|fetchone|add_all|query|raw|(?:Query|QueryRow|Exec)(?:Context)?)\s*\(|\bop\.(?:create|drop|add|alter|execute|bulk)\w*\(/,image:/postgres|pgvector|postgis|timescale|mysql|mariadb/,
-    variants:[['PostgreSQL',/psycopg|asyncpg|pgvector|postgres|jackc\/pgx|lib\/pq|from ["']pg["']/i],['MySQL',/pymysql|mysql|mariadb/i],['SQLite',/sqlite/i]]},
-  {key:'s3',name:'Amazon S3',color:0xe6299b,emblem:'bucket',lib:/^(?:boto3|aioboto3|aiobotocore|minio|aws-sdk|@aws-sdk\/client-s3|github\.com\/aws\/aws-sdk-go.*\/s3)(?:$|[./])/,opens:/\b(?:client|resource|create_client)\(\s*["']s3["']|new (?:AWS\.)?S3(?:Client)?\(|\bMinio\(|s3\.NewFromConfig\(/,config:/\b(?:\w*_)?(?:s3|aws)_\w+/gi,image:/seaweedfs|minio|localstack|ceph/},
+    variants:[['PostgreSQL',/psycopg|asyncpg|pgvector|postgres|jackc\/pgx|lib\/pq|from ["']pg["']/i],['MySQL',/pymysql|mysql|mariadb/i],['SQLite',/sqlite|\b(?:GRDB|FMDB)\b/i],['Realm',/\bRealmSwift\b/]]},
+  {key:'s3',swift:{lib:/^(?:SotoS3|AWSS3|AWSS3StoragePlugin)$/,opens:/\bS3(?:Client|TransferManager)?\s*\(|\bAWSS3(?:StoragePlugin\s*\(|TransferUtility\b)/},name:'Amazon S3',color:0xe6299b,emblem:'bucket',lib:/^(?:boto3|aioboto3|aiobotocore|minio|aws-sdk|@aws-sdk\/client-s3|github\.com\/aws\/aws-sdk-go.*\/s3)(?:$|[./])/,opens:/\b(?:client|resource|create_client)\(\s*["']s3["']|new (?:AWS\.)?S3(?:Client)?\(|\bMinio\(|s3\.NewFromConfig\(/,config:/\b(?:\w*_)?(?:s3|aws)_\w+/gi,image:/seaweedfs|minio|localstack|ceph/},
   {key:'docker',name:'Docker',color:0x18c7ea,emblem:'crates',lib:/^(?:docker|dockerode|aiodocker)(?:$|[./])/,opens:/\[\s*["']docker["']\s*,|\bdocker\.(?:from_env|DockerClient)\(|new Docker\(|^[ \t]*(?:sudo )?docker(?:-compose)? [a-z]/m,bare:/docker/},
   {key:'litellm',name:'LiteLLM',color:0xb9ee3c,emblem:'gate',lib:/^litellm(?:$|[./])/,opens:/\b(?:litellm\.)?a?(?:completion|embedding|responses|rerank)\s*\(|\blitellm\.\w+/,image:/litellm/},
-  {key:'redis',name:'Redis',color:0xf0322c,emblem:'cubes',lib:/^(?:redis|ioredis|aioredis|github\.com\/redis\/go-redis)(?:$|[./])/,opens:/\b(?:Redis|StrictRedis|from_url|createClient|redis\.NewClient)\s*\(/,image:/redis|valkey/},
-  {key:'mongo',name:'MongoDB',color:0x35d07f,emblem:'drum',lib:/^(?:pymongo|motor|mongoose|mongodb|mongoengine|go\.mongodb\.org\/mongo-driver)(?:$|[./])/,opens:/\b(?:MongoClient|AsyncIOMotorClient|mongoose\.connect|mongo\.Connect)\s*\(/,image:/mongo/},
+  {key:'redis',swift:{lib:/^(?:Redis|RediStack|Valkey)$/,opens:/\b(?:RedisConnection\.make|RedisConnectionPool|RedisClient|ValkeyClient)\s*\(|\.redis\.\w+/},name:'Redis',color:0xf0322c,emblem:'cubes',lib:/^(?:redis|ioredis|aioredis|github\.com\/redis\/go-redis)(?:$|[./])/,opens:/\b(?:Redis|StrictRedis|from_url|createClient|redis\.NewClient)\s*\(/,image:/redis|valkey/},
+  {key:'mongo',swift:{lib:/^(?:MongoSwift|MongoSwiftSync|MongoKitten|MongoDBVapor|FluentMongoDriver)$/,opens:/\b(?:MongoClient|MongoDatabase\.(?:connect|lazyConnect))\s*\(|\.databases\.use\(/},name:'MongoDB',color:0x35d07f,emblem:'drum',lib:/^(?:pymongo|motor|mongoose|mongodb|mongoengine|go\.mongodb\.org\/mongo-driver)(?:$|[./])/,opens:/\b(?:MongoClient|AsyncIOMotorClient|mongoose\.connect|mongo\.Connect)\s*\(/,image:/mongo/},
   {key:'search',name:'Elasticsearch',color:0xffd400,emblem:'drum',lib:/^(?:elasticsearch|opensearchpy|@elastic\/elasticsearch|@opensearch-project\/opensearch)(?:$|[./])/,opens:/\b(?:Async)?(?:Elasticsearch|OpenSearch)\s*\(|new Client\(/,image:/elasticsearch|opensearch/},
-  {key:'queue',name:'Message queue',color:0xff6f91,emblem:'cubes',lib:/^(?:celery|pika|aio_pika|kombu|kafka|aiokafka|confluent_kafka|kafkajs|amqplib|bullmq|github\.com\/segmentio\/kafka-go)(?:$|[./])/,opens:/\b(?:Celery|BlockingConnection|connect_robust|KafkaProducer|KafkaConsumer|AIOKafka\w+|new Kafka|amqp\.connect|new (?:Queue|Worker))\s*\(/,image:/rabbitmq|kafka|redpanda|nats/},
-  {key:'sqs',name:'Amazon SQS and SNS',color:0xff6f91,emblem:'cubes',lib:/^(?:boto3|aioboto3|@aws-sdk\/client-s[qn]s)(?:$|[./])/,opens:/\b(?:client|resource)\(\s*["']s[qn]s["']|new S[QN]SClient\(/,config:/\b(?:\w*_)?(?:sqs|sns)_\w+/gi},
-  {key:'dynamo',name:'Amazon DynamoDB',color:0x35d07f,emblem:'drum',lib:/^(?:boto3|aioboto3|@aws-sdk\/(?:client|lib)-dynamodb)(?:$|[./])/,opens:/\b(?:client|resource)\(\s*["']dynamodb["']|new DynamoDBClient\(/,config:/\b(?:\w*_)?dynamo(?:db)?_\w+/gi},
+  {key:'queue',swift:{lib:/^(?:Kafka|AMQPClient)$/,opens:/\b(?:Kafka(?:Producer|Consumer)|AMQPConnection\.connect)\s*\(/},name:'Message queue',color:0xff6f91,emblem:'cubes',lib:/^(?:celery|pika|aio_pika|kombu|kafka|aiokafka|confluent_kafka|kafkajs|amqplib|bullmq|github\.com\/segmentio\/kafka-go)(?:$|[./])/,opens:/\b(?:Celery|BlockingConnection|connect_robust|KafkaProducer|KafkaConsumer|AIOKafka\w+|new Kafka|amqp\.connect|new (?:Queue|Worker))\s*\(/,image:/rabbitmq|kafka|redpanda|nats/},
+  {key:'sqs',swift:{lib:/^(?:Soto|AWS)S[QN]S$/,opens:/\bS[QN]S(?:Client)?\s*\(/},name:'Amazon SQS and SNS',color:0xff6f91,emblem:'cubes',lib:/^(?:boto3|aioboto3|@aws-sdk\/client-s[qn]s)(?:$|[./])/,opens:/\b(?:client|resource)\(\s*["']s[qn]s["']|new S[QN]SClient\(/,config:/\b(?:\w*_)?(?:sqs|sns)_\w+/gi},
+  {key:'dynamo',swift:{lib:/^(?:Soto|AWS)DynamoDB$/,opens:/\bDynamoDB(?:Client)?\s*\(/},name:'Amazon DynamoDB',color:0x35d07f,emblem:'drum',lib:/^(?:boto3|aioboto3|@aws-sdk\/(?:client|lib)-dynamodb)(?:$|[./])/,opens:/\b(?:client|resource)\(\s*["']dynamodb["']|new DynamoDBClient\(/,config:/\b(?:\w*_)?dynamo(?:db)?_\w+/gi},
   // Stores with no library to import. They stand on the island that uses them.
   {key:'browser',name:'Browser storage',color:0x9d7bff,emblem:'cubes',lib:/^(?:idb|idb-keyval|localforage|dexie)$/,opens:/\b(?:localStorage|sessionStorage|indexedDB)\b(?=\s*[.[])|\b(?:openDB|new Dexie|localforage\.\w+)\s*\(/,bare:/Storage|indexedDB/,home:'island',alone:true},
   {key:'disk',name:'Local files',color:0xb87333,emblem:'crates',lib:/^\b$/,opens:/\.write_(?:text|bytes)\s*\(|\bopen\([^()\n]*,\s*(?:mode\s*=\s*)?["'][wax]b?\+?["']|\bfs(?:\.promises|p)?\.(?:writeFile|appendFile|createWriteStream)(?:Sync)?\s*\(|\bshutil\.(?:copy\w*|move)\s*\(|\bos\.(?:replace|WriteFile|Create)\s*\(/,bare:/write|open\(|shutil|os\./,home:'island',alone:true},
-  {key:'stripe',name:'Stripe',color:0x8f7bff,emblem:'gate',lib:/^stripe(?:$|[./])/,opens:/\bstripe\.\w+|new Stripe\(/},
-  {key:'mail',name:'Email',color:0xf4f6f8,emblem:'cubes',lib:/^(?:smtplib|aiosmtplib|sendgrid|nodemailer|@sendgrid\/mail|resend|net\/smtp)(?:$|[./])/,opens:/\b(?:SMTP(?:_SSL)?|SendGridAPIClient|createTransport|sgMail\.\w+|new Resend|smtp\.SendMail)\s*\(/},
-  {key:'slack',name:'Slack',color:0xff6f91,emblem:'gate',lib:/^(?:slack_sdk|slack_bolt|@slack\/\w+)(?:$|[./-])/,opens:/\b(?:WebClient|App|new WebClient|new App)\s*\(/}
+  {key:'stripe',swift:{lib:/^Stripe\w*$/,opens:/\b(?:StripeAPI\.\w+|STPAPIClient\b|STPPaymentHandler\b|PaymentSheet\s*\(|StripeClient\s*\()/},name:'Stripe',color:0x8f7bff,emblem:'gate',lib:/^stripe(?:$|[./])/,opens:/\bstripe\.\w+|new Stripe\(/},
+  {key:'mail',swift:{lib:/^(?:SwiftSMTP|SendGrid|SendGridKit)$/,opens:/\b(?:SMTP|SendGridClient)\s*\(|\.sendgrid\.\w+/},name:'Email',color:0xf4f6f8,emblem:'cubes',lib:/^(?:smtplib|aiosmtplib|sendgrid|nodemailer|@sendgrid\/mail|resend|net\/smtp)(?:$|[./])/,opens:/\b(?:SMTP(?:_SSL)?|SendGridAPIClient|createTransport|sgMail\.\w+|new Resend|smtp\.SendMail)\s*\(/},
+  {key:'slack',swift:{lib:/^SlackKit$/,opens:/\bSlackKit\s*\(/},name:'Slack',color:0xff6f91,emblem:'gate',lib:/^(?:slack_sdk|slack_bolt|@slack\/\w+)(?:$|[./-])/,opens:/\b(?:WebClient|App|new WebClient|new App)\s*\(/},
+  // Found in Swift only.
+  {key:'firebase',name:'Firebase',color:0xffa000,emblem:'gate',swift:{lib:/^Firebase(?!AI$|VertexAI$)\w*$/,opens:/\b(?:FirebaseApp\.configure|Firestore\.firestore|Auth\.auth|Storage\.storage|Database\.database|Messaging\.messaging|Functions\.functions|RemoteConfig\.remoteConfig)\s*\(|\bAnalytics\.\w+\(/}},
+  {key:'supabase',name:'Supabase',color:0x3ecf8e,emblem:'drum',swift:{lib:/^Supabase$/,opens:/\bSupabaseClient\s*\(/}}
 ];
 // Model providers come from providers.js. Each one in use is a service as well.
 
@@ -34,7 +38,10 @@ function codeOnly(path,text){
 // What one file shows, given the libraries it imports and its top-level parts.
 function serviceFacts(path,text,specs,parts){
   const out=[],shell=/\.sh$/i.test(path);let code;
-  for(const s of services){
+  const swift=/\.swift$/i.test(path);
+  for(const row of services){
+    const s=swift?row.swift&&{...row.swift,key:row.key}:row;
+    if(!s?.lib)continue;
     if(!specs.some(x=>s.lib.test(x))&&!(s.bare&&(s.key==='docker'&&shell||s.bare.test(text))))continue;
     code??=codeOnly(path,text);
     const line=m=>code.slice(0,m.index).split('\n').length,found=s.opens.exec(code),used=!found&&s.calls?.exec(code);
@@ -50,7 +57,7 @@ function serviceFacts(path,text,specs,parts){
 // Who works with what, across the project. Tests and samples are left out since
 // they often use a stand-in.
 function serviceMap(files,facts,targets,llms){
-  const found=new Map(),of=new Map(),quiet=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p);
+  const found=new Map(),of=new Map(),quiet=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p)||/Tests(?:\/.*)?\.swift$/.test(p);
   const entry=key=>{if(!found.has(key))found.set(key,{...services.find(s=>s.key===key),opens:new Map(),uses:new Map()});return found.get(key)};
   for(const [path,f] of facts)if(!quiet(path))for(const s of f.services||[]){const e=entry(s.key);if(s.open)e.opens.set(path,s.line);else e.uses.set(path,{line:s.line})}
   for(const e of found.values()){

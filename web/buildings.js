@@ -21,15 +21,16 @@ function designOf(id,h,style,quarter,grand=false,era=city.plain,made=null){
   const r=randomStream(id*2654435+97);r();
   const size=h>=city.heights.tall?'tall':h>=city.heights.middle?'middle':'low',favors=new Set(quarter[size].map(e=>e[0]));
   const names=era[size].map((e,i)=>[i,e[1]*(favors.has(e[0])?1.8:1)]),picked=era[size][weighted(names,r())];
-  const [kind,,own]=grand&&h>=city.heights.middle?era.grand:picked,spec={...city.looks[kind],...city.looks[own||kind]},scale=clamp(h/34,.5,1.2)*(city.soar||1);
+  const [kind,,own]=grand&&size==='tall'&&city.tallest?era.tall[0]:grand&&h>=city.heights.middle?era.grand:picked,spec={...city.looks[kind],...city.looks[own||kind]},scale=clamp(h/34,.5,1.2)*(city.soar||1);
   const wall=blend(blend(pickOf(quarter.walls,r()),0x8d8880,.12+.26*r()),pickOf(spec.walls,r()),era.tone);
   const look={...spec,mat:MAT[spec.mat],wall,trim:era.trim?blend(quarter.trim,era.trim,.6):quarter.trim,roof:pickOf(quarter.roofs,r())};
   // What the code is built from gives the body. The era gives its material.
   const form=city.forms[made?.main],type=form?pickOf(form,chance('form'+id)):city.spare[kind]||kind;
   let top='flat';
   if(style==='Observer')top='bare';
+  else if(city.tops?.[type])top=city.tops[type];
   else if(city.crowned)top=weighted(Object.entries(era.crowns||city.crowns),r());
-  else if(kind==='setback'||kind==='palazzo'||kind==='gothic')top=weighted(Object.entries(era.crowns||city.crowns),r());
+  else if(kind==='setback'||kind==='palazzo'||kind==='gothic'||city.crownedKinds?.includes(kind))top=weighted(Object.entries(era.crowns||city.crowns),r());
   else if(kind==='brick'||kind==='loft')top=r()<.6?'flat':'garden';
   else if(kind==='walkup')top='flat';
   else if(kind==='glass')top=h>36&&r()<.5?'needle':r()<.5&&type==='glass'?'slope':'flat';
@@ -346,7 +347,7 @@ function addBuilding(m,lot,coverage,cut,rich){
   }else front=shapes[design.type](m,h,design,r,rich);
   if(file.style==='Observer'&&!file.retired)mast(m,...m.summit,h);
   addParts(m,lot,front,start);
-  extras[city.extra]?.(m,lot,front);
+  extras[city.extra]?.(m,lot,front,rich);
   m.cover=null;if(!file.retired){serviceRoof(m,lot);if(lot.title)roofSign(m,lot.title)}
   const door=front.x-(h>20?0:1.2);
   m.box(door,.3,front.z+.06,2,1.9,.3,file.retired?0x6a5038:0x1f2a31);

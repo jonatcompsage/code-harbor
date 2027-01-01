@@ -43,7 +43,7 @@ function statementAt(lines,i){
   while(b<lines.length-1&&b-i<8&&!ends(lines[b]))b++;
   return [lines.slice(a,i+1).join('\n'),lines.slice(i,b+1).join('\n')]
 }
-const methodIn=/\bmethod\s*:\s*["'`](\w+)/i,verbIn=/\b(get|post|put|patch|delete|del)\w*\s*(?:<[^()]*>)?\(/gi;
+const methodIn=/\b(?:method\s*:\s*(?:["'`]|\.)|httpMethod\s*=\s*(?:"|\.))(\w+)/i,verbIn=/\b(get|post|put|patch|delete|del)\w*\s*(?:<[^()]*>)?\(/gi;
 function verbOf(before,after){
   const named=methodIn.exec(after)||methodIn.exec(before);
   return (named?.[1]||[...before.matchAll(verbIn)].at(-1)?.[1]||'get').toUpperCase().replace(/^DEL$/,'DELETE')

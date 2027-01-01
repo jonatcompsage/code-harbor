@@ -323,6 +323,55 @@ async function check() {
       assert.equal(n,had+3)
     }
   }`);
+  // The added shapes fit their lots and their heights, with any roof.
+  if (['steampunk', 'cyberpunk'].includes(process.argv[2])) {
+  run(`{
+    const was=Object.keys(cities).find(k=>cities[k]===city);const key='${process.argv[2]}';setCity(key);
+    if(key==='steampunk')for(const type of Object.keys(city.tops))for(const e of city.eras)assert(type==='rookery'?e.tall.some(t=>t[0]===type):!e.tall.some(t=>t[0]===type),type+' is in the wrong class');
+    const used=new Set(city.eras.flatMap(e=>[...e.tall,...e.middle,...e.low]).map(t=>t[0]));for(const type of Object.keys(city.tops))assert(used.has(type),type+' is never built');
+    const ends=['c','cpp','py','java','go','swift'],trouble=[];
+    for(const [type,own] of Object.entries(city.tops))for(const h of type==='rookery'?[25,40,66]:key==='steampunk'?[3.8,6,10.5,15,24.5]:['plantroom','coolworks'].includes(type)?[3.8,6,10.5]:[3.8,8,15,30,66])for(let i=0;i<6;i++)for(const top of [own,'flat','bare'])for(const rich of [true,false]){
+      const file=sourceFile('a.'+ends[i],'x\\n'),design=designOf(i*7919+Math.round(h*10),h,'',city.quarters[i%city.quarters.length],false,city.eras[i]);Object.assign(design,{type,top,crown:top===own?city.rises[own]*design.scale:5});
+      const m=new Mesh();addBuilding(m,{file,body:h,design,path:'a.'+ends[i],lang:languageOf('a.'+ends[i]),sx:1,sz:1},false,false,rich);let high=0,wide=0,deep=0,sound=true;
+      for(let k=0;k<m.n;k+=STRIDE){sound&&=Number.isFinite(m.raw[k]+m.raw[k+1]+m.raw[k+2]+m.raw[k+3]);high=Math.max(high,m.raw[k+1]);wide=Math.max(wide,Math.abs(m.raw[k]));deep=Math.max(deep,-m.raw[k+2])}
+      if(!sound||wide>=6.9||deep>=6.6||high>h+design.crown+2.5||!m.deck)trouble.push([type,top,h,rich,sound,'wide '+wide.toFixed(2),'deep '+deep.toFixed(2),'over '+(high-h-design.crown).toFixed(2)].join(' '))
+    }
+    assert(!trouble.length,trouble.length+' do not fit:\\n'+trouble.slice(0,40).join('\\n'));setCity(was);
+  }`);
+  console.log('PASS ' + process.argv[2] + ': every added shape fits its lot at every height');
+  }
+  // Each Xcode target has an island, with or without a server, and keeps it as files come.
+  run(`{
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),kinds={App:'application',Widget:'app-extension',Kit:'framework',AppTests:'bundle.unit-test'};
+    for(const t of Object.keys(kinds))for(let i=0;i<(t==='Widget'?1:7);i++)put(t+'/'+t+i+'.swift','struct '+t+i+' { let k = Kit0() }\\n'.repeat(1)+'let x = 1\\n'.repeat(20+i*90));
+    const lists=[['App.xcodeproj/project.pbxproj',JSON.stringify(Object.keys(kinds).map(name=>({name,kind:kinds[name],files:name==='AppTests'?['App/App1.swift']:[],folders:[[name,[]]]})))]];
+    for(const served of [false,true]){
+      if(served)for(let i=0;i<3;i++)put('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/v1/part"+i+"',(q,r)=>r.json([]));\\n");
+      const web=connect(files,undefined,lists),world=cityPlan([...files.keys()],files,web),names=world.islands.map(i=>i.name);
+      assert.deepEqual([...names],served?['server','App','Widget','Kit','AppTests']:['App','Widget','Kit','AppTests']);assert(!world.solo);
+      for(const [i,a] of world.islands.entries())for(const b of world.islands.slice(i+1))assert(a.box[1]<b.box[0]||b.box[1]<a.box[0]||a.box[3]<b.box[2]||b.box[3]<a.box[2],a.name+' overlaps '+b.name);
+      const on=p=>world.islands.filter(i=>i.plan.address.has(p)&&!i.copies.has(p)).map(i=>i.name).join();
+      for(const t of Object.keys(kinds))assert.equal(on(t+'/'+t+'0.swift'),t);
+      const more=new Map(files);more.set('Widget/New.swift',sourceFile('Widget/New.swift','struct New {}\\n'));growCity(world,[...more.keys()],connect(more,world.apps,lists));assert.equal(on('Widget/New.swift'),'Widget');
+      const lots=buildLots(world,[{files:more}],0,web),fix=fixtures(world,web);placePorts(world,outside(web,[]));
+      // App and Widget use a file of Kit, and the tests compile one of the app. Bridges keep to open water.
+      assert.deepEqual([...fix.shares.map(s=>s.name)].sort(),['App and AppTests','App and Kit','Widget and Kit']);
+      assert.equal(fix.shares.filter(s=>Math.abs(s.curve)>20).length,served?2:0,'with a server, two pairs have an island between them');
+      const rings=world.islands.map(i=>[i,[...coasts(i.plan,-1),...coasts(i.plan,1).reverse()].map(p=>i.at(...p))]);
+      for(const s of fix.shares)for(const [x,z] of spanLine(s,60).filter(p=>Math.hypot(p[0]-s.a[0],p[1]-s.a[1])>14&&Math.hypot(p[0]-s.b[0],p[1]-s.b[1])>14))for(const [i,ring] of rings)assert(!inside([x,z],ring),s.name+' runs over '+i.name);
+      for(const p of world.ports.values())for(const [a,b] of crossings(world))assert(toLine([p.x,p.z],a,b)>p.R,'a terminal is under a bridge');
+      // Every island is joined to the main one exactly one way: by calls, by shared files or by land.
+      for(const i of world.islands.slice(1)){const ways=[fix.spans.some(s=>s.app===i.app),fix.shares.some(s=>s.from===undefined&&s.app===i.app),fix.necks.some(n=>n.app===i.app)];assert.equal(ways.filter(Boolean).length,1,i.name+' is joined '+ways)}
+      assert(!fix.shares.some(s=>fix.spans.some(o=>o.key===s.key)));const plain=JSON.stringify(fix.shares.map(s=>[s.a,s.b]));growCity(world,[...more.keys()],web);assert.equal(JSON.stringify(fixtures(world,web).shares.map(s=>[s.a,s.b])),plain,'bridges move');
+      assert(sceneMesh(lots,world,{fixtures:fix,ports:portsFor(world,outside(web,[])),names:true}).buffer.every(Number.isFinite));trafficMesh(routesFor(world,lots,fix,{}),2);
+    }
+    // In the whole page, with a file that changes target.
+    for(const p of [...files.keys()])if(p.startsWith('server/'))files.delete(p);
+    applyBatch({files,title:'a',skipped:0,manifests:lists},false);assert.equal(grid.islands.length,4);assert.equal(grid.solo,false);
+    const moved=JSON.parse(lists[0][1]);moved[0].folders[0][1].push('App/App3.swift');moved[2].files.push('App/App3.swift');grid.since=-1e9;
+    applyBatch({files:new Map(files),title:'b',skipped:0,manifests:[[lists[0][0],JSON.stringify(moved)]]},true);assert.equal(grid.islands.find(i=>i.plan.address.has('App/App3.swift')&&!i.copies.has('App/App3.swift')).name,'Kit');
+  }`);
+  console.log('PASS Xcode targets: an island each, apart, steady, and with a server');
   // An older language stands in an older style, whatever borough it is in.
   run(`{
     for(const e of 'js mjs cjs jsx ts tsx mts py rs go java c h cc cpp hpp cs rb php kt kts swift scala lua ex exs dart css scss vue svelte sql sh r pl gd m mm clj fs zig astro'.split(' ')){
@@ -478,6 +527,29 @@ async function check() {
         if(key==='gotham'&&l.body>=11&&l.file&&!l.file.retired){let eyes=0;for(let i=0;i<m.n;i+=STRIDE)if(Math.floor(m.raw[i+3]/256)===MAT.glow)eyes++;assert(eyes>=100,l.design.type+' '+l.file.style+' has no gargoyles')}
         assert(top<=l.height+2.5,key+' '+l.design.type+' '+l.design.top+' rises '+(top-l.height)+' past its height');assert(out<6.9,key+' '+l.design.type+' is '+out+' wide')
       }
+      // One great display in the whole city, clear of the stairs, and it stays put.
+      {
+        const spots=b=>{const at=[];for(let i=0;i<b.length;i+=3*STRIDE)if(Math.floor(b[i+3]/256)===MAT.screen)at.push(b[i]);return at};
+        const on=spots(mesh.buffer);assert.equal(on.length,key==='cyberpunk'?2:0,key+' displays');
+        if(on.length){const again=sceneMesh(lots,grid,{night:true,coverage:true});assert.deepEqual(spots(again.buffer),on);const held=lots.filter(l=>l.display);assert.equal(held.length,1);const [l]=held;assert(l.display.y>2&&l.display.y+l.display.tall<l.body+.3&&l.display.wide<=10.01&&!l.file.retired)}
+      }
+      // Wheels turn and craft fly, over water and under the code, and never jump.
+      assert.equal(!!mesh.spin,key==='steampunk');assert.equal(!!mesh.fleet,['steampunk','cyberpunk'].includes(key));
+      if(mesh.spin){const {buffer,hubs}=mesh.spin;assert.equal(hubs.length/7,buffer.length/STRIDE);assert(hubs.every(Number.isFinite)&&buffer.every(Number.isFinite));for(let i=0;i<hubs.length;i+=7){const v=i/7*STRIDE;assert(hubs[i+3]&&hubs[i+4]**2+hubs[i+5]**2>.1&&hubs[i+6]>0);assert(Math.hypot(buffer[v]-hubs[i],buffer[v+1]-hubs[i+1],buffer[v+2]-hubs[i+2])<6,'a wheel left its hub')}}
+      if(mesh.fleet){
+        const [x1,x2,z1,z2]=grid.islands[0].box;let moved=0;
+        for(const c of mesh.fleet)for(let t=0;t<400;t+=3.7){
+          const p=c.path(t),q=c.path(t+.03),gone=p[4]<.1||q[4]<.1;assert(p.every(Number.isFinite));
+          assert(gone||Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])<1,key+' craft jumps');if(Math.abs(q[0]-p[0])>.01)moved++;
+          assert(p[1]*c.high<lowOf(grid),key+' craft over the code');assert(p[0]<x1||p[0]>x2||p[2]<z1-50,key+' craft over the island or a port');
+          assert(p[2]>shoreline(grid.far,p[0]),key+' craft over the far bank')
+        }
+        assert(moved>100);assert(mesh.fleet.every(c=>c.body.length>20*3*STRIDE),key+' has an empty craft');const a=fleetMesh(mesh,0).buffer.slice(),b=fleetMesh(mesh,5).buffer;assert.equal(a.length,b.length);assert(b.every(Number.isFinite)&&a.some((v,i)=>v!==b[i]))
+      }
+      if(city.air){
+        assert(weather&&!weather.signal);view.resize(900,700);view.camera(openingView(),0,0);
+        const air=airMesh(view,weather);assert(air.blend&&air.buffer.length&&air.buffer.every(Number.isFinite),key+' air')
+      }
       // The harbor landmark stays under the typical code building.
       if(city.signal){
         assert.equal(weather.signal.borough.key,lots.find(l=>l.path==='server/part1/f1.cpp').borough.key);assert.equal(weather.signal.files,4);assert.equal(weather.signal.lot.borough,weather.signal.borough);
@@ -485,6 +557,12 @@ async function check() {
         view.resize(900,700);view.camera(openingView(),0,0);const air=airMesh(view,weather);assert(air.blend&&air.buffer.length&&air.buffer.every(Number.isFinite));
         const [x,y,z]=view.project(weather.at.p);assert(z>0&&x>0&&x<900&&y>0&&y<350,'the signal is outside the opening view')
       }
+    }
+    // In pieces, every building takes its own wheels along, and none are lost.
+    for(const key of ['steampunk','cyberpunk']){
+      setCity(key);const flat=sceneMesh(lots,grid,layerOptions()),parts=cityPieces(null,lots,grid,layerOptions()),spun=[...parts.pieces.values()].filter(p=>p.spin);
+      assert.equal(spun.reduce((n,p)=>n+p.spin.buffer.length,0),flat.spin?.buffer.length||0);assert.equal(parts.fleet.length,flat.fleet.length);
+      assert.deepEqual(parts.smoke,flat.smoke);assert.equal(!!parts.beacon,key==='cyberpunk');assert.equal(cityPieces(parts,lots,grid,layerOptions()).drawn,0,key+' draws again for nothing')
     }
     setCity('new-york');assert.equal(Buffer.from(mesh.buffer.buffer).toString('latin1'),bytes,'New York changed');
     setCity('nowhere');setCity('constructor');assert.equal(city,home);setCity(Object.keys(cities).find(k=>cities[k]===first))
