@@ -30,7 +30,7 @@ function seaMap(world){
   // Nothing sails through a bridge, a landing, a terminal or the models' island.
   for(const s of world.spans.values())if(s.a&&s.b)along([s.a,s.b],11,0);
   for(const d of world.docks.values())if(d.a)along([d.a,[d.a[0]+d.out[0]*30,d.a[1]+d.out[1]*30]],11,0);
-  if(!world.spans.size){const g=gate(world);along([g.a,g.b],11,0)}
+  if(!world.spans.size)for(const g of [gate(world),gate(world,-1)])along([g.a,g.b],11,0);
   const beds=[...world.beds?.values()||[]],used=beds.filter(b=>b.bridged),[tx,tz]=home.at(home.plan.maxX,0),isle=used.length?[tx+44,tz-62]:[tx+30,tz+46];
   for(const b of used)along([b.a,[b.x,b.z]],14,0);
   for(const b of beds)along([bedSpot(b,b.length*.28,0),bedSpot(b,b.length*.72,0)],Math.max(b.deep,b.length*.3)*1.12+7,0);
@@ -93,7 +93,7 @@ function pointOn(way,d){
   const {edges,length}=way;d=clamp(d,0,length);let a=0,b=edges.length-1;
   while(a<b){const c=a+b>>1;if(d<=edges[c].from+edges[c].size)b=c;else a=c+1}
   const e=edges[a],f=(d-e.from)/e.size;
-  return [e.a[0]+(e.b[0]-e.a[0])*f,e.a[1]+(e.b[1]-e.a[1])*f,Math.atan2(e.b[1]-e.a[1],e.b[0]-e.a[0]),(e.a[2]||0)*(1-f)+(e.b[2]||0)*f]
+  return [e.a[0]+(e.b[0]-e.a[0])*f,e.a[1]+(e.b[1]-e.a[1])*f,Math.atan2(e.b[1]-e.a[1],e.b[0]-e.a[0]),(e.a[2]||0)*(1-f)+(e.b[2]||0)*f,(e.a[3]??99)*(1-f)+(e.b[3]??99)*f]
 }
 
 // The boats of a city. They keep their place and heading when it is redrawn, and
@@ -153,18 +153,29 @@ function sailOn(scene,clock){
   })
 }
 
-// Cars on the bridges. They come off the avenue of one island, cross, and turn
-// onto the avenue of the other.
+// Cars on the bridges. They come out of the streets of one island, cross, and go
+// into the streets of the other. Two ways share each bridge: the outer lanes
+// take the cross street, the inner ones turn off along the waterfront.
+function carWays(world,s){
+  if(s.roads)return s.roads;
+  const main=world.islands[0],isle=s.app>=0?world.islands[s.app+1]:null,half=s.width/2,line=spanLine(s,20).map(p=>[...p,half]);
+  const ends=[main,isle].map(i=>{if(!i)return null;const l=landOf(s,i);return landRoad(i.plan,l.x,l.s,s.width,s.gap)});
+  return s.roads=['slow','fast'].map(k=>walk([...onRoad(main,ends[0][k]).reverse(),...line.slice(1,isle?-1:undefined),...(isle?onRoad(isle,ends[1][k]):[])]))
+}
+// The train follows the outer way where that is a street. Elsewhere its line
+// ends at the shore.
 function carWay(world,s){
   if(s.road)return s.road;
-  const main=world.islands[0],isle=s.app>=0?world.islands[s.app+1]:null,street=(i,x)=>[[...i.at(x,0),0]];
-  const line=spanLine(s,20);
-  return s.road=walk([...street(main,s.ax),...line,...(isle?street(isle,s.bx):[])])
+  const main=world.islands[0],isle=s.app>=0?world.islands[s.app+1]:null,half=s.width/2,end=i=>{const l=landOf(s,i),r=landRoad(i.plan,l.x,l.s,s.width,s.gap);return r.street?onRoad(i,r.slow):[]};
+  const line=spanLine(s,20).map(p=>[...p,half]);
+  return s.road=walk([...end(main).reverse(),...line,...(isle?end(isle):[])])
 }
 function trunkWay(world,t){
   if(t.road)return t.road;
   const [a,b]=[t.a,t.b];return t.road=walk([[...a,.1],[...b,.1]])
 }
+// How far from the middle a lane runs where the road is `half` as wide.
+const laneAt=(off,half,full)=>half>=full?off:.85+(off-.85)*clamp((half-streetHalf)/(full-streetHalf||1),0,1);
 // What drives, heading along +X with the road at height 0. The mix on a bridge
 // says what its API is like: see calls.js.
 const rides={
@@ -206,10 +217,10 @@ function stamp(m,raw,x,y,z,turn,k){
 }
 // Who drives where. Slow traffic keeps to the outer lane. Where there is only
 // one, everybody queues behind it.
-function lanesOf(way,width,load,busy,key){
+function lanesOf(ways,width,load,busy,key){
   const kinds=Object.keys(habits),sum=kinds.reduce((n,k)=>n+(load[k]||0),0);if(!sum)return [];
-  const room=way.length*2/17*busy,wide=width>6.4,lanes=[];
-  for(const side of [1,-1])for(const slow of wide?[true,false]:[null])lanes.push({side,slow,off:wide?width*(slow?.35:.14):Math.min(width*.24,1.3),list:[]});
+  const [outer,inner=outer]=ways,room=outer.length*2/17*busy,wide=width>6.4,lanes=[];
+  for(const side of [1,-1])for(const slow of wide?[true,false]:[null])lanes.push({side,slow,way:slow===false?inner:outer,off:wide?width*(slow?.35:.14):Math.min(width*.24,1.3),list:[]});
   let turn=Math.floor(chance(key+'side')*2);
   for(const kind of ['trailer','truck','bus','van','car']){
     const share=(load[kind]||0)/sum;if(!share)continue;
@@ -217,7 +228,7 @@ function lanesOf(way,width,load,busy,key){
     for(let i=0;i<n;i++){const open=lanes.filter(l=>l.side===(turn%2?1:-1)&&(l.slow==null||l.slow===slow||!slow&&i%5===4));open[i%open.length].list.push({kind,seed:key+kind+i});turn++}
   }
   for(const lane of lanes){
-    const long=r=>rides[r.name].long*r.size+1.1;
+    const {way}=lane,long=r=>rides[r.name].long*r.size+1.1;
     for(const v of lane.list)Object.assign(v,rideOf(v.kind,v.seed));
     let used=lane.list.reduce((n,v)=>n+long(v),0);
     while(used>way.length*.82&&lane.list.length>1)used-=long(lane.list.pop());
@@ -233,20 +244,20 @@ function lanesOf(way,width,load,busy,key){
 function carsMesh(scene,fix,clock,lit,seen=null){
   const world=scene.grid,roads=[];if(!world.islands?.length)return null;
   const calls=s=>s.callers.reduce((n,c)=>n+c[1].length,0);
-  for(const s of fix?.spans||[])if(!scene.moves.has('span '+s.key))roads.push([s,carWay(world,s),s.width,s.api?.load||{car:1},clamp(calls(s)/6,.45,1.7),s.key]);
-  for(const t of fix?.trunks||[])if(!scene.moves.has(t.key))roads.push([t,trunkWay(world,t),t.width*.8,t.llm.load||{trailer:1,bus:1},clamp(.5+t.llm.callers.length/25,.6,1.4),t.key]);
+  for(const s of fix?.spans||[])if(!scene.moves.has('span '+s.key))roads.push([s,carWays(world,s),s.width,s.api?.load||{car:1},clamp(calls(s)/6,.45,1.7),s.key]);
+  for(const t of fix?.trunks||[])if(!scene.moves.has(t.key))roads.push([t,[trunkWay(world,t)],t.width*.8,t.llm.load||{trailer:1,bus:1},clamp(.5+t.llm.callers.length/25,.6,1.4),t.key]);
   if(!roads.length)return null;
-  const want=roads.reduce((n,[,way,,,busy])=>n+way.length*2/17*busy,0),thin=Math.max(.1,Math.min(10,Math.floor(9000/want))/10);
+  const want=roads.reduce((n,[,[way],,,busy])=>n+way.length*2/17*busy,0),thin=Math.max(.1,Math.min(10,Math.floor(9000/want))/10);
   const m=new Mesh();m.dynamic=true;
-  for(const [s,way,width,load,busy,key] of roads){
-    if(s.lanes?.thin!==thin||s.lanes.city!==city)s.lanes={thin,city,list:lanesOf(way,width,load,busy*thin,key)};
-    for(const {side,off,pace,list} of s.lanes.list)for(const v of list){
+  for(const [s,ways,width,load,busy,key] of roads){
+    if(s.lanes?.thin!==thin||s.lanes.city!==city)s.lanes={thin,city,list:lanesOf(ways,width,load,busy*thin,key)};
+    for(const {side,way,off:lane,pace,list} of s.lanes.list)for(const v of list){
       const d=((clock*pace+v.at)%way.length+way.length)%way.length,size=clamp(Math.min(d,way.length-d)/3,0,1)*v.size;if(size<.05)continue;
-      const [x,z,turn,up]=pointOn(way,side>0?d:way.length-d);
+      const [x,z,turn,up,half]=pointOn(way,side>0?d:way.length-d),off=laneAt(lane,half,s.width/2);
       const near=seen?seen(x,z):2;if(!near)continue;
       stamp(m,shapeOf(v.name,v.tint,lit,near<2),x-Math.sin(turn)*off*side,up+.27,z+Math.cos(turn)*off*side,turn+(side>0?0:Math.PI),size)
     }
-    if(load.train)trainMesh(m,s,load,way,clock,lit,seen)
+    if(load.train)trainMesh(m,s,load,s.llm?ways[0]:carWay(world,s),clock,lit,seen)
   }
   return m.done()
 }

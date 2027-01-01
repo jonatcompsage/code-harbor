@@ -21,7 +21,7 @@ function railMesh(m,s,load,way){
     for(const t of [.3,.8])m.beam(at(d+step*t,-edge-.18,H-.08),at(d+step*t,edge+.18,H-.08),.2,look.deck);
     if(i%3===1){
       const r=Math.max(e+.1,edge+.3);m.beam(at(d,-r,H-.56),at(d,r,H-.56),.34,look.steel);
-      for(const k of [-1,1]){m.beam(at(d,k*e,-.1),at(d,k*e,H-.5),.3,look.steel);m.beam(at(d,k*e,H-1.5),at(d,wide?k*edge:k*(e-.9),H-.6),.16,look.steel)}
+      const foot=Math.min(e,pointOn(way,d)[4]+.12);for(const k of [-1,1]){m.beam(at(d,k*foot,-.1),at(d,k*foot,H-.5),.3,look.steel);m.beam(at(d,k*foot,H-1.5),at(d,wide?k*edge:k*Math.max(.3,foot-.9),H-.6),.16,look.steel)}
     }
   }
   // Two platforms, a roof over the tracks and the name of the line.

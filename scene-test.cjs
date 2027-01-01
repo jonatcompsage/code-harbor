@@ -197,13 +197,14 @@ async function check() {
       assert(drawn.buffer.every(Number.isFinite),name);
       const at=fix.spans.map(s=>s.a[0]);
       assert.equal(new Set(at).size,at.length);
-      for(const app of new Set(fix.spans.map(s=>s.app))){
-        const own=fix.spans.filter(s=>s.app===app).sort((a,b)=>a.a[0]-b.a[0]);
+      const shore=s=>s.app+(s.side<0?' north':'');
+      for(const app of new Set(fix.spans.map(shore))){
+        const own=fix.spans.filter(s=>shore(s)===app).sort((a,b)=>a.a[0]-b.a[0]);
         for(let i=1;i<own.length;i++)assert(own[i].b[0]>own[i-1].b[0],'bridges cross');
       }
       // No bridge looks like the one beside it, and a rescan changes nothing.
-      const row=[...fix.spans].sort((a,b)=>a.app-b.app||a.a[0]-b.a[0]);
-      for(let i=1;i<row.length;i++)if(row[i].app===row[i-1].app)assert(row[i].style!==row[i-1].style,'two bridges alike');
+      const row=[...fix.spans].sort((a,b)=>a.app-b.app||(b.side||1)-(a.side||1)||a.a[0]-b.a[0]);
+      for(let i=1;i<row.length;i++)if(shore(row[i])===shore(row[i-1]))assert(row[i].style!==row[i-1].style,'two bridges alike');
       const redo=fixtures(cityPlan([...files.keys()],files,connect(files)),links);
       assert.deepEqual(redo.spans.map(s=>s.style+s.paint+s.a),fix.spans.map(s=>s.style+s.paint+s.a));
       // The port: one ship per container, clear of islands, bridges and itself.
@@ -471,7 +472,7 @@ async function check() {
     const cars=carsMesh(next,{spans:[s]},12,true);assert(cars.buffer.length>0&&cars.buffer.every(Number.isFinite));
     // Nobody drives into anybody, and trucks hold up the cars behind them.
     for(const load of [{car:9,truck:2},{trailer:3,bus:2,van:4,car:20},{car:4}])for(const width of [3.5,8.4]){
-      const way=carWay(next.grid,s),lanes=lanesOf(way,width,load,1.4,'a@0');assert(lanes.length&&lanes.every(l=>l.list.length));
+      const way=carWay(next.grid,s),lanes=lanesOf([way],width,load,1.4,'a@0');assert(lanes.length&&lanes.every(l=>l.list.length));
       for(const lane of lanes)for(const t of [0,31.7,400]){
         const at=lane.list.map(v=>[((t*lane.pace+v.at)%way.length+way.length)%way.length,rides[v.name].long*v.size]).sort((a,b)=>a[0]-b[0]);
         for(let i=1;i<at.length;i++)assert(at[i][0]-at[i-1][0]>(at[i][1]+at[i-1][1])/2,'two vehicles touch')
@@ -547,12 +548,16 @@ function library() {
     const site=sites.library,plan=grid.islands[0].plan;assert(site&&site.count===3&&plan.shelf,'there is no library');
     assert.deepEqual(booksOf('identity/access.js').map(b=>b.name),['jsonwebtoken']);assert.equal(libraryPlaces().length,4);
     // It stays on its own ground, whatever it holds, and a bigger shelf is a bigger building.
-    let was=0;
-    for(const n of [1,3,12,53,400]){
+    let was=0,parts=-1;const widths=[];
+    for(const n of [1,3,12,25,45,65,85,400]){
       const list=Array.from({length:n},(_,i)=>({key:'js:lib'+i,name:'lib'+i,kind:['js','py','go'][i%3],users:Array(1+i%40).fill(['a.js',1])})),p={...placeLibrary(grid,{list}),x:0,z:0,turn:0},m=new Mesh();libraryMesh(m,p);
-      let wide=0,deep=0,top=0;for(let i=0;i<m.n;i+=STRIDE){for(let k=0;k<STRIDE;k++)assert(Number.isFinite(m.raw[i+k]),'a bad point');wide=Math.max(wide,Math.abs(m.raw[i]));deep=Math.max(deep,Math.abs(m.raw[i+2]));top=Math.max(top,m.raw[i+1])}
-      assert(wide<=6*p.sx+.01&&deep<=5.9*p.sz+.01,n+' books reach '+[wide/p.sx,deep/p.sz]);assert(top<=p.height+3*p.sx&&top>was,n+' books are '+top+' high');was=n<53?top:0;assert(m.n/STRIDE/3<9000)
+      let wide=0,deep=0,top=0;for(let i=0;i<m.n;i+=STRIDE){for(let k=0;k<STRIDE;k++)assert(Number.isFinite(m.raw[i+k]),'a bad point');const [l,r,b,f]=p.room,x=m.raw[i]/p.sx,z=m.raw[i+2]/p.sz;wide=Math.max(wide,l-x,x-r);deep=Math.max(deep,b-z,z-f);top=Math.max(top,m.raw[i+1])}
+      assert(wide<=.3&&deep<=.3,n+' books reach '+[wide,deep]);assert(top<=p.height+3*p.sx&&(n>12||top>was),n+' books are '+top+' high');was=top;assert(m.n/STRIDE/3<12000);
+      // One more part at every 20: right, left, back and top.
+      assert.equal(p.tier,Math.min(4,Math.floor(Math.min(100,n)/20)));if(p.tier>parts)widths.push([p.room[1]-p.room[0],p.room[3]-p.room[2],p.top]);parts=p.tier;
+      const inside=new Mesh(),real=tree;let under=0;tree=(m,x,z)=>{if(onShelf(plan,x,z))under++};try{park(inside,plan,randomStream(n))}finally{tree=real}assert.equal(under,0,n+' books stand on a tree')
     }
+    assert(widths[1][0]>widths[0][0]&&widths[2][0]>widths[1][0]&&widths[3][1]>widths[2][1]&&widths[4][2]>0&&!widths[3][2],'parts '+JSON.stringify(widths));placeLibrary(grid,shelfOf(active()));
     // No tree, car or later building stands on it.
     for(const c of plan.shelf.cells)assert(c.area===plan.park&&!c.lot);
     const trees=new Mesh(),real=tree;let inside=0;tree=(m,x,z)=>{if(onShelf(plan,x,z))inside++};try{park(trees,plan,randomStream(5))}finally{tree=real}assert.equal(inside,0);
@@ -563,4 +568,30 @@ function library() {
   }`);
   console.log('PASS library: the building, its place in the park and its books');
 }
-check().then(forms).then(library).catch(error => { console.error(error); process.exitCode = 1; });
+// Bridges without an island of their own are shared between the shores, and
+// every car has a road under it.
+function roads() {
+  run(`{
+    const files=new Map();for(let i=0;i<9;i++)files.set('api/r'+i+'.py',sourceFile('api/r'+i+'.py',"from fastapi import APIRouter\\nrouter=APIRouter(prefix='/api/v1/thing"+i+"')\\n@router.get('/a')\\ndef a():\\n  return 1\\n"+'x=1\\n'.repeat(20+i*9)));
+    for(let i=0;i<50;i++)files.set('lib/f'+i+'.py',sourceFile('lib/f'+i+'.py','y=2\\n'.repeat(10+i*3)));
+    const links=connect(files),world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links),on=s=>fix.spans.filter(p=>p.side===s).sort((a,b)=>a.a[0]-b.a[0]);
+    assert.equal(fix.spans.length,9);assert.equal(Math.abs(on(1).length-on(-1).length),1,'bridges are not shared out');
+    const main=world.islands[0],far=farLine(world);
+    for(const s of on(1))assert(s.b[1]>main.box[3]);for(const s of on(-1)){assert(s.b[1]<main.box[2]);assert(Math.abs(s.b[1]-shoreline(far,s.b[0]))<.01,'a bridge misses the mainland')}
+    // Evenly: no gap is much wider than the rest.
+    for(const side of [1,-1]){const at=on(side).map(s=>s.a[0]),gaps=at.slice(1).map((x,i)=>x-at[i]);assert(Math.max(...gaps)<Math.min(...gaps)*2.6,'gaps '+gaps.map(Math.round))}
+    for(const s of fix.spans)for(const w of carWays(world,s))for(let d=0;d<w.length;d+=.9){
+      const [,,,,half]=pointOn(w,d);for(const lane of s.width>6.4?[s.width*.35,s.width*.14]:[Math.min(s.width*.24,1.3)])assert(laneAt(lane,half,s.width/2)+.7<=Math.max(half,streetHalf)+.05,'a car leaves the road')
+    }
+    // Parked cars: in a street, on the avenue, the waterfront or the diagonal.
+    const real=car;let cars=[];car=(m,x,z,t)=>{if(x)cars.push([x,z]);real(m,x,z,t)};
+    try{for(const isle of world.islands){
+      const plan=isle.plan,ways=roadsOf(isle,fix.spans);cars=[];groundMesh(new Mesh(),isle,randomStream(4),true,{ui:false,quiet:[],streets:[],roads:ways,clear:()=>true});assert(cars.length>5);
+      for(const [x,z] of cars){const b=plan.blocks.find(b=>x>=b.left&&x<=b.right),j=Array.from({length:b.north+b.south+1},(_,k)=>k-b.north).find(j=>Math.abs(z-rowLine(j))<(j?1:1.9));assert(j!==undefined,'a car off the street');if(j)assert(!(cellAt(plan,b.i,j)?.area===plan.park&&cellAt(plan,b.i,j-1)?.area===plan.park),'a car in the park')}
+    }}finally{car=real}
+    // With no API at all there is one on each shore.
+    const a=gate(grid),b=gate(grid,-1);assert(a.b[1]>a.a[1]&&b.b[1]<b.a[1]);assert(cityPieces(null,lots,grid,layerOptions()).pieces.has('gate north'))
+  }`);
+  console.log('PASS roads: shared bridges, and every car on a street');
+}
+check().then(forms).then(library).then(roads).catch(error => { console.error(error); process.exitCode = 1; });

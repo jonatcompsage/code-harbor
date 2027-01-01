@@ -210,7 +210,7 @@ function openWater(world,count,length){
   const rings=world.islands.map(isle=>dense([...coasts(isle.plan,-1),...coasts(isle.plan,1).reverse()].map(p=>isle.at(...p)),12));
   const lines=[...world.spans.values()].filter(s=>s.a&&s.b).map(s=>[s.a,s.b]);
   for(const d of world.docks.values())if(d.a)lines.push([d.a,[d.a[0]+d.out[0]*28,d.a[1]+d.out[1]*28]]);
-  const g=world.spans.size?null:gate(world),shore=g?g.b[1]:Infinity;if(g)lines.push([g.a,g.b]);
+  const g=world.spans.size?null:gate(world),shore=g?g.b[1]:Infinity;if(g){const n=gate(world,-1);lines.push([g.a,g.b],[n.a,n.b])}
   // The landmark and the boats near the tip.
   const spots=[[tipX+44,tipZ-62,18],[tipX+30,tipZ+46,18],[tipX+16,tipZ+58,9],[tipX+70,tipZ+92,9],[tipX+16,tipZ+26,9],[tipX+62,tipZ-22,9],...[...(world.ports?.values()||[])].map(p=>[p.x,p.z,p.R])];
   const next=bedMiddle(taken[0]),off=(p,ring,d)=>ring.every(q=>Math.hypot(q[0]-p[0],q[1]-p[1])>=d);

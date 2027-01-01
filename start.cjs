@@ -21,6 +21,7 @@ const siteFiles = {
   'island.js': 'text/javascript',
   'live.js': 'text/javascript',
   'wreck.js': 'text/javascript',
+  'roads.js': 'text/javascript',
   'traffic.js': 'text/javascript',
   'rails.js': 'text/javascript',
   'calls.js': 'text/javascript',

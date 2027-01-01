@@ -32,7 +32,7 @@ The CLI accepts one directory or one GitHub address. Paths with spaces must be q
 | Amber change marker | Changed or newly retired | Compare with the previous available source |
 | Orange dotted outline | Earlier body height | Enable Old outlines to compare sizes |
 | Gold windows | Fraction of measured lines covered by tests | Dark windows show uncovered portions. Muted blue indicates no report |
-| Suspension bridge | Conceptual API entrance | An illustrative gateway shared by traffic |
+| Suspension bridge on each shore | Conceptual API entrance | Illustrative gateways shared by traffic |
 | Pedestrian | A request or a share of aggregate traffic | Gold badge after crossing, parcel upon returning |
 | Park, brownstone rows, far shore, boats and harbor monument | Scenery | These do not open source files |
 
@@ -173,6 +173,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `live.cjs` | Folder watching and server-sent events |
 | `web/live.js` | The city in pieces, movements, cranes and dust |
 | `web/wreck.js` | Demolition, rubble and the bulldozer |
+| `web/roads.js` | The ways from each bridge into the streets, for the paving and the cars |
 | `web/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
 | `web/rails.js` | Elevated lines, stations and trains for live updates |
 | `web/calls.js` | How big and how slow each endpoint is, from the code |
