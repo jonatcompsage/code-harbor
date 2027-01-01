@@ -27,6 +27,8 @@ function strip(plan,i,left){
 }
 // The streets come first, as many as the boroughs need. Then the land is divided
 // among them, and only then are lots drawn, set back from borough edges.
+// Each plan has its own number, and counts the times its ground has changed.
+let plansMade=0;
 function districtPlan(paths,files,{name='',web=null,copies=[],ui=false,stacks=[],weight=null}={}){
   const facts=p=>files.has(p)?factsOf(p,files.get(p)):null,uses=web?.uses||new Map();
   const outline=survey(paths,{facts,uses,callers:new Set(web?.llm?.callers),ui,copies,stacks}),need=demand(outline.tree);
@@ -34,7 +36,7 @@ function districtPlan(paths,files,{name='',web=null,copies=[],ui=false,stacks=[]
   const n=paths.length,cols=Math.max(12,Math.ceil(Math.sqrt(3.5*n))),green=Math.max(5,Math.round(need*.055));
   let plan;
   for(let rows=Math.max(5,Math.ceil((need+green)/(.86*cols)));;rows++){
-    plan={name,cols,rows,ui,...outline,blocks:[],cells:new Map(),parcels:[],plazas:[],address:new Map(),owner:new Map(),bridge:null};
+    plan={mark:++plansMade,grown:0,name,cols,rows,ui,...outline,blocks:[],cells:new Map(),parcels:[],plazas:[],address:new Map(),owner:new Map(),bridge:null};
     let left=-cols*8.8;
     for(let i=0;i<cols;i++){const b=strip(plan,i,left);left=b.right;plan.blocks.push(b);if(i===Math.floor(cols*.76))plan.bridge=b}
     if(rows>=city.streets.diagonalRows)plan.diagonal=city.streets.diagonal.map(([t,v])=>{const b=plan.blocks[Math.floor(t*cols)];return [b.mid,v<0?rowLine(-b.north)*-v:rowLine(b.south)*v]});
@@ -182,6 +184,7 @@ function claim(plan,area){
     if(!q.lot){buildable(plan,q);if(!q.lot){q.area=was;continue}}
     for(const a of from)a.cells=a.cells.filter(c=>c!==q);
     for(const a of to)a.cells.push(q);
+    plan.grown++;
     return [q.lot]
   }
   return null
@@ -190,7 +193,7 @@ function claim(plan,area){
 function annex(plan,area){
   const first=plan.blocks[0],b=strip(plan,first.i-1,0);
   b.left=first.left-b.right;b.right=first.left;b.mid=(b.left+b.right)*.5;
-  plan.blocks.unshift(b);
+  plan.blocks.unshift(b);plan.grown++;
   const out=[];
   for(let j=-b.north;j<b.south;j++){const c=addCell(plan,b,j,area);for(const a of chainOf(area))a.cells.push(c);buildable(plan,c);if(c.lot)out.push(c.lot)}
   return out.length?out:annex(plan,area)

@@ -73,13 +73,13 @@ async function check() {
   // Run on the scanner's own front-end source. This works after unzipping too.
   const real = await monitor('dist');
   const data = real.snapshot(true);
-  assert.equal(data.current.files.length, 21);
+  assert.equal(data.current.files.length, fs.readdirSync('dist').filter(n => /\.(js|css|html)$/.test(n)).length);
   data.history = [{ title: 'Initial', files: [['app.js', 'old', null]], skipped: 0 }];
   data.current.retired = ['plan.js'];
   data.current.requests = [['app.js', 2]];
   env.fetch = async () => ({ status: 200, ok: true, json: async () => data });
   await run('connectReader()');
-  assert(run("frames.length===2 && active().files.size===21 && active().files.get('plan.js').retired"));
+  assert(run("frames.length===2 && active().files.size==="+data.current.files.length+" && active().files.get('plan.js').retired"));
   assert(run("active().requests.get('app.js')===2 && source==='watch'"));
   run(`
     const batch=unpackFrame({files:[['a.js','const x=1',null]],skipped:0,requests:[['a.js',9]]});
