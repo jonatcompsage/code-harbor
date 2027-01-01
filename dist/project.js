@@ -333,10 +333,14 @@ function coverageOf(f){
 }
 const skipFolder=n=>n.startsWith('.')||/^(node_modules|dist|vendor|build|target|out|venv|__pycache__|bower_components|Pods|bin|obj|cache|generated|third_party)$/i.test(n);
 const allowedSource=n=>!n.startsWith('.')&&!/\.min\./i.test(n)&&/\.(?:[cm]?[jt]sx?|py|rs|go|java|c|cc|cpp|cs|h|hpp|rb|php|kt|kts|swift|scala|lua|exs?|dart|html?|s?css|vue|svelte|sql|sh|r|pl|gd|m|mm|clj|fs|zig|astro)$/i.test(n);
-// Whether a path, as Git writes it, belongs on the map.
+// Files that name the packages a project uses. Lock files are left out: they
+// repeat these names with thousands of others behind them.
+const isManifest=n=>/^(?:package\.json|pyproject\.toml|requirements(?:[-_.][\w.-]+)?\.txt|setup\.cfg|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(?:\.kts)?|[\w.-]+\.csproj)$/.test(n);
+const mostManifests=200;
+// Whether a path, as Git writes it, belongs on the map or says something about it.
 function wanted(name){
   const parts=name.split('/'),base=parts.pop();
-  return !!name&&!name.includes('\\')&&!/^([a-z]:)?\//i.test(name)&&!parts.some(part=>!part||skipFolder(part))&&(base==='lcov.info'||isCompose(base)||allowedSource(base))
+  return !!name&&!name.includes('\\')&&!/^([a-z]:)?\//i.test(name)&&!parts.some(part=>!part||skipFolder(part))&&(base==='lcov.info'||isCompose(base)||isManifest(base)||allowedSource(base))
 }
 async function collect(handle){
   const result=[];
@@ -394,22 +398,29 @@ function readAhead(entries,width,fresh){
   }
 }
 async function readBatch(entries,previous,limits=snapshotLimits,{width=1,note}={}){
-  const files=new Map(),metaOf=f=>f.lastModified+'-'+f.size,plain=p=>!p.endsWith('lcov.info')&&!isCompose(p.split('/').pop());
+  const files=new Map(),metaOf=f=>f.lastModified+'-'+f.size,nameOf=p=>p.split('/').pop(),plain=p=>allowedSource(nameOf(p));
+  // The manifests closest to the top say the most about a project.
+  const depth=p=>p.split('/').length,lists=new Set(entries.map(e=>e.path).filter(p=>isManifest(nameOf(p))).sort((a,b)=>depth(a)-depth(b)||(a<b?-1:1)).slice(0,mostManifests));
   // `over` counts only the files left out by the file limit.
-  let reports=[],compose=[],used=0,skipped=0,over=0;
+  let reports=[],compose=[],manifests=[],used=0,skipped=0,over=0;
   const count=entries.filter(e=>plain(e.path)).length,tight=count>limits.files;
   entries.sort(tight?byWorth:byPath);
   const next=readAhead(entries,width,(path,f)=>f.size<=largestFile&&previous?.files.get(path)?.meta!==metaOf(f));
   for(const [i,{path}] of entries.entries()){
-    const setup=isCompose(path.split('/').pop());
-    if(files.size>=limits.files&&plain(path)){skipped++;over++;continue}
+    const source=plain(path),full=source&&files.size>=limits.files;
+    if(full){skipped++;over++}
+    if(full&&!lists.has(path))continue;
     const f=await next(i);
     if(!f)continue;
-    if(setup){if(f.size<=200000)compose.push(...readCompose(path,await f.text()||''));continue}
+    if(isCompose(nameOf(path))){if(f.size<=200000)compose.push(...readCompose(path,await f.text()||''));continue}
+    // A package address can hold a password. It stays behind.
+    if(lists.has(path)&&f.size<=200000){const text=await f.text();if(text)manifests.push([path,text.replace(/:\/\/[^\s/@"']+@/g,'://')])}
+    if(full)continue;
     if(path.endsWith('lcov.info')){
       if(f.size<=4e6)reports.push(await f.text()||'');
       continue;
     }
+    if(!source)continue;
     if(f.size>largestFile||f.size+used>limits.bytes){skipped++;continue}
     const key=metaOf(f),prev=previous?.files.get(path);
     const text=prev&&prev.meta===key?prev.text:await f.text();
@@ -422,7 +433,8 @@ async function readBatch(entries,previous,limits=snapshotLimits,{width=1,note}={
   if(tight){const sorted=[...files].sort(([a],[b])=>a.localeCompare(b));files.clear();for(const [path,file] of sorted)files.set(path,file)}
   const coverage=parseCoverage(reports.join('\n'),files);
   for(const [path,file] of files)if(coverage.has(path)||file.cov)files.set(path,{...file,cov:coverage.get(path)});
-  return {files,skipped,over,compose};
+  manifests.sort(([a],[b])=>a<b?-1:1);
+  return {files,skipped,over,compose,manifests};
 }
 function diffLines(before,after){
   let a=before===undefined?[]:before.split('\n'),b=after===undefined?[]:after.split('\n'),out=[];
@@ -448,5 +460,5 @@ function diffLines(before,after){
 // The command-line reader shares the browser's filters and limits.
 if (typeof module !== 'undefined' && module.exports) {
   if (typeof isCompose === 'undefined') Object.assign(globalThis, require('./services.js'));
-  module.exports = { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch, sourceFile, coverageOf, changesAt, statusAt };
+  module.exports = { skipFolder, allowedSource, isManifest, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch, sourceFile, coverageOf, changesAt, statusAt };
 }

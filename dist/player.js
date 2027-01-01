@@ -86,9 +86,9 @@ function filmOf(whole,{seconds,reverse=false,born=new Map()}={}){
     built=next;return batch()
   };
   function batch(){
-    const state=film.about();
+    const state=film.about(),settled=done>steps.length*.1;
     return {...whole,files:built,title:state.over?whole.title:state.files+' of '+state.of+' files',detail:state.over?whole.detail:'Timelapse',
-      requests:whole.requests&&new Map([...whole.requests].filter(([name])=>built.has(name))),compose:done>steps.length*.1?whole.compose:[]}
+      requests:whole.requests&&new Map([...whole.requests].filter(([name])=>built.has(name))),compose:settled?whole.compose:[],manifests:settled?whole.manifests||[]:[]}
   }
   const film={
     about:()=>({files:built.size,of:whole.files.size,part:steps.length?done/steps.length:1,over:over(),empty:empty()&&!!steps.length,back,held,
@@ -99,17 +99,19 @@ function filmOf(whole,{seconds,reverse=false,born=new Map()}={}){
     step(time){
       if(held||(back?empty():over()))return null;
       clock=Math.min(length,Math.max(0,clock+(back?-time:time)));
+      // A file that came in on the way can put this a little ahead of the clock.
       // It starts slowly, so the first buildings can be seen one by one.
-      const target=clock>=length?steps.length:Math.min(steps.length,Math.ceil(steps.length*(clock/length)**1.6)),touched=stepTo(target);
+      const target=clock>=length?steps.length:Math.min(steps.length,Math.ceil(steps.length*(clock/length)**1.6)),touched=stepTo(back?Math.min(done,target):Math.max(done,target));
       return touched.size?show(touched):null
     },
-    // The project itself changed. A new file is ready at once.
+    // The project itself changed. A new file is ready at once, and it is the last
+    // to go when the city comes down.
     take(next){
       const before=whole;whole=next;const changed=new Set();
       for(const name of before.files.keys())if(!next.files.has(name)){changed.add(name);shares.delete(name)}
       for(const [name,file] of next.files){
         const was=before.files.get(name);
-        if(!was){steps.splice(done++,0,{name,share:1,was:0});shares.set(name,1);changed.add(name)}
+        if(!was){steps.splice(back?0:done,0,{name,share:1,was:0});done++;shares.set(name,1);changed.add(name)}
         else if(was!==file)changed.add(name)
       }
       // Steps of files that are gone have nothing left to do.

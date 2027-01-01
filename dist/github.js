@@ -72,7 +72,7 @@ function githubSource(repo,{limits=snapshotLimits,history=5,get=(...a)=>fetch(..
     return readBatch(entries,previous,limits,{width:24,note})
   }
   const about=(commit,now)=>({title:commit.title,detail:[commit.by,commit.at&&new Date(commit.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}),commit.sha.slice(0,7)].filter(Boolean).join(' · '),
-    link:'https://github.com/'+full+'/commit/'+commit.sha,skipped:now.skipped,compose:now.compose});
+    link:'https://github.com/'+full+'/commit/'+commit.sha,skipped:now.skipped,compose:now.compose,manifests:now.manifests});
   // `tree/…` holds the branch and then the folder, and both can have slashes.
   async function findBranch(){
     for(let n=1;n<=Math.min(4,repo.ref.length);n++){
@@ -100,7 +100,7 @@ function githubSource(repo,{limits=snapshotLimits,history=5,get=(...a)=>fetch(..
         listed=[]
       }
       // A repository without commits is an empty island that waits for the first.
-      if(!listed.length){batch={files:new Map(),skipped:0,compose:[]};return {current:{...batch,title:'No commits yet'},history:[]}}
+      if(!listed.length){batch={files:new Map(),skipped:0,compose:[],manifests:[]};return {current:{...batch,title:'No commits yet'},history:[]}}
       head=listed[0];const past=[];let before=null;
       const show=label=>(n,of)=>note?.(label+' · '+n+' of '+of+' files',n/Math.max(1,of));
       batch=await filesAt(head,null,show('Reading '+full));

@@ -7,7 +7,7 @@
   "bin": { "code-harbor": "start.cjs" },
   "scripts": {
     "start": "node start.cjs",
-    "test": "node monitor-test.cjs && node source-test.cjs && node links-test.cjs && node local-test.cjs && node live-test.cjs && node scene-test.cjs && node scene-test.cjs gotham"
+    "test": "node test.cjs"
   },
   "engines": { "node": ">=18.17" }
 }

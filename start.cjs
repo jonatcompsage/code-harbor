@@ -5,10 +5,9 @@ const path = require('node:path');
 const http = require('node:http');
 const { randomBytes } = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
-const { skipFolder, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./dist/project.js');
+const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./dist/project.js');
 const { packFiles, difference } = require('./dist/feed.js');
 const { repoFrom } = require('./dist/github.js');
-const { isCompose } = require('./dist/services.js');
 const { follow, liveFeed } = require('./live.cjs');
 
 const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
@@ -200,7 +199,9 @@ async function history(root, limit, limits) {
     const blobs = [];
     for (const line of tree) {
       const match = /^100(?:644|755) blob ([0-9a-f]+)\s+(\d+)\t([\s\S]+)$/.exec(line);
-      if (!match || !wanted(match[3]) || isCompose(path.posix.basename(match[3]))) continue;
+      if (!match || !wanted(match[3])) continue;
+      const base = path.posix.basename(match[3]);
+      if (base !== 'lcov.info' && !allowedSource(base)) continue;
       blobs.push({ oid: match[1], size: Number(match[2]), path: match[3] });
     }
     blobs.sort((a, b) => a.path.localeCompare(b.path));
@@ -264,7 +265,8 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   if (count && !tracked) throw Error('No Git checkout here. Omit --history for folder monitoring.');
   let previous = await workingTree(root, tracked, limits);
   const past = await history(root, count, limits);
-  const describe = batch => ({ title: 'Working tree', ...activityData(activityPath, batch), skipped: batch.skipped, compose: batch.compose });
+  const describe = batch => ({ title: 'Working tree', ...activityData(activityPath, batch), skipped: batch.skipped, compose: batch.compose,
+    manifests: batch.manifests });
   const listeners = new Set();
   let revision = 1, about = describe(previous), noted = JSON.stringify(about);
   const project = {

@@ -126,12 +126,12 @@ async function repository() {
 async function sameEitherWay() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-harbor-source-')));
   try {
-    const files = { 'src/main.js': code('m', 30), 'src/deep/er.ts': code('d', 12), 'test/a.test.js': code('t', 9), 'page.html': '<p>\n', 'docs/guide.js': 'g\n', 'compose.yaml': 'services:\n  db:\n    image: postgres:16\n' };
+    const files = { 'src/main.js': code('m', 30), 'src/deep/er.ts': code('d', 12), 'test/a.test.js': code('t', 9), 'page.html': '<p>\n', 'docs/guide.js': 'g\n', 'compose.yaml': 'services:\n  db:\n    image: postgres:16\n', 'web/package.json': '{"dependencies":{"vue":"3"}}' };
     for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text); }
     for (const most of [480, 3]) {
       const web = hub('o/app'); web.commit(files);
       const local = (await monitor(root, 0, null, most)).snapshot(true).current, far = (await open(web, 'o/app', { limits: limitsFor(most) }).open()).current;
-      assert.deepEqual(packFiles(far.files), local.files); assert.deepEqual(far.compose, local.compose); assert.equal(far.skipped, local.skipped);
+      assert.deepEqual(packFiles(far.files), local.files); assert.deepEqual(far.compose, local.compose); assert.deepEqual(far.manifests, [['web/package.json', files['web/package.json']]]); assert.deepEqual(far.manifests, local.manifests); assert.equal(far.skipped, local.skipped);
       // When not everything fits, tests and pages are left out first.
       if (most === 3) assert.deepEqual(local.files.map(([p]) => p), ['src/deep/er.ts', 'src/main.js', 'test/a.test.js']);
     }
@@ -189,6 +189,12 @@ async function timelapse() {
   assert.deepEqual(textsOf(film.batch().files), textsOf(later.files));
   film.play(true); while (!film.about().empty) { film.step(400); assert(++steps < 1999); }
   assert(film.take(whole).files.has('web/page.html'), 'also when it was taken down');
+  // A file that arrives in either direction does not go again right away.
+  for (const reverse of [false, true]) {
+    const on = filmOf(whole, { seconds: 60, reverse }); for (let i = 0; i < 40; i++) on.step(250);
+    on.take(applyChange({ files: [1, 2, 3].map(i => ['new' + i + '.js', 'n\n', null]) }, whole.files));
+    for (let i = 0; i < 20; i++) { on.step(20); assert([1, 2, 3].every(i => on.batch().files.has('new' + i + '.js'))); }
+  }
   // Taking down can come first.
   const down = filmOf(whole, { seconds: 6, reverse: true }); assert.equal(down.batch().files.size, 6);
   while (!down.about().empty) { down.step(300); assert(++steps < 2999); } assert.equal(down.again(false).files.size, 0); assert.equal(down.again(true).files.size, 6);

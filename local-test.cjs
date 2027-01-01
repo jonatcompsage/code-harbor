@@ -72,6 +72,7 @@ async function test() {
     save('src/binary.js', 'a\0b');
     save('ignored.js', 'ignored');
     save('src/worker.go', 'package main');
+    save('package.json', '{"dependencies":{"vue":"3"}}');
     git('add', '.');
     git('commit', '-qm', 'foundation');
     fs.unlinkSync(path.join(root, 'src/worker.go'));
@@ -98,6 +99,7 @@ async function test() {
     assert.deepEqual(current.files.map(f => f[0]), ['src/a.ts', 'src/catalog/space name.py', 'src/worker.go']);
     assert.deepEqual(current.files[0][2], [[1, true], [2, false]]);
     assert.deepEqual(current.requests, [['src/a.ts', 12]]);
+    assert.deepEqual(current.manifests, [['package.json', '{"dependencies":{"vue":"3"}}']]);
     assert.deepEqual(current.retired, ['src/worker.go']);
     const sub = await monitor(path.join(root, 'src'), 1);
     assert.equal(sub.past[0].files[0][0], 'a.ts');

@@ -52,8 +52,8 @@ function folderSource(handle,limits=snapshotLimits){
         try{
           do{
             again=false;const now=await read();if(stopped)return;
-            const change=difference(batch.files,now.files),quiet=!change.files.length&&!change.gone.length&&JSON.stringify(now.compose)===JSON.stringify(batch.compose);
-            batch=now;tell(quiet?null:{...change,skipped:now.skipped,compose:now.compose})
+            const change=difference(batch.files,now.files),quiet=!change.files.length&&!change.gone.length&&setupOf(now)===setupOf(batch);
+            batch=now;tell(quiet?null:{...change,skipped:now.skipped,compose:now.compose,manifests:now.manifests})
           }while(again)
         }catch(err){
           // A file can go while it is being read. The next look finds out.

@@ -61,6 +61,7 @@ The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Jav
 | 650,000 bytes per source file | Skip files above the boundary |
 | 18,000,000 source bytes per snapshot | Skip a file if it would exceed the remaining budget |
 | 4,000,000 bytes per LCOV report | Ignore an oversized report |
+| 200 dependency files of 200,000 bytes each | Keep the ones closest to the top folder |
 | 1,000,000 bytes per activity file | Reject an oversized file |
 | 400 retained timeline frames, 60 of a GitHub repository and 24 of files chosen once | Drop the oldest when a new frame exceeds the limit |
 | 10 requested commits | Walk first-parent history affecting the chosen path |
@@ -177,6 +178,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `dist/rails.js` | Elevated lines, stations and trains for live updates |
 | `dist/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
+| `test.cjs` | Runs every test file below at the same time |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
 | `source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |

@@ -1,0 +1,13 @@
+'use strict';
+// Runs every test file at the same time and prints each one's output whole.
+const { execFile } = require('node:child_process');
+const tests = [['monitor-test.cjs'], ['source-test.cjs'], ['links-test.cjs'], ['local-test.cjs'], ['live-test.cjs'],
+  ['scene-test.cjs'], ['scene-test.cjs', 'gotham']];
+
+Promise.all(tests.map(args => new Promise(done => {
+  execFile(process.execPath, args, { cwd: __dirname, maxBuffer: 1e8 }, (error, out, trouble) => {
+    process.stdout.write(out);
+    if (error) process.stderr.write('FAIL ' + args.join(' ') + '\n' + trouble);
+    done(!error);
+  });
+}))).then(results => { process.exitCode = results.every(Boolean) ? 0 : 1; });

@@ -600,7 +600,7 @@ function layOut(files,web=connect(files)){
 function applyBatch(batch,same,history=[]){
   const time=clock();lastScan=time;skipped=batch.skipped;
   const prev=frames.at(-1),next=batch.files;
-  const changed=!same||next.size!==prev.files.size||[...next].some(([path,item])=>{
+  const changed=!same||setupOf(batch)!==setupOf(prev)||next.size!==prev.files.size||[...next].some(([path,item])=>{
     const was=prev.files.get(path);
     return !was||was.text!==item.text||!!was.retired!==!!item.retired||coverageOf(was)!==coverageOf(item)||((was.cov||item.cov)&&JSON.stringify([...(was.cov||[])])!==JSON.stringify([...(item.cov||[])]));
   });
@@ -638,7 +638,7 @@ function applyBatch(batch,same,history=[]){
       moved=grid.islands.reduce((n,i)=>n+i.plan.blocks.length,0)!==blocks
     }
   }
-  frames.push({title:batch.title&&(!same||building||origin?.commits)?batch.title:time,files:next,detail:batch.detail||'Local changes',link:batch.link,requests:batch.requests,compose:batch.compose,skipped,web:batch.web});
+  frames.push({title:batch.title&&(!same||building||origin?.commits)?batch.title:time,files:next,detail:batch.detail||'Local changes',link:batch.link,requests:batch.requests,compose:batch.compose,manifests:batch.manifests||[],skipped,web:batch.web});
   // What a file connects to can be worked out again for an older moment.
   if(frames.length>3)frames.at(-4).web=undefined;
   if(frames.length>keep){frames.shift();index=Math.max(0,index-1)}

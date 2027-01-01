@@ -4,7 +4,8 @@
 // is every file at one moment, and after it changes, which hold only what is
 // different. The page cannot tell where they come from.
 //
-//   frame   {files: [[path, text, coverage]] or a ready Map, title, detail, skipped, compose, requests, retired}
+//   frame   {files: [[path, text, coverage]] or a ready Map, title, detail, skipped, compose, manifests, requests, retired}
+//           `manifests` are the files that name packages, as [[path, text]]
 //   change  the same, where `files` are new or edited and `gone` lists deleted paths
 //
 // A source has a `kind` and a `name`, and these functions:
@@ -27,6 +28,8 @@ function difference(before,after){
   for(const path of before.keys())if(!after.has(path))gone.push(path);
   return {files,gone}
 }
+// What a project says about itself outside its code: containers and packages.
+const setupOf=batch=>JSON.stringify([batch?.compose||[],batch?.manifests||[]]);
 // Put a change on top of the files that are already here. A file that stays the
 // same stays the same object, so nothing about it is worked out again.
 function applyChange(change,before){
@@ -37,7 +40,7 @@ function applyChange(change,before){
     files.set(path,hits||file.cov?{...file,cov:hits?new Map(hits):undefined}:file)
   }
   for(const [path,file] of files)if(retired.has(path)!==!!file.retired)files.set(path,{...file,retired:retired.has(path)});
-  return {files,title:change.title,detail:change.detail,link:change.link,skipped:change.skipped||0,requests:change.requests?new Map(change.requests):null,compose:change.compose||[]}
+  return {files,title:change.title,detail:change.detail,link:change.link,skipped:change.skipped||0,requests:change.requests?new Map(change.requests):null,compose:change.compose||[],manifests:change.manifests||[]}
 }
 // A whole frame keeps what it can of the one before it.
 function applyFrame(frame,before=new Map()){

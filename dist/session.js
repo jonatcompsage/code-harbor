@@ -99,7 +99,7 @@ async function play(down){
     requestAnimationFrame(()=>setTimeout(()=>{if(film===mine&&film.batch().files===next.files){building=film.about();applyBatch(next,true);showFilm()}}))
   },filmBeat)
 }
-const stillOf=frame=>({files:frame.files,title:frame.title,detail:frame.detail,skipped:frame.skipped||0,requests:frame.requests||null,compose:frame.compose||[]});
+const stillOf=frame=>({files:frame.files,title:frame.title,detail:frame.detail,skipped:frame.skipped||0,requests:frame.requests||null,compose:frame.compose||[],manifests:frame.manifests||[]});
 function holdFilm(){if(!film)return;const {held,back}=film.about();if(held)film.play(back);else film.hold();building=film.about();showFilm()}
 // Back to the finished city, with the timeline it had before.
 function closeFilm(){
@@ -154,7 +154,7 @@ function projectDialog(){
     '<div class="choices">'+(canWatch?'<button id="watchNow">Watch folder</button>':'')+'<button id="snap">Load folder once</button>'+
     (isLocal&&kind!=='local'?'<button id="local" class="primary">Connect to local reader</button>':'')+
     (source==='watch'?'<button id="pause">'+(paused?'Resume':'Pause')+' monitoring</button>':'')+(source!=='demo'?'<button id="demo">Demo city</button>':'')+'</div>'+
-    '<details><summary>What gets mapped</summary><p>Up to '+limits.files.toLocaleString()+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB in all. When there are more, code comes before tests, and tests before pages and examples. Hidden folders, dependencies and common build outputs are left out. Include lcov.info to show line coverage. The timeline is kept in memory until the page closes. Routes are illustrative. An optional activity file can add request counts.</p></details>');
+    '<details><summary>What gets mapped</summary><p>Up to '+limits.files.toLocaleString()+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB in all. When there are more, code comes before tests, and tests before pages and examples. Hidden folders, dependencies and common build outputs are left out. Files that list packages, such as package.json, are read but get no building, and passwords in their addresses are left out. Include lcov.info to show line coverage. The timeline is kept in memory until the page closes. Routes are illustrative. An optional activity file can add request counts.</p></details>');
   const close=()=>$('dialog').close(),on=(id,run)=>{if($(id))$(id).onclick=()=>{close();run()}};
   if($('repoForm'))$('repoForm').onsubmit=e=>{e.preventDefault();if(openRepo($('repoUrl').value))close()};
   if($('most'))$('most').onchange=e=>{mostFilesWanted=Number(e.target.value)};
