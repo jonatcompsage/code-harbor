@@ -124,7 +124,7 @@ function storefront() {
       app.post('/checkout', services.checkout);
     },
     'catalog/categories.js':function categories(items) {
-      return [...new Set(items.map(product => product.category))].sort();
+      return uniq(items.map(product => product.category)).sort();
     },
     'catalog/filters.js':function withinRange(items, min, max) {
       return items.filter(p => p.price >= min && p.price <= max);
@@ -156,8 +156,9 @@ function storefront() {
       }
     },
     'identity/access.js':function verify(request, session) {
-      if (!session.userId) throw Error("Sign in");
-      return { ...request, userId: session.userId };
+      const user = jwt.verify(session.token, session.key);
+      if (!user.id) throw Error("Sign in");
+      return { ...request, userId: user.id };
     },
     'api/bridge.js':function bridge(request, handlers) {
       const handler = handlers[request.route];
@@ -171,7 +172,7 @@ function storefront() {
     'orders/receiptFactory.js':function receiptFactory(order, timestamp) {
       return {
         id: order.id,
-        issued: timestamp,
+        issued: dayjs(timestamp).toISOString(),
         amount: order.total,
         currency: order.currency
       };
@@ -192,7 +193,7 @@ function storefront() {
     },
     'shipping/estimate.js':function estimate(days) { return days > 1 ? days + " days" : "Tomorrow"; },
     'store/logo.js':function logo(name) { return name.slice(0, 2).toUpperCase(); },
-    'store/hours.js':function hours(open, close) { return { open, close }; },
+    'store/hours.js':function hours(open, close) { return { open: dayjs(open), close: dayjs(close) }; },
     'tests/price.test.js':function check(price) {
       const total = price({ items: [], taxRate: 0, shipping: 0 });
       if (total !== 0) throw Error("Empty cart");
@@ -219,7 +220,7 @@ function storefront() {
       };
     },
     'events/log.js':function log(sink, message) { sink.write(message); },
-    'events/clock.js':function clock() { return Date.now(); },
+    'events/clock.js':function clock() { return dayjs().valueOf(); },
     'catalog/priceCache.js':function priceCache(load, ttl = 60000) {
       const cache = new Map();
       return async id => {
@@ -269,12 +270,15 @@ function storefront() {
       return Promise.all(jobs).finally(() => workers.forEach(w => w.terminate()));
     }
   };
+  // The outside libraries some of them use.
+  const day="import dayjs from 'dayjs';\n\n",brings={'catalog/categories.js':"import { uniq } from 'lodash';\n\n",'identity/access.js':"import jwt from 'jsonwebtoken';\n\n",'orders/receiptFactory.js':day,'store/hours.js':day,'events/clock.js':day};
   const paths=Object.keys(snippets),src=fn=>'export '+fn.toString().replace(/^    /gm,'');
-  let files=new Map(paths.map(p=>[p,sourceFile(p,src(snippets[p]))]));
+  let files=new Map(paths.map(p=>[p,sourceFile(p,(brings[p]||'')+src(snippets[p]))]));
   const checkout=paths[17],gateway=paths[11],gate=files.get(gateway);
   files.delete(gateway);
   const frames=[];
-  function save(title,detail){frames.push({title,detail,files:new Map(files)})}
+  const manifests=[['package.json',JSON.stringify({name:'storefront',dependencies:{dayjs:'^1.11.13',jsonwebtoken:'^9.0.2',lodash:'^4.17.21'}},null,2)]];
+  function save(title,detail){frames.push({title,detail,files:new Map(files),manifests})}
   save('Launch','One checkout handles every payment.');
   files.set(gateway,gate);
   files.set(checkout,sourceFile(checkout,src(snippets[checkout]).replace('  if (!order.id)',"  if (order.gateway) return api.charge(order);\n  if (!order.id)")));

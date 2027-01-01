@@ -92,16 +92,16 @@ function park(m,plan,rand){
   for(const l of lawns)for(const [i,j] of [[1,0],[0,1]]){
     const q=lawns.find(o=>o.c.i===l.c.i+i&&o.c.j===l.c.j+j);if(!q||j&&q.c.j===0)continue;
     const wave=(rand()-.5)*5,line=Array.from({length:7},(_,k)=>{const t=k/6,w=Math.sin(t*Math.PI)*wave;return [l.x+(q.x-l.x)*t+j*w,l.z+(q.z-l.z)*t+i*w]});
-    if(l!==pond&&q!==pond)paths.push(line)
+    if(l!==pond&&q!==pond)paths.push(line.filter(p=>!onShelf(plan,...p,.3)))
   }
-  m.as(MAT.paving,()=>{for(const l of lawns)m.box(l.x,.085,l.z,l.x2-l.x1+.02,.17,l.z2-l.z1+.02,0x6b6a5c,G.lawn);for(const p of paths)polyline(m,p,.275,1.1,G.path)});
+  m.as(MAT.paving,()=>{for(const l of lawns)m.box(l.x,.085,l.z,l.x2-l.x1+.02,.17,l.z2-l.z1+.02,0x6b6a5c,G.lawn);for(const p of paths)if(p.length>1)polyline(m,p,.275,1.1,G.path)});
   m.as(MAT.water,()=>{for(const [a,b,k] of [[-2.6,-.5,2.3],[0,.2,3],[2.6,.5,2.7],[4.8,-.3,2]])m.drum(pond.x+a,.24,pond.z+b,k,.07,0x2f6f7f,k,11)});
   const near=(x,z)=>paths.some(p=>p.some(q=>Math.abs(q[0]-x)<1.3&&Math.abs(q[1]-z)<1.3));
   for(const l of lawns){
     const w=l.x2-l.x1,d=l.z2-l.z1,meadow=l.c.lot===undefined&&rand()<.22;
     for(let k=0;k<Math.min(58,w*d/4.4);k++){
       const x=l.x1+.8+rand()*(w-1.6),z=l.z1+.8+rand()*(d-1.6);
-      if(wet(x,z)||near(x,z)||meadow&&Math.hypot((x-l.x)/w,(z-l.z)/d)<.36)continue;
+      if(wet(x,z)||near(x,z)||onShelf(plan,x,z,1.1)||meadow&&Math.hypot((x-l.x)/w,(z-l.z)/d)<.36)continue;
       tree(m,x,z,.72+rand()*1.05,k%4>0,.25)
     }
   }
@@ -302,6 +302,7 @@ function sceneMesh(lots,world,settings,put=null){
     put('near shore',[near,low,joined,g.b,z],m=>farCity(m,near,1,rand,{cap:low*.9,deep:900,clear:(x,Z)=>!joined&&Math.abs(x-g.b[0])<6&&Z<z+130}),{rand});
     if(!joined)put('gate',g,m=>{spanMesh(m,{...g,width:6.4,rise:20,style:'stone',lift:2.6,curve:0,api:{}});m.rect(g.b[0],.12,g.b[1]+62,6.4,124,city.ground.road)})
   }
+  if(settings.library)put('library',[settings.library.count,settings.library.high,settings.library.wide,settings.library.books,settings.library.sx,settings.library.sz],m=>libraryMesh(m,settings.library),{at:settings.library,built:settings.library});
   for(const p of settings.sheds||[])put('shed '+p.shed.key,p,m=>shedMesh(m,p),{built:p});
   for(const p of settings.ports||[])put('port '+p.key,[p,low],m=>{const from=m.n,k=Math.min(1,low/16);portMesh(m,p);if(k<1)for(let i=from;i<m.n;i+=STRIDE)if(m.raw[i+1]>0)m.raw[i+1]*=k},{built:p});
   putProviders(put,world,fix);

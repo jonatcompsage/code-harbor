@@ -172,7 +172,7 @@ function claim(plan,area){
   const own=new Set(area.cells),mine=chainOf(area),tried=new Set();
   const options=[];
   for(const c of area.cells)for(const [i,j] of near4){
-    const q=cellAt(plan,c.i+i,c.j+j);if(!q||own.has(q)||tried.has(q)||!q.open)continue;tried.add(q);
+    const q=cellAt(plan,c.i+i,c.j+j);if(!q||own.has(q)||tried.has(q)||!q.open||plan.shelf?.cells.includes(q))continue;tried.add(q);
     if(q.area!==plan.park&&(!q.lot||q.lot.path||q.lot.shed))continue;
     const theirs=chainOf(q.area),meet=theirs.findIndex(a=>mine.includes(a));
     options.push({q,from:theirs.slice(0,meet),to:mine.slice(0,mine.indexOf(theirs[meet])),far:q.area===plan.park?0:meet})

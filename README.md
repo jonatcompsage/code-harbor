@@ -307,6 +307,17 @@ Design patterns add signs:
 - **Walkways** join two buildings whose files use each other at least 6 times, when they stand close and nothing is in the way. They get a second floor at 16 uses and a third at 40. Connections in the layers hides them.
 - **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `dist/constructs.js` and the shapes are in `dist/forms.js`.
 
+## The public library
+
+One building holds every outside library the code uses. It stands in the park of the main island: white marble with two stone lions in New York, dark stone with winged beasts in Gotham.
+
+- **Each book is one library,** in the color of its language. It is thicker when more files import it. The building is larger when there are more books.
+- **Click the building,** or Libraries in the list on the left, to see them all. Click a name to light up every file that imports it, with the line.
+- **Only what is used counts.** A library gets a book when a file imports it. One that a manifest only lists gets none. Modules that come with the language, such as `json` or `fs`, are left out, and so is the project's own code.
+- **Manifests add the version** and tell an outside name from a folder of your own: `package.json`, `pyproject.toml`, `requirements.txt`, `setup.cfg`, `Pipfile`, `go.mod`, `Cargo.toml`, `Gemfile`, `composer.json`, `pom.xml`, `build.gradle` and `.csproj` files. Lock files are not read.
+
+The code for this is in `dist/library.js`.
+
 ## Languages
 
 The older a language is, the older its buildings look. A banner by the door has the exact language and the year it was first released. That year says nothing about the age of the file.

@@ -214,5 +214,38 @@ if (require.main === module) {
     assert.deepEqual(connect(files).talk, [{ a: 'a/one.py', b: 'a/two.py', n: 2, both: false }]);
     console.log('PASS constructs: what code is built from, parts, patterns and files that use each other');
   }
+  // Outside libraries: what manifests list, and what files import.
+  {
+    const { manifestFacts, librariesOf } = require('./dist/library.js');
+    const read = (path, text) => manifestFacts(path, text).map(d => d.name + (d.version ? ' ' + d.version : '') + (d.dev ? ' dev' : ''));
+    assert.deepEqual(read('package.json', '{"dependencies":{"react":"^19.1.0","@shop/ui":"workspace:*"},"devDependencies":{"vite":"~7.0.1"}}'), ['react 19.1.0', 'vite 7.0.1 dev']);
+    assert.deepEqual(read('pyproject.toml', '[project]\nname = "shop"\nrequires-python = ">=3.12"\ndependencies = [\n  "fastapi>=0.115",  # web\n  "psycopg[binary]>=3.2",\n]\n[project.optional-dependencies]\ndev = ["pytest>=8"]\n[tool.ruff]\nselect = ["E"]\n'), ['fastapi 0.115', 'psycopg 3.2', 'pytest 8 dev']);
+    assert.deepEqual(read('pyproject.toml', '[tool.poetry.dependencies]\npython = "^3.12"\nhttpx = "^0.28"\n[tool.poetry.group.dev.dependencies]\nmypy = {version = "^1.1"}\n'), ['httpx 0.28', 'mypy 1.1 dev']);
+    assert.deepEqual(read('requirements.txt', '# web\nDjango==5.1\n-r base.txt\ncelery[redis]>=5\n'), ['Django 5.1', 'celery 5']);
+    assert.deepEqual(read('go.mod', 'module shop.dev/app\n\nrequire (\n\tgithub.com/go-chi/chi/v5 v5.1.0\n\tgolang.org/x/sys v0.2.0 // indirect\n)\n'), ['github.com/go-chi/chi/v5 5.1.0']);
+    assert.deepEqual(read('Cargo.toml', '[package]\nname = "shop"\n[dependencies]\nserde = { version = "1.0", features = ["derive"] }\nown = { path = "../own" }\n[dev-dependencies]\ninsta = "1.4"\n'), ['serde 1.0', 'insta 1.4 dev']);
+    assert.deepEqual(read('Gemfile', "gem 'rails', '~> 8.0'\ngroup :test do\n  gem 'rspec'\nend\n"), ['rails 8.0', 'rspec dev']);
+    assert.deepEqual(read('pom.xml', '<dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>2.0</version></dependency>'), ['org.slf4j:slf4j-api 2.0']);
+    assert.deepEqual(read('build.gradle', 'dependencies {\n  implementation "com.google.guava:guava:33.0"\n  testImplementation("junit:junit:4.13")\n}'), ['com.google.guava:guava 33.0', 'junit:junit 4.13 dev']);
+    assert.deepEqual(read('a.csproj', '<PackageReference Include="Serilog" Version="4.0" />'), ['Serilog 4.0']);
+    // Broken or hostile text gives nothing, and no name carries markup.
+    assert.deepEqual(read('package.json', '{"dependencies":'), []);
+    assert.deepEqual(read('package.json', '{"dependencies":{"<img src=x onerror=alert(1)>":"1"}}'), []);
+    const files = new Map(Object.entries({
+      'web/src/app.tsx': 'import React from "react";\nimport { Card } from "@shop/ui";\nimport fs from "node:fs";\nimport { x } from "./own";\nimport y from "@/lib/y";\n// import z from "left-pad";\nimport bad from "<b>";\n',
+      'web/src/page.tsx': 'import {\n  useState\n} from "react";\nconst d3 = await import("d3-force/src/index.js");\n',
+      'api/main.py': 'import json, yaml\nfrom fastapi import FastAPI\nfrom api.store import rows\nfrom PIL import Image\nfrom google.cloud import storage\n',
+      'api/store.py': 'import os\nfrom fastapi import Depends\n',
+      'cmd/main.go': 'import (\n\t"fmt"\n\t"github.com/go-chi/chi/v5/middleware"\n\t"shop.dev/app/own"\n)\n',
+      'core/src/lib.rs': 'use std::io;\nuse serde_json::Value;\nuse crate::own;\n'
+    }).map(([p, t]) => [p, sourceFile(p, t)]));
+    const shelf = librariesOf(files, [['web/package.json', '{"dependencies":{"react":"19.1.0","zod":"4"}}'], ['go.mod', 'module shop.dev/app\nrequire github.com/go-chi/chi/v5 v5.1.0\n'], ['Cargo.toml', '[dependencies]\nserde-json = "1"\n']]);
+    assert.deepEqual(shelf.list.map(b => b.name + ' ' + b.users.length).sort(), ['@shop/ui 1', 'd3-force 1', 'fastapi 2', 'github.com/go-chi/chi/v5 1', 'google-cloud-storage 1', 'pillow 1', 'pyyaml 1', 'react 2', 'serde-json 1']);
+    assert.equal(shelf.idle, 1, 'zod is listed and never imported');
+    const react = shelf.list.find(b => b.name === 'react'); assert.equal(react.version, '19.1.0'); assert.deepEqual(react.users, [['web/src/app.tsx', 1], ['web/src/page.tsx', 1]]);
+    assert.equal(shelf.list.find(b => b.name === 'pillow').users[0][1], 4);
+    assert.deepEqual(librariesOf(new Map([['a.py', sourceFile('a.py', 'import os\n')]]), [['requirements.txt', 'django\n']]).list, []);
+    console.log('PASS library: manifests, imports, versions, and only what is used');
+  }
   console.log('PASS routes, mounts, callers, depth, streaming, models, reused code and separate interfaces');
 }

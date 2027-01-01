@@ -531,4 +531,28 @@ function forms() {
   }`);
   console.log('PASS constructs: bodies, parts, patterns, walkways and the list');
 }
-check().then(forms).catch(error => { console.error(error); process.exitCode = 1; });
+// One building holds the outside libraries, in the park, and only when there are some.
+function library() {
+  run(`{
+    const keep=Mesh.baked;Mesh.baked=false;demo();
+    assert.deepEqual(shelfOf(active()).list.map(b=>b.name+' '+b.users.length),['dayjs 3','jsonwebtoken 1','lodash 1']);assert.equal(shelfOf(active()).list[0].version,'1.11.13');
+    const site=sites.library,plan=grid.islands[0].plan;assert(site&&site.count===3&&plan.shelf,'the demo has no library');
+    assert.deepEqual(booksOf('identity/access.js').map(b=>b.name),['jsonwebtoken']);assert.equal(libraryPlaces().length,4);
+    // It stays on its own ground, whatever it holds, and a bigger shelf is a bigger building.
+    let was=0;
+    for(const n of [1,3,12,53,400]){
+      const list=Array.from({length:n},(_,i)=>({key:'js:lib'+i,name:'lib'+i,kind:['js','py','go'][i%3],users:Array(1+i%40).fill(['a.js',1])})),p={...placeLibrary(grid,{list}),x:0,z:0,turn:0},m=new Mesh();libraryMesh(m,p);
+      let wide=0,deep=0,top=0;for(let i=0;i<m.n;i+=STRIDE){for(let k=0;k<STRIDE;k++)assert(Number.isFinite(m.raw[i+k]),'a bad point');wide=Math.max(wide,Math.abs(m.raw[i]));deep=Math.max(deep,Math.abs(m.raw[i+2]));top=Math.max(top,m.raw[i+1])}
+      assert(wide<=6*p.sx+.01&&deep<=5.9*p.sz+.01,n+' books reach '+[wide/p.sx,deep/p.sz]);assert(top<=p.height+3*p.sx&&top>was,n+' books are '+top+' high');was=n<53?top:0;assert(m.n/STRIDE/3<9000)
+    }
+    // No tree, car or later building stands on it.
+    for(const c of plan.shelf.cells)assert(c.area===plan.park&&!c.lot);
+    const trees=new Mesh(),real=tree;let inside=0;tree=(m,x,z)=>{if(onShelf(plan,x,z))inside++};try{park(trees,plan,randomStream(5))}finally{tree=real}assert.equal(inside,0);
+    const scene=cityPieces(null,lots,grid,layerOptions());assert(scene.pieces.has('library'));
+    // Without libraries the place is a park again.
+    const grown=plan.grown;assert.equal(placeLibrary(grid,{list:[]}),null);assert(!plan.shelf&&plan.grown===grown+1&&!grid.library);assert(!cityPieces(null,lots,grid,{...layerOptions(),library:null}).pieces.has('library'));
+    Mesh.baked=keep;demo()
+  }`);
+  console.log('PASS library: the building, its place in the park and its books');
+}
+check().then(forms).then(library).catch(error => { console.error(error); process.exitCode = 1; });

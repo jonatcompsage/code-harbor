@@ -137,6 +137,7 @@ const plainForm={key:'plain',name:'Plain code',color:0xa8a394,body:'the usual sh
 const capital=s=>s[0].toUpperCase()+s.slice(1);
 function listForms(){
   const list=formPlaces(),box=$('formList');box.replaceChildren();$('forms').hidden=!list.length;$('formCount').textContent=list.filter(p=>p.form!==plainForm).length;
+  const shelf=libraryRow();if(shelf)box.append(shelf);
   for(const p of list){
     if(p.pattern&&!box.querySelector('h4')){const h=document.createElement('h4');h.textContent='Design patterns';box.append(h)}
     const e=document.createElement('button');
