@@ -408,11 +408,14 @@ function styleOf(s,kind,big){
 // How far the road climbs above the shore. Low bridges with deep code show it here.
 const deckLift={viaduct:.42,deck:.36,through:.12,slim:.16};
 const paintOf=(s,kind,big)=>{const all=city.bridges.paint[styleOf(s,kind,big)];return all[s.shade%all.length]};
+// While a city grows its typical height shifts all the time. Bridges and scenery
+// follow a steadier one, which moves only after a real change.
+const lowOf=world=>world.steady??world.low;
 function fixtures(world,links){
   const out={spans:[],docks:[],models:[],trunk:null};
   if(world.solo||!links)return out;
   const apis=new Map(links.apis.map(a=>[a.key,a]));
-  const size=api=>({api,width:spanWidth(api.endpoints.length),rise:(9+2.5*Math.min(9,api.depth))*clamp(world.low*1.45/31.5,.6,1),kind:api.kind});
+  const size=api=>({api,width:spanWidth(api.endpoints.length),rise:(9+2.5*Math.min(9,api.depth))*clamp(lowOf(world)*1.45/31.5,.6,1),kind:api.kind});
   for(const s of world.spans.values()){
     const api=apis.get(s.api);if(!api)continue;
     const callers=[...api.callers].filter(([p])=>world.start(p)===s.app).sort((a,b)=>b[1].length-a[1].length);
@@ -428,12 +431,13 @@ function fixtures(world,links){
   if(links.llm&&world.bed){
     for(const m of links.llm.models){const p=world.plots.get(m.key);if(p&&m.roles.size)out.models.push({...p,model:m,height:monumentHeight(m)*landmarkScale(world),sx:1.5,sz:1.5})}
     const n=links.llm.callers.length,width=clamp(11+n*.3,11,20),{a,x,z,land}=world.bed;
-    out.trunk={a,b:[x+3,z],width,rise:clamp(world.low*1.3,20,34),land,llm:links.llm}
+    out.trunk={a,b:[x+3,z],width,rise:clamp(lowOf(world)*1.3,20,34),land,llm:links.llm}
   }
   return out
 }
 // Landmarks shrink together until the tallest is under the code.
-const landmarkScale=world=>Math.min(1,world.low/47);
+const landmarkScale=world=>Math.min(1,lowOf(world)/47);
+
 const monumentHeight=m=>({opus:47,fable:47,sonnet:25,haiku:21,embed:14}[m.kind]||30);
 // Code is the skyline. Only source that a person wrote in a programming language
 // may be tall. Pages, styles, generated files, terminals, landmarks and scenery

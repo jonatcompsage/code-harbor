@@ -49,8 +49,10 @@ function layerOptions(){return {coverage:$('coverage').checked,changes:$('change
 function prior(path){
   for(let i=index-1;i>=0;i--){let p=frames[i].files.get(path);if(p)return p}
 }
-function makeLots(){
-  web=webOf(active());links=linksOf(active());weigh(grid,active().files,web);setLimits(grid,active().files,source==='demo');fix=fixtures(grid,links);
+function makeLots(moving=false){
+  web=webOf(active());links=linksOf(active());weigh(grid,active().files,web);setLimits(grid,active().files,source==='demo');
+  if(moving&&!(Math.abs(grid.low/grid.steady-1)<.25))grid.steady=grid.low;
+  fix=fixtures(grid,links);
   const shown=$('services').checked,list=outside(web,composeOf(active()));placePorts(grid,list);placeSheds(grid,list);
   sites={list,ports:shown?portsFor(grid,list):[],sheds:shown?shedsFor(grid,list):[]};
   lots=buildLots(grid,frames,index,source==='demo',links,shown?web.services.of:null);
@@ -86,11 +88,10 @@ function skyAt(){
 }
 function rebuild(moving=false){
   const settings=layerOptions();
-  // While a city grows, small shifts in the typical height leave the far shores alone.
-  if(moving){if(!grid.steady||Math.abs(grid.low/grid.steady-1)>.25)grid.steady=grid.low;settings.low=grid.steady;settings.detail=grid.detail??=lots.length<=170}
+  if(grid.steady)settings.detail=grid.detail??=lots.length<=170;
   if(view.gl){
     const old=mesh;mesh=cityPieces(old,lots,grid,settings);
-    if(moving&&old&&!motion.matches)stir(old,mesh,performance.now());else{mesh.moves.clear();mesh.ghosts.clear();for(const p of mesh.pieces.values())if(!p.sail)p.pose=null}
+    if(moving&&old&&!motion.matches)stir(old,mesh,performance.now());else settleDown(mesh)
   }else mesh=sceneMesh(lots,grid,settings);
   readAir();resetHighlight();pins();dirty=true;
 }
@@ -292,7 +293,7 @@ function tick(now){
   }
   view.camera(cam,dx,dy);
   const flow=data?trafficMesh(routes,sim,!!active().requests):null,air=city.signal&&view.gl&&frames.length?airMesh(view,weather):null;
-  view.draw([mesh,mesh?.stirring?siteMesh(mesh,now):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
+  view.draw([mesh,mesh?.pieces&&!motion.matches?siteMesh(mesh,now,isLatest()?building?.sites:[]):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
   if(dirty)movePins();
   dirty=false;
 }
@@ -309,7 +310,7 @@ function showLayerKey(){
   $('layerKey').textContent=hints.join('  ·  ');$('layerKey').hidden=!hints.length;
 }
 function updateScene(moving=false){
-  makeLots();for(const l of lots)l.cover=coverageOf(l.file);
+  makeLots(moving);for(const l of lots)l.cover=coverageOf(l.file);
   rebuild(moving);showLayerKey();listAreas();listServices();
   $('when').textContent=(source==='demo'?'v1.'+index+' · ':'')+active().title;
   $('time').max=Math.max(1,frames.length-1);$('time').disabled=frames.length<2;$('time').value=index;$('time').setAttribute('aria-valuetext',active().title);
@@ -593,6 +594,8 @@ function clock(){return new Date().toLocaleTimeString([],{hour:'2-digit',minute:
 const streetsOf=web=>JSON.stringify((web.apis.length?web.apps:[]).map(a=>a.roots))+!(web.apis.length||web.llm);
 function outgrown(next,web){
   if(grid.planned===undefined)return false;
+  // At the end of a playback the city settles into the plan it would open with.
+  if(building?.over&&grid.planned<next.size)return true;
   if(next.size>grid.planned&&(!grid.planned||next.size>=Math.max(grid.planned*1.7,grid.planned+2)))return true;
   return streetsOf(web)!==grid.streets&&performance.now()-grid.since>5000
 }
@@ -705,10 +708,10 @@ async function connectReader(){
     for(const raw of result.history)history.push(unpackFrame(raw,history.at(-1)));
     const batch=unpackFrame(result.current,history.at(-1));
     limits=result.limits||snapshotLimits;
-    projectName=result.name;source='watch';sourceHandle=localReader;
+    projectName=result.name;source=result.still?'snapshot':'watch';sourceHandle=result.still?null:localReader;
     revision=result.revision;paused=false;building=result.current.build||null;
     applyBatch(batch,false,history);showBuild();
-    watchLoop(job)
+    if(!result.still)watchLoop(job)
   }catch(err){
     if(job!==epoch)return;
     demo();toast('Local reader unavailable. Showing demo. Check the terminal and reload.',10000)

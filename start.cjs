@@ -9,7 +9,7 @@ const { skipFolder, allowedSource, snapshotLimits, readBatch } = require('./dist
 const { difference, follow, liveFeed } = require('./live.cjs');
 const { playback } = require('./playback.cjs');
 
-const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--playback [seconds]] [--no-open]';
+const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] | --snapshot] [--no-open]';
 const maxFilesAllowed = 3000;
 
 // Every other budget grows in step with the file limit.
@@ -291,7 +291,7 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   return project;
 }
 
-function createServer(project) {
+function createServer(project, still = false) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map();
   for (const [name, type] of Object.entries(siteFiles)) {
@@ -301,7 +301,8 @@ function createServer(project) {
   }
   let scanning;
   // Requests and the live updates share one scan at a time.
-  const scan = () => scanning ||= project.scan().finally(() => { scanning = null; });
+  // A snapshot stays as it was when the reader started.
+  const scan = () => still ? Promise.resolve(project.revision) : scanning ||= project.scan().finally(() => { scanning = null; });
   const feed = liveFeed(project, scan);
   const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -324,7 +325,7 @@ function createServer(project) {
     const file = assets.get(route);
     if (file) return reply(200, file.body, file.type);
     const listen = /^events(?:\?since=(\d+))?$/.exec(route);
-    if (listen) { if (!feed.add(req, res, listen[1])) reply(503, 'Too many open pages.'); return; }
+    if (listen && !still) { if (!feed.add(req, res, listen[1])) reply(503, 'Too many open pages.'); return; }
     const order = /^playback\?do=(hold|play|again)$/.exec(route);
     if (order && project.control) { project.control(order[1]); return reply(204, ''); }
     const match = /^snapshot(?:\?since=(\d+))?$/.exec(route);
@@ -332,7 +333,7 @@ function createServer(project) {
     try {
       const version = await scan();
       if (Number(match[1]) === version) return reply(204, '');
-      reply(200, JSON.stringify(project.snapshot(!match[1])), 'application/json');
+      reply(200, JSON.stringify({ ...project.snapshot(!match[1]), still }), 'application/json');
     } catch {
       reply(503, 'Unable to refresh the project. Retry the scan.');
     }
@@ -355,11 +356,16 @@ async function main(args) {
   if (!args.length || args[0].startsWith('--')) throw Error(usage);
   // The Docker image sets both. Elsewhere only this computer can open the map.
   const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';
-  let count = 0, activity = null, maxFiles, play = false, seconds, open = !process.env.CODE_HARBOR_HOST;
+  let count = 0, activity = null, maxFiles, play = false, still = false, minutes, open = !process.env.CODE_HARBOR_HOST;
   let port = Number(process.env.CODE_HARBOR_PORT || 0);
   for (let i = 1; i < args.length; i++) {
     if (args[i] === '--no-open') { open = false; continue; }
-    if (args[i] === '--playback') { play = true; if (/^\d+$/.test(args[i + 1])) seconds = Number(args[++i]); continue; }
+    if (args[i] === '--snapshot') { still = true; continue; }
+    if (args[i] === '--timelapse' || args[i] === '--playback') {
+      play = true;
+      if (/^(\d+(\.\d+)?|\.\d+)$/.test(args[i + 1])) minutes = Number(args[++i]);
+      continue;
+    }
     const name = args[i], arg = args[++i];
     if (name === '--history' && /^\d+$/.test(arg)) count = Number(arg);
     else if (name === '--max-files' && /^\d+$/.test(arg)) maxFiles = Number(arg);
@@ -368,13 +374,15 @@ async function main(args) {
     else throw Error(usage);
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('The port must be 0 to 65535.');
-  if (seconds !== undefined && (seconds < 5 || seconds > 3600)) throw Error('Playback takes 5 to 3600 seconds.');
+  if (play && still) throw Error('Choose --timelapse or --snapshot, not both.');
+  if (minutes !== undefined && (minutes < .1 || minutes > 10)) throw Error('A timelapse takes up to 10 minutes, for example --timelapse 5.');
   const project = await monitor(args[0], play ? 0 : count, activity, maxFiles);
-  const { server, prefix } = createServer(play ? playback(project, { seconds, born: firstCommits(project) }) : project);
+  const { server, prefix } = createServer(play ? playback(project, { seconds: minutes * 60, born: firstCommits(project) }) : project, still);
   const { current, history } = project.snapshot(true);
   console.log(current.files.length + ' source files, ' + current.skipped + ' skipped, ' +
     history.length + ' Git revisions. ' + (project.tracked ? 'Git working tree.' : 'Plain directory.'));
-  if (play) console.log('Playback: the city is built from nothing when the page opens, then follows your edits.');
+  if (play) console.log('Timelapse: the city is built from nothing when the page opens, then follows your edits.');
+  else if (still) console.log('Snapshot: the city as it is now. Later edits are not shown.');
   else if (!current.files.length) console.log('No supported source files here yet. The city grows as they are saved.');
   if (project.over) {
     const all = current.files.length + project.over;

@@ -253,13 +253,13 @@ function farCity(m,line,side,rand,{deep=1500,cap=40,clear=()=>false}={}){
 // Each part is drawn by `put`. Without one they all go into a single mesh. The
 // second argument lists what the part's look depends on. See live.js.
 function sceneMesh(lots,world,settings,put=null){
-  const m=put?null:new Mesh(),rand=dice(1968),rich=settings.detail??lots.length<=170,low=settings.low??world.low;
+  const m=put?null:new Mesh(),rand=dice(1968),rich=settings.detail??lots.length<=170,low=lowOf(world);
   put||=(key,about,draw)=>draw(m);
   const home=world.islands[0],main=home.plan,last=main.blocks.at(-1).right;
   const fix=settings.fixtures||{spans:[],docks:[],models:[],trunk:null},joined=world.spans.size>0;
   // Reach the horizon behind the largest islands too.
-  const sea=Math.max(9000,world.span*18),midZ=(world.minZ+world.maxZ)/2,docked=world.docks.size>0;
-  put('sea',[world.middle,midZ,sea],m=>m.as(MAT.water,()=>m.rect(world.middle,-2,midZ,sea,sea,city.ground.water??C.water)));
+  const even=world.steady?(v,by=60)=>Math.round(v/by)*by:v=>v,sea=even(Math.max(9000,world.span*18),900),midZ=even((world.minZ+world.maxZ)/2),center=even(world.middle),docked=world.docks.size>0;
+  put('sea',[center,midZ,sea],m=>m.as(MAT.water,()=>m.rect(center,-2,midZ,sea,sea,city.ground.water??C.water)));
   const drives=(settings.ports||[]).map(p=>driveTo(main,p.port));
   for(const isle of world.islands){
     const ui=isle.app>=0,s=ui?-1:1;
@@ -271,20 +271,20 @@ function sceneMesh(lots,world,settings,put=null){
       drives:isle===home?drives:[],
       clear:(x,z)=>{const p=isle.at(x,z);return ui||!drives.some(d=>d.some((q,i)=>i&&toLine([x,z],d[i-1],q)<2.6))&&!(fix.trunk&&toLine(p,fix.trunk.a,fix.trunk.b)<fix.trunk.width/2+2.6)&&!(settings.ports||[]).some(({port})=>Math.hypot(p[0]-port.shore[0],p[1]-port.shore[1])<5)}},own=lots.filter(l=>l.isle===isle),plan=isle.plan;
     isle.live=new Set(own.map(l=>l.stack?.token||l.path));
-    put('ground '+isle.app,[plan.mark,plan.grown,isle.dx,isle.dz,streets,options.quiet,drives,ui?0:[fix.trunk?.a,fix.trunk?.b,fix.trunk?.width,(settings.ports||[]).map(p=>p.port.shore)]],m=>groundMesh(m,isle,rand,rich,options),{rand});
+    put('ground '+isle.app,[plan.mark,plan.grown,streets,options.quiet,drives,ui?0:[fix.trunk?.a,fix.trunk?.b,fix.trunk?.width,(settings.ports||[]).map(p=>p.port.shore)]],m=>groundMesh(m,isle,rand,rich,options),{rand,at:{x:isle.dx,z:isle.dz,turn:0}});
     const taken=new Set(plan.address.values());
-    for(const p of plan.parcels)if(!p.shed&&!(taken.has(p)&&isle.live.has(p.path)))put('free '+isle.app+' '+p.cell.i+' '+p.cell.j,[p.seed,p.x,p.z,plan.mark,isle.dx,isle.dz,boroughAt(p.cell).quarter.color],m=>freeLot(m,isle,p,rich));
-    for(const lot of own)put('lot '+isle.app+' '+lot.path,[lot,lot===settings.cut,lot===settings.pick,!!settings.only&&(!!lot.stack||!settings.only.has(lot.path)),settings.coverage,settings.changes,settings.names,settings.ghost],m=>lotMesh(m,lot,settings,rich),{lot})
+    for(const p of plan.parcels)if(!p.shed&&!(taken.has(p)&&isle.live.has(p.path)))put('free '+isle.app+' '+p.cell.i+' '+p.cell.j,[p.seed,p.x,p.z,plan.mark,boroughAt(p.cell).quarter.color],m=>freeLot(m,isle,p,rich),{at:{x:isle.dx,z:isle.dz,turn:0}});
+    for(const lot of own)put('lot '+isle.app+' '+lot.path,[lot,settings.ghost&&lot.old?.body,lot===settings.cut,lot===settings.pick,!!settings.only&&(!!lot.stack||!settings.only.has(lot.path)),settings.coverage,settings.changes,settings.names,settings.ghost],m=>lotMesh(m,lot,settings,rich),{lot})
   }
-  for(const s of fix.spans)put('span '+s.key,s,m=>spanMesh(m,s),{built:s});
-  for(const d of fix.docks)put('dock '+d.key,d,m=>dockMesh(m,d),{built:d});
+  for(const s of fix.spans)put('span '+s.key,[s.a,s.b,s.width,s.rise,s.style,s.paint,s.light,s.curve,s.lift,s.kind,s.app,s.api.llm,s.api.kind],m=>spanMesh(m,s),{built:s});
+  for(const d of fix.docks)put('dock '+d.key,[d.a,d.out,d.width,d.rise,d.kind,d.api.llm,d.api.kind],m=>dockMesh(m,d),{built:d});
   // The far shore swings round behind the island and leaves the harbor open.
-  const [,x2,z1]=home.box,x1=Math.min(...world.islands.map(i=>i.box[0]).slice(0,1),...world.islands.filter(i=>i.side).map(i=>i.box[0])),wide=Math.max(700,world.span*.9),far=[];
+  const x2=even(home.box[1]),z1=even(home.box[2]),x1=even(Math.min(...world.islands.map(i=>i.box[0]).slice(0,1),...world.islands.filter(i=>i.side).map(i=>i.box[0]))),wide=even(Math.max(700,world.span*.9),200),far=[];
   for(let i=0;i<=46;i++){
     const t=i/46,x=x1-wide+t*(x2-x1+wide*1.9);
     far.push([x,z1-96-22*Math.sin(t*9+.5)-11*Math.sin(t*23)+Math.max(0,x1-60-x)*.34-Math.max(0,x-x2)*.5])
   }
-  put('far shore',[far,low,world.span],m=>farCity(m,far,-1,rand,{cap:low*.9,deep:Math.max(1500,world.span*1.8)}),{rand});
+  put('far shore',[far,low],m=>farCity(m,far,-1,rand,{cap:low*.9,deep:Math.max(1500,wide*2)}),{rand});
   if(world.solo||joined&&!world.apps.length||!joined){
     // Across the East River: one shore for the gateway or for outside callers.
     const g=gate(world),z=joined?[...world.spans.values()][0].b[1]:g.b[1],from=world.middle-wide*.75,to=world.middle+wide*.62,near=[];

@@ -274,26 +274,31 @@ class HarborRenderer{
       gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,STRIDE*4,at)
     })
   }
-  // A city in pieces shares one buffer on the graphics card. New pieces go at the
-  // end, and when it is full the ones still standing move to a new one.
+  // A city in pieces is kept in a few large pages on the graphics card. A page
+  // is used again once nothing on it is left standing, and one that is mostly
+  // empty is cleared by moving what remains.
   stock(scene){
     if(scene===this.stocked&&!scene.stirring&&!this.restless)return;
     this.stocked=scene;this.restless=scene.stirring;
-    const gl=this.gl,all=[...scene.pieces.values(),...scene.ghosts.values()],size=list=>list.reduce((n,p)=>n+p.buffer.length,0);
-    let fresh=all.filter(p=>!this.store||p.store!==this.store);
-    if(fresh.length){
-      if(!this.store||this.store.end+size(fresh)>this.store.room){
-        if(this.store)gl.deleteBuffer(this.store.gpu);
-        this.store={gpu:gl.createBuffer(),end:0,room:Math.ceil(size(all)*1.5)+(1<<20)};fresh=all;
-        gl.bindBuffer(gl.ARRAY_BUFFER,this.store.gpu);gl.bufferData(gl.ARRAY_BUFFER,this.store.room*4,gl.STATIC_DRAW)
-      }
-      gl.bindBuffer(gl.ARRAY_BUFFER,this.store.gpu);
-      for(const p of fresh){gl.bufferSubData(gl.ARRAY_BUFFER,this.store.end*4,p.buffer);p.store=this.store;p.first=this.store.end;this.store.end+=p.buffer.length}
+    const gl=this.gl,pages=this.pages??=[],all=[...scene.pieces.values(),...[...scene.ghosts.values()].map(g=>g.piece)].filter(p=>p.buffer.length);
+    for(const page of pages)page.held=0;
+    for(const p of all)if(p.page)p.page.held+=p.buffer.length;
+    for(const page of pages)if(!page.held)page.end=0;
+    const thin=pages.find(p=>p.end>p.room*.8&&p.held<p.room*.35);
+    if(thin){for(const p of all)if(p.page===thin)p.page=null;thin.held=0;thin.closed=true}
+    for(const p of all)if(!p.page){
+      const size=p.buffer.length;let page=pages.find(q=>!q.closed&&q.room-q.end>=size);
+      if(!page){page={gpu:gl.createBuffer(),room:Math.max(size,3<<20),end:0,held:0};pages.push(page);gl.bindBuffer(gl.ARRAY_BUFFER,page.gpu);gl.bufferData(gl.ARRAY_BUFFER,page.room*4,gl.STATIC_DRAW)}
+      gl.bindBuffer(gl.ARRAY_BUFFER,page.gpu);gl.bufferSubData(gl.ARRAY_BUFFER,page.end*4,p.buffer);
+      p.page=page;p.first=page.end;page.end+=size
     }
+    if(thin){thin.closed=false;thin.end=0}
     // Pieces at rest that lie side by side are drawn together.
-    const still=all.filter(p=>!p.pose&&p.buffer.length).sort((a,b)=>a.first-b.first),runs=[];
-    for(const p of still){const last=runs.at(-1);if(last&&last[1]===p.first)last[1]+=p.buffer.length;else runs.push([p.first,p.first+p.buffer.length])}
-    scene.runs=runs;scene.posed=all.filter(p=>p.pose&&p.buffer.length)
+    for(const page of pages){page.runs=[];page.posed=[]}
+    for(const p of all.sort((a,b)=>a.first-b.first)){
+      if(p.pose){p.page.posed.push(p);continue}
+      const {runs}=p.page,last=runs.at(-1);if(last&&last[1]===p.first)last[1]+=p.buffer.length;else runs.push([p.first,p.first+p.buffer.length])
+    }
   }
   paint(m,at,all=true){
     const gl=this.gl,set=p=>{
@@ -302,10 +307,13 @@ class HarborRenderer{
     };
     set(null);
     if(!m.pieces){this.bind(m,all);gl.drawArrays(gl.TRIANGLES,0,m.buffer.length/STRIDE);return}
-    this.bind(this.store,all);
-    for(const [from,to] of m.runs)gl.drawArrays(gl.TRIANGLES,from/STRIDE,(to-from)/STRIDE);
-    // A boat leaves its shadow out, because shadows are drawn only when the city changes.
-    for(const p of m.posed){if(!all&&p.sail)continue;set(p.pose);gl.drawArrays(gl.TRIANGLES,p.first/STRIDE,p.buffer.length/STRIDE)}
+    for(const page of this.pages)if(page.runs.length+page.posed.length){
+      this.bind(page,all);
+      for(const [from,to] of page.runs)gl.drawArrays(gl.TRIANGLES,from/STRIDE,(to-from)/STRIDE);
+      // A boat leaves its shadow out, because shadows are drawn only when the city changes.
+      for(const p of page.posed)if(all||!p.sail){set(p.pose);gl.drawArrays(gl.TRIANGLES,p.first/STRIDE,p.buffer.length/STRIDE)}
+      set(null)
+    }
   }
   castShadows(mesh,sun){
     const gl=this.gl,[x1,x2,z1,z2,top]=mesh.bounds,right=norm(cross([0,1,0],sun)),up=cross(sun,right),axes=[right,up,mul(sun,-1)];

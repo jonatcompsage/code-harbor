@@ -75,7 +75,8 @@ function playback(source, { seconds, born = new Map() } = {}) {
       requests: now.requests && now.requests.filter(([name]) => built.has(name)),
       retired: now.retired.filter(name => over && built.has(name)),
       compose: started ? now.compose : [],
-      build: { files: built.size, of: source.files().size, part: total ? done / total : 1, over, held }
+      // Files that are still being written have a crane beside them.
+      build: { files: built.size, of: source.files().size, part: total ? done / total : 1, over, held, sites: over ? [] : [...shares].filter(([, share]) => share < 1).map(([name]) => name) }
     };
   };
   const tell = (before, event) => {
