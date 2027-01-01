@@ -187,6 +187,7 @@ function movePins(){
   // Look for a free place above the point first, on a longer stem.
   const tries=[0,-27,-54,-81,-108],boxes=[];
   if(side.offsetWidth)for(const box of side.children)if(!box.hidden)boxes.push([side.offsetLeft+box.offsetWidth+14,side.offsetTop+box.offsetTop+box.offsetHeight+34]);
+  const bar=$('build'),barred=bar.hidden||!bar.offsetWidth?null:[view.w/2,bar.offsetWidth,bar.offsetTop+bar.offsetHeight+34];
   for(const pin of markers){
     const {el,lot}=pin,chosen=lot&&(lot.path===selected||lot.path===hovered);
     let h=lot&&((cutaway&&lot.path===selected)?3.7:lot.height);
@@ -195,7 +196,7 @@ function movePins(){
     const out=d<1||x<w/2+10||x>view.w-margin-w/2||u>view.h*(panel&&narrow?.41:1)-(panel&&narrow?3:105)||
       (pin.hood?wide<w*1.15||wide>view.w*1.6:pin.area&&narrow&&wide<w*.8)||
       (lot?!chosen&&files>=max:pin.api&&!pin.first&&apis>=(panel?4:most));
-    const taken=v=>v<37||boxes.some(([r,b])=>x<r+w/2&&v<b)||used.some(([a,b,c,low])=>Math.abs(x-a)<(w+c)/2+(lot?8:4)&&Math.abs(v-b)<(lot||!low?49:pin.sign?34:27));
+    const taken=v=>v<37||barred&&v<barred[2]&&Math.abs(x-barred[0])<(w+barred[1])/2+8||boxes.some(([r,b])=>x<r+w/2&&v<b)||used.some(([a,b,c,low])=>Math.abs(x-a)<(w+c)/2+(lot?8:4)&&Math.abs(v-b)<(lot||!low?49:pin.sign?34:27));
     let bad=out;
     if(!out){const spot=(pin.area?tries:[0]).find(t=>!taken(u+t));if(spot===undefined)bad=true;else{lift=-spot;u+=spot}}
     el.hidden=!!bad;
