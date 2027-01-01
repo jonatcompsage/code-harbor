@@ -1,0 +1,172 @@
+# Code Harbor
+
+Explore a working directory as a 3D city. Select a building, read its source, compare saved edits and scrub through Git history. All runtime files are here. There is no build, install, account or API key.
+
+## Open your project
+
+Use Node.js 18.17 or newer. Install Git if the folder is a Git working tree. Open a terminal in this directory and run one command. The map opens in your default browser.
+
+```sh
+node start.cjs "/absolute/path/to/your/project"
+```
+
+For a Git checkout with existing commits, add up to ten first-parent revisions at startup.
+
+```sh
+node start.cjs "/absolute/path/to/your/project" --history 5
+```
+
+On Windows, a PowerShell command can look like this.
+
+```powershell
+node .\start.cjs "C:\Users\Alex\Projects\store" --history 5
+```
+
+To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absolute/path/to/your/project"`.
+
+| Option | Effect |
+| --- | --- |
+| `--history 5` | Put up to 10 recent commits on the timeline |
+| `--max-files 1500` | Map more than the default 480 files, up to 3000 |
+| `--activity counts.json` | Show reported traffic and retired files |
+| `--no-open` | Print the address without opening a browser |
+
+The terminal also prints the full `http://127.0.0.1:…/…/` address. Keep that address private. Save a file in your editor and wait about five seconds. The Activity panel will show the change. Press Ctrl+C in the terminal to stop.
+
+**Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, the terminal prints the `--max-files` value that includes them. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
+
+## Try it before connecting a repository
+
+```sh
+node start.cjs dist --activity examples/activity.json
+```
+
+This maps Code Harbor's own front-end source. The supplied example marks `plan.js` as retired and gives four files illustrative traffic counts. In the browser, switch on Data and select `island.js`. To explore the larger fictional Storefront city, choose Project → Demo city. Its last five snapshots show the checkout building being retired, cleared and rebuilt.
+
+## Explore
+
+| Action | Control |
+| --- | --- |
+| Orbit, pan and zoom | Drag, Shift-drag or right-drag, scroll or pinch |
+| Move the map | W A S D |
+| Return to the skyline | H |
+| Find a source file | Ctrl+K or ⌘K |
+| Read or compare code | Click a building and choose Source, Changes or History |
+| See the office interior | Cutaway, then Restore roof |
+| Follow requests | Enable Data, then select a building |
+| Inspect line coverage | Supply `lcov.info` and enable Test coverage |
+| See the previous shape | Enable Old outlines and move the time slider |
+| Pause scans | Project → Pause monitoring |
+| See a borough, a language, a service or a stack of pages | Click its name on the map or in the lists on the left |
+| Turn on the night lights | Layers → Night |
+| Close the panel | Esc |
+
+## Boroughs and buildings
+
+| What you see | What it means |
+| --- | --- |
+| Borough | A folder. It is one connected area with its own colors. Large folders open into their subfolders |
+| Name with a ~ | Files loose in one large folder, grouped by name and use. It is a guess and not a folder |
+| Height | Two things added together: nonblank lines, and how much depends on the file |
+| Width | How much depends on the file. A long file nothing needs is slim |
+| Columns at the door | Much of the code depends on this file |
+| Name on the roof | The biggest few in each borough. Turn off Roof titles to hide them |
+| Fire escapes, radio mast, sawtooth roof, connected wings, boards | Decision points, Observer, Factory, Strategy, retired |
+| White building with panes | HTML pages. Each pane is one file, because HTML is about how things look |
+
+What depends on a file is counted from the files that import it, leaving out tests, docs and examples, plus the endpoints it serves, the connections it opens and whether it is a way in, such as `main.py`. The count is damped, so one popular file does not flatten the rest.
+
+Code is always the tallest. Pages, style sheets, generated files, terminals, model landmarks and scenery stay under the typical code building.
+
+Docs, tests, tools and examples in their own top-level folders get an island of their own when the running code never imports them.
+
+## Languages
+
+The older a language is, the older its buildings look. A banner by the door has the exact language and the year it was first released. That year says nothing about the age of the file.
+
+| First released | Style | Languages |
+| --- | --- | --- |
+| Up to 1979 | Carved stone, arches, deep cornices | C, SQL, Shell |
+| 1980 to 1989 | Art Deco | Objective-C, C++, Perl |
+| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Python, R, Lua |
+| 1995 to 2003 | Plain mid-century slabs | Java, JavaScript, PHP, Ruby, CSS, C# |
+| 2004 to 2013 | Glass | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
+| 2014 and later | Twisted and faceted glass | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
+
+The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `dist/languages.js` and the styles are in `dist/newyork.js`.
+
+## Services and the port
+
+| What you see | What it means |
+| --- | --- |
+| Colored roof with an emblem | The file opens the connection to that service |
+| Colored edge | The file works through a connection opened elsewhere |
+| Container ship | One container from a compose file. A longer ship has more lines of configuration, and carries four crates for each. The six longest lie along the quay and the rest wait at anchor |
+| Quay with its own ships | Amazon services other than Bedrock |
+| Warehouse | A store the code keeps data in. Databases and Amazon stores are on the water. Browser storage and local files stand on the island whose code uses them |
+| Tractor trailer, with Data on | Data on its way between a warehouse and a file that opens it, in the color of the store, or an answer coming back over a bridge |
+| Bookstore, post office, restaurant | A guess at what a building works with: documents, messages, or requests that a model answers |
+
+Cranes, trailers at the loading doors and containers in the yard are scenery. Turn the shops off with Shops in the layers. To change what a shop stands for, edit the table at the top of `dist/shops.js`.
+
+PostgreSQL, MySQL, SQLite, Amazon S3, SQS, DynamoDB, Docker, Redis, MongoDB, Elasticsearch, Kafka, RabbitMQ, LiteLLM, Stripe, email and Slack are recognized from imports and calls. Tests, docs and examples are left out. From a compose file the map keeps only each container's name, image and number of configuration lines. Settings and passwords are dropped.
+
+## Islands, bridges and models
+
+When a project has a server with recognizable API routes, the map splits into islands.
+
+| What you see | What it means |
+| --- | --- |
+| Separate island | A user interface kept apart from the server. Two interfaces make two islands |
+| Bridge | One API, such as everything under `/api/v1/graph`, between the server and an interface that calls it |
+| Bridge width | Number of endpoints |
+| Bridge height | Layers of code behind the endpoints, counted in files |
+| Bridge type | Arch or truss: read only. Towers with hanging cables: reads and writes. Masts with straight cables: streaming |
+| Bridge design, paint and night lights | Only there to tell bridges apart |
+| Lamps on a bridge | The code behind it can reach a language model |
+| Landing on the far shore | An API that nothing on the map calls |
+| Thick bridge | Calls to the model provider, such as Bedrock. It widens with the number of files that use the model client |
+| Organ, columned hall, pagoda, field of bars | Opus, Sonnet, Haiku and embedding models. Other models are crystals |
+| Flags and plinth steps | Jobs the code gives a model, and its major version |
+| Purple ring | Reused code. Copies share one design, and code imported from another island is modeled again where it is used |
+
+Click a bridge to list its endpoints, callers and server files. Click a landmark to see where the model is set and used. Find file also finds APIs and models. Turn Connections off to hide the names and purple rings.
+
+Connections are read from the text of the code. FastAPI, Flask, Express and similar routers, Next.js, NestJS, Spring and common Go routers are recognized. URLs built at run time, calls made through a queue and routes in other frameworks can be missed. A project with no recognized routes keeps the single island and bridge.
+
+## The city
+
+The map is drawn in the style of New York. None of its office towers, lofts or row houses copies a real building. Stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups stand side by side. The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so the city looks the same each time you open the same files.
+
+Material and shape are only style, unless the tables above give them a meaning.
+
+`dist/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. To try another city, add an entry to `cities` in that file and change the last line to use it. `dist/buildings.js` holds the building shapes that any city can use.
+
+## Bring coverage and activity
+
+Generate LCOV using your project's test tooling. Put `lcov.info` in the project root or `coverage/lcov.info`. If you mapped a subfolder, put the report under that folder. Matching instrumented lines light up in the building and source viewer.
+
+For reported traffic, supply an aggregate activity file in the format shown in `examples/activity.json`. Paths must match the paths shown on the map. You can use the included `examples/reporter.cjs` in a Node development app or write the same JSON from any language.
+
+```sh
+node start.cjs "/work/store" --history 5 --activity "/work/store-counts.json"
+```
+
+The reader polls this file. The city animates people and trucks based on the counts. Without counts the routes use simulated requests. Test coverage, explicit retirements and traffic do not change a building's size. Gold windows are tested code. Night alone uses cool white.
+
+## Browser-only use
+
+Open `dist/index.html` in a modern browser to try the demo. Use Watch folder when the browser grants directory access. Load snapshot is the fallback. Browser folder selection uses its own filters and does not read Git ignore rules. Use the Node command above for Git history, Git filtering and activity JSON.
+
+## Verify or modify
+
+Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--no-open`, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, and size that counts use as well as length are additions to that specification.
+
+## Troubleshooting
+
+- **No supported source files** — Choose a source folder directly. Common build and dependency directories are skipped when nested.
+- **No commits yet** — Omit `--history` until the checkout has a commit. Restart the command to load newer commits.
+- **Page shows Monitoring paused** — Confirm that the folder and optional JSON file are readable and your command is still running. Choose Resume monitoring. Restarting the launcher creates a new URL.
+- **Missing coverage** — Check the `SF:` entries against selected relative paths. Historical commits do not load past reports.
+- **Sluggish navigation** — Use a smaller package, turn Data off, or use a browser with WebGL acceleration.
+- **Sensitive project** — Work with trusted local directories and keep the printed URL, browser profile and machine private. The source viewer can display literals and old secrets in eligible files and commits.

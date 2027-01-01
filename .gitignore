@@ -1,0 +1,14 @@
+# Projects mapped for reference. They are not part of Code Harbor.
+/TechAnalyst*/
+
+# Old copies and machine files
+*.zip
+.DS_Store
+node_modules/
+*.log
+
+# Keys and settings that must never be committed
+.env*
+.brkey
+*.pem
+*.key

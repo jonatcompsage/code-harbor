@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fdfdfa">
+<title>Code Harbor · 3D development map</title>
+<link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="mark.svg" width="33" height="33" alt="">Code Harbor</div>
+  <div class="divider"></div>
+  <button id="project" class="project" aria-label="Project options"><span id="repo">Storefront</span><small id="kind">Demo</small><i data-i="down"></i></button>
+  <div class="grow"></div>
+  <button id="find" aria-label="Find file"><i data-i="search"></i><span>Find file</span><kbd>⌘ K</kbd></button>
+  <button id="connect" class="primary"><i data-i="folder"></i><span>Watch folder</span></button>
+</header>
+<main id="map">
+  <canvas id="city" aria-label="3D map of source files. Select a building to read its code, or use Find file to choose one with the keyboard." tabindex="0">A 3D code city</canvas>
+  <div id="markers"></div>
+  <div id="side">
+  <div id="layers" class="float">
+    <button id="layerTitle" aria-expanded="true"><i data-i="layers"></i>Layers <i data-i="down"></i></button>
+    <div id="layerBody">
+      <label><i data-i="walk"></i>Data<input id="flow" type="checkbox"></label>
+      <label><i data-i="grid"></i>Boroughs<input id="areas" type="checkbox" checked></label>
+      <label><i data-i="title"></i>Roof titles<input id="titles" type="checkbox" checked></label>
+      <label><i data-i="shop"></i>Shops<input id="shops" type="checkbox" checked></label>
+      <label><i data-i="link"></i>Connections<input id="names" type="checkbox" checked></label>
+      <label><i data-i="ship"></i>Services<input id="services" type="checkbox" checked></label>
+      <label><i data-i="pulse"></i>Changes<input id="changes" type="checkbox" checked></label>
+      <label><i data-i="check"></i>Test coverage<input id="coverage" type="checkbox"></label>
+      <label><i data-i="cube"></i>Old outlines<input id="ghost" type="checkbox"></label>
+      <label><i data-i="moon"></i>Night<input id="night" type="checkbox"></label>
+      <div id="layerKey" hidden></div>
+    </div>
+  </div>
+  <div id="outside" class="float" hidden>
+    <button id="serviceTitle" aria-expanded="true"><i data-i="ship"></i>Services <em id="serviceCount"></em><i data-i="down"></i></button>
+    <div id="serviceBody"><div id="serviceList"></div><p class="note">Roof: opens it. Edge: works through it.</p></div>
+  </div>
+  <div id="tongues" class="float" hidden>
+    <button id="tongueTitle" aria-expanded="true"><i data-i="code"></i>Languages <em id="tongueCount"></em><i data-i="down"></i></button>
+    <div id="tongueBody"><div id="tongueBar"></div><div id="tongueList"></div></div>
+  </div>
+  <div id="boroughs" class="float">
+    <button id="areaTitle" aria-expanded="true"><i data-i="grid"></i>Boroughs <em id="areaCount"></em><i data-i="down"></i></button>
+    <div id="areaBody"><div id="areaList"></div><p id="areaNote" hidden>~ files grouped by name and use, not a folder</p></div>
+  </div>
+  </div>
+  <div class="nav float">
+    <button title="Fit city (H)" aria-label="Fit city" id="home"><i data-i="home"></i></button>
+    <button title="Zoom in" aria-label="Zoom in" id="plus"><i data-i="plus"></i></button>
+    <button title="Zoom out" aria-label="Zoom out" id="minus"><i data-i="minus"></i></button>
+    <button title="Help and map key" aria-label="Help and map key" id="help"><i data-i="help"></i></button>
+  </div>
+  <div id="hint" class="float">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Click a building for code</div>
+  <div class="bar float">
+    <button id="prev" aria-label="Previous snapshot" title="Previous snapshot"><i data-i="left"></i></button>
+    <div class="time">
+      <div class="ticks"><strong id="when"></strong><button id="latest">Latest</button></div>
+      <input type="range" id="time" aria-label="Development history" value="4" min="0" max="4" step="1">
+    </div>
+    <button id="next" aria-label="Next snapshot" title="Next snapshot"><i data-i="right"></i></button>
+    <div class="divider"></div>
+    <button id="activity"><i data-i="pulse"></i><span>Activity</span><em id="count"></em></button>
+  </div>
+  <div id="notice" role="status" class="float" hidden></div>
+  <aside id="panel" hidden class="float"><div id="panelTop"><div class="grow" id="heading"></div><button id="closePanel" title="Close (Esc)" aria-label="Close panel"><i data-i="close"></i></button></div><div id="content"></div></aside>
+</main>
+<dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button id="dismiss" aria-label="Close"><i data-i="close"></i></button></div><div id="dialogBody"></div></dialog>
+<input type="file" multiple webkitdirectory id="folder" hidden>
+<script src="newyork.js"></script><script src="city.js"></script><script src="signs.js"></script><script src="languages.js"></script><script src="buildings.js"></script><script src="services.js"></script><script src="project.js"></script><script src="links.js"></script><script src="boroughs.js"></script><script src="stacks.js"></script><script src="plan.js"></script><script src="stores.js"></script><script src="shops.js"></script><script src="ports.js"></script><script src="bridges.js"></script><script src="island.js"></script><script src="areas.js"></script><script src="app.js"></script>
+</body></html>

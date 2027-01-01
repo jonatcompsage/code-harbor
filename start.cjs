@@ -1,0 +1,365 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { randomBytes } = require('node:crypto');
+const { execFileSync, spawn } = require('node:child_process');
+const { skipFolder, allowedSource, snapshotLimits, readBatch } = require('./dist/project.js');
+
+const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--no-open]';
+const maxFilesAllowed = 3000;
+
+// Every other budget grows in step with the file limit.
+function limitsFor(files) {
+  const scale = Math.max(1, files / snapshotLimits.files);
+  return {
+    files,
+    bytes: Math.round(snapshotLimits.bytes * scale),
+    historyBytes: Math.round(Math.min(40e6 * scale, 150e6)),
+    historyPaths: Math.round(720 * scale)
+  };
+}
+const siteFiles = {
+  'index.html': 'text/html',
+  'style.css': 'text/css',
+  'mark.svg': 'image/svg+xml',
+  'city.js': 'text/javascript',
+  'island.js': 'text/javascript',
+  'plan.js': 'text/javascript',
+  'project.js': 'text/javascript',
+  'links.js': 'text/javascript',
+  'bridges.js': 'text/javascript',
+  'buildings.js': 'text/javascript',
+  'newyork.js': 'text/javascript',
+  'boroughs.js': 'text/javascript',
+  'areas.js': 'text/javascript',
+  'services.js': 'text/javascript',
+  'ports.js': 'text/javascript',
+  'signs.js': 'text/javascript',
+  'stacks.js': 'text/javascript',
+  'stores.js': 'text/javascript',
+  'languages.js': 'text/javascript',
+  'shops.js': 'text/javascript',
+  'app.js': 'text/javascript'
+};
+
+// Use fixed read-only Git commands and never invoke a checkout, hook or build.
+function git(root, args, input) {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (/^GIT_/i.test(key)) delete env[key];
+  Object.assign(env, {
+    GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1',
+    GIT_ALLOW_PROTOCOL: '', GIT_NO_REPLACE_OBJECTS: '1'
+  });
+  return execFileSync('git', ['--no-pager', '-c', 'core.fsmonitor=false', ...args], {
+    cwd: root, env, input, windowsHide: true, timeout: 30000,
+    maxBuffer: 160000000, stdio: ['pipe', 'pipe', 'pipe']
+  });
+}
+
+function isCheckout(root) {
+  // A broken/unavailable Git must not silently expose ignored files in a checkout.
+  const device = fs.statSync(root).dev;
+  for (let at = root; ; at = path.dirname(at)) {
+    if (fs.statSync(at).dev !== device) return false;
+    const marker = path.join(at, '.git');
+    // Empty mount placeholders are common in sandboxes and exported trees.
+    // A real .git directory contains HEAD and metadata, or is a gitfile.
+    if (fs.existsSync(marker) &&
+        (!fs.lstatSync(marker).isDirectory() || fs.readdirSync(marker).length > 0)) {
+      if (git(root, ['rev-parse', '--is-inside-work-tree']).toString().trim() === 'true') return true;
+      throw Error('Cannot read the Git working tree.');
+    }
+    if (path.dirname(at) === at) return false;
+  }
+}
+
+function wanted(name) {
+  const parts = name.split('/');
+  const base = parts.pop();
+  return !!name && !name.includes('\\') && !path.isAbsolute(name) &&
+    !parts.some(part => !part || skipFolder(part)) && (base === 'lcov.info' || isCompose(base) || allowedSource(base));
+}
+
+const gone = error => ['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code);
+
+function listFolder(dir, prefix = '', out = []) {
+  let items;
+  try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch (error) {
+    // A subfolder can disappear during a scan. The project root cannot.
+    if (prefix && gone(error)) return out;
+    throw error;
+  }
+  for (const item of items) {
+    const name = prefix + item.name;
+    if (item.isDirectory() && !skipFolder(item.name)) {
+      listFolder(path.join(dir, item.name), name + '/', out);
+    } else if (item.isFile() && wanted(name)) out.push(name);
+  }
+  return out;
+}
+
+function regularFile(root, name) {
+  // Check every component so a linked directory cannot lead outside the project.
+  const full = path.join(root, name);
+  let current = root;
+  let stat;
+  try {
+    for (const part of name.split('/')) {
+      current = path.join(current, part);
+      stat = fs.lstatSync(current);
+      if (stat.isSymbolicLink()) return null;
+    }
+    return stat.isFile() && fs.realpathSync(full) === full ? stat : null;
+  } catch (error) {
+    if (gone(error)) return null;
+    throw error;
+  }
+}
+
+// Returns null when the file is gone. Editors and formatters replace files at
+// any moment, so a file that moved between the check and the read is checked again.
+function readRegular(root, name, stat) {
+  for (let attempt = 0; stat && attempt < 20; attempt++, stat = regularFile(root, name)) {
+    let fd;
+    try {
+      fd = fs.openSync(path.join(root, name), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      const check = fs.fstatSync(fd);
+      if (check.isFile() && check.ino === stat.ino && check.dev === stat.dev &&
+          check.size === stat.size) return fs.readFileSync(fd, 'utf8');
+    } catch (error) {
+      if (!gone(error)) throw error;
+    } finally { if (fd !== undefined) fs.closeSync(fd); }
+  }
+  if (stat) throw Error('File kept changing during the scan: ' + name);
+  return null;
+}
+
+function entryFor(root, name) {
+  return { path: name, get: async () => {
+    const stat = regularFile(root, name);
+    return stat && {
+      size: stat.size, lastModified: stat.mtimeMs + '-' + stat.ctimeMs,
+      text: async () => readRegular(root, name, stat)
+    };
+  } };
+}
+
+async function workingTree(root, tracked, limits, previous) {
+  const names = tracked ? git(root, ['ls-files', '-z', '--cached', '--others',
+    '--exclude-standard', '--', '.']).toString().split('\0').filter(wanted) : listFolder(root);
+  // Coverage reports are often ignored by Git. Only these specific extra paths are read.
+  if (tracked) names.push('coverage/lcov.info', 'lcov.info');
+  const entries = [...new Set(names)].filter(name => regularFile(root, name))
+    .map(name => entryFor(root, name));
+  return readBatch(entries, previous, limits);
+}
+
+// An optional instrumentation export is data only. Do not retain any unmapped
+// keys or raw request bodies, even if the producer includes extra fields.
+function activityData(filename, batch) {
+  if (!filename) return { requests: null, retired: [] };
+  const stat = fs.lstatSync(filename);
+  if (!stat.isFile() || stat.size > 1000000) throw Error('Use a regular activity JSON file up to 1 MB.');
+  const report = JSON.parse(fs.readFileSync(filename, 'utf8'));
+  const { requests = null, retired = [] } = report;
+  if (!Array.isArray(retired) || (requests !== null &&
+      (typeof requests !== 'object' || Array.isArray(requests)))) {
+    throw Error('Invalid activity format. See Code-Harbor-Spec.md.');
+  }
+  const counts = requests === null ? null : [];
+  for (const [key, value] of Object.entries(requests || {})) {
+    if (!Number.isInteger(value) || value < 0 || value > 1000000000) {
+      throw Error('Each request count must be an integer from 0 to 1000000000.');
+    }
+    if (batch.files.has(key)) counts.push([key, value]);
+  }
+  return { requests: counts, retired: retired.filter(key => batch.files.has(key)) };
+}
+
+function packFrame(batch, title, activity) {
+  return {
+    title, ...activity, skipped: batch.skipped, compose: batch.compose,
+    files: [...batch.files].map(([key, f]) => [key, f.text, f.cov ? [...f.cov] : null])
+  };
+}
+
+async function history(root, limit, limits) {
+  if (!limit) return [];
+  const refs = git(root, ['log', '--first-parent', '--format=%H %cs', '-n', String(limit),
+    '--', '.']).toString().trim().split('\n').filter(Boolean);
+  const result = [];
+  let total = 0;
+  const addresses = new Set();
+  for (const ref of refs) {
+    const [commit, date] = ref.split(' ');
+    if (!/^[a-f0-9]{40,64}$/.test(commit)) throw Error('Invalid revision');
+    const tree = git(root, ['ls-tree', '-rlz', commit, '--', '.']).toString().split('\0');
+    const blobs = [];
+    for (const line of tree) {
+      const match = /^100(?:644|755) blob ([0-9a-f]+)\s+(\d+)\t([\s\S]+)$/.exec(line);
+      if (!match || !wanted(match[3]) || isCompose(path.posix.basename(match[3]))) continue;
+      blobs.push({ oid: match[1], size: Number(match[2]), path: match[3] });
+    }
+    blobs.sort((a, b) => a.path.localeCompare(b.path));
+    let used = 0, skipped = 0, mapped = 0;
+    const chosen = blobs.filter(b => {
+      // Ignore historical reports and use the same source limits as live scans.
+      if (b.path.endsWith('lcov.info')) return false;
+      if (mapped >= limits.files || b.size > 650000 || used + b.size > limits.bytes) { skipped++; return false; }
+      mapped++;
+      used += b.size;
+      return true;
+    });
+    for (const b of chosen) addresses.add(b.path);
+    if (total + used > limits.historyBytes || addresses.size > limits.historyPaths) break;
+    total += used;
+    const files = [];
+    if (chosen.length) {
+      const buf = git(root, ['cat-file', '--batch'], chosen.map(b => b.oid + '\n').join(''));
+      let pos = 0;
+      for (const b of chosen) {
+        const end = buf.indexOf(10, pos);
+        if (end === -1 || buf.toString('utf8', pos, end) !== b.oid + ' blob ' + b.size) {
+          throw Error('Could not read a historical blob.');
+        }
+        const text = buf.toString('utf8', end + 1, end + 1 + b.size);
+        pos = end + 2 + b.size;
+        if (text.includes('\0')) skipped++;
+        else files.push([b.path, text, null]);
+      }
+    }
+    result.unshift({ title: date + ' · ' + commit.slice(0, 8), skipped, files });
+  }
+  return result;
+}
+
+async function monitor(folder, count = 0, activityPath = null, maxFiles = snapshotLimits.files) {
+  const root = fs.realpathSync(folder);
+  if (!fs.statSync(root).isDirectory()) throw Error('Choose a directory.');
+  if (!Number.isInteger(count) || count < 0 || count > 10) throw Error('History must be 0 to 10.');
+  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > maxFilesAllowed) {
+    throw Error('Max files must be 1 to ' + maxFilesAllowed + '.');
+  }
+  const limits = limitsFor(maxFiles);
+  const tracked = isCheckout(root);
+  if (count && !tracked) throw Error('No Git checkout here. Omit --history for folder monitoring.');
+  let previous = await workingTree(root, tracked, limits);
+  if (!previous.files.size) throw Error('No supported source files found. Try a source subdirectory.');
+  const past = await history(root, count, limits);
+  let revision = 1;
+  let frame = packFrame(previous, 'Working tree', activityData(activityPath, previous));
+  let serialized = JSON.stringify(frame);
+  async function scan() {
+    const batch = await workingTree(root, tracked, limits, previous);
+    const next = packFrame(batch, 'Working tree', activityData(activityPath, batch));
+    const value = JSON.stringify(next);
+    if (value !== serialized) {
+      revision++;
+      frame = next;
+      serialized = value;
+    }
+    previous = batch;
+    return revision;
+  }
+  return {
+    root, tracked, past, scan,
+    over: previous.over,
+    snapshot(initial) {
+      return { name: path.basename(root), revision, limits, current: frame, history: initial ? past : [] };
+    }
+  };
+}
+
+function createServer(project) {
+  const prefix = '/' + randomBytes(24).toString('hex') + '/';
+  const assets = new Map();
+  for (const [name, type] of Object.entries(siteFiles)) {
+    let body = fs.readFileSync(path.join(__dirname, 'dist', name), 'utf8');
+    if (name === 'index.html') body = body.replace('<head>', '<head><meta name="code-harbor-local" content="1">');
+    assets.set(name, { type, body });
+  }
+  let scanning;
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    const reply = (code, body, type = 'text/plain') => {
+      res.writeHead(code, { 'Content-Type': type + '; charset=utf-8' });
+      res.end(body);
+    };
+    const host = '127.0.0.1:' + server.address().port;
+    const origin = req.headers.origin;
+    const site = req.headers['sec-fetch-site'];
+    if (req.method !== 'GET' || req.headers.host !== host || !req.url.startsWith(prefix) ||
+        (origin && origin !== 'http://' + host) || (site && !['none', 'same-origin'].includes(site))) {
+      return reply(404, 'Not found');
+    }
+    const route = req.url.slice(prefix.length) || 'index.html';
+    const file = assets.get(route);
+    if (file) return reply(200, file.body, file.type);
+    const match = /^snapshot(?:\?since=(\d+))?$/.exec(route);
+    if (!match) return reply(404, 'Not found');
+    try {
+      if (!scanning) scanning = project.scan().finally(() => { scanning = null; });
+      const version = await scanning;
+      if (Number(match[1]) === version) return reply(204, '');
+      reply(200, JSON.stringify(project.snapshot(!match[1])), 'application/json');
+    } catch {
+      reply(503, 'Unable to refresh the project. Retry the scan.');
+    }
+  });
+  return { server, prefix };
+}
+
+// The address is always printed, so a machine without a browser still works.
+function openBrowser(url) {
+  const [command, ...args] = process.platform === 'darwin' ? ['open', url]
+    : process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url]
+      : ['xdg-open', url];
+  const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+}
+
+async function main(args) {
+  if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
+  if (!args.length || args[0].startsWith('--')) throw Error(usage);
+  let count = 0, activity = null, maxFiles, open = true;
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--no-open') { open = false; continue; }
+    const name = args[i], arg = args[++i];
+    if (name === '--history' && /^\d+$/.test(arg)) count = Number(arg);
+    else if (name === '--max-files' && /^\d+$/.test(arg)) maxFiles = Number(arg);
+    else if (name === '--activity' && arg) activity = path.resolve(arg);
+    else throw Error(usage);
+  }
+  const project = await monitor(args[0], count, activity, maxFiles);
+  const { server, prefix } = createServer(project);
+  const { current, history } = project.snapshot(true);
+  console.log(current.files.length + ' source files, ' + current.skipped + ' skipped, ' +
+    history.length + ' Git revisions. ' + (project.tracked ? 'Git working tree.' : 'Plain directory.'));
+  if (project.over) {
+    const all = current.files.length + project.over;
+    console.log(project.over + ' files are over the limit and not on the map. ' + (all > maxFilesAllowed
+      ? 'Choose a subfolder, or add --max-files ' + maxFilesAllowed + '.'
+      : 'Add --max-files ' + all + ' to include them.'));
+  }
+  if (project.tracked && !count) console.log('Add --history 5 to put recent commits on the timeline.');
+  server.on('error', error => { console.error(error.message); process.exitCode = 1; });
+  server.listen(0, '127.0.0.1', () => {
+    const url = 'http://127.0.0.1:' + server.address().port + prefix;
+    console.log('Open ' + url);
+    console.log('Keep this address private. Press Ctrl+C to stop.');
+    if (open) openBrowser(url);
+  });
+}
+
+if (require.main === module) main(process.argv.slice(2)).catch(error => {
+  console.error('Code Harbor — ' + error.message);
+  process.exitCode = 1;
+});
+module.exports = { monitor, createServer, wanted };

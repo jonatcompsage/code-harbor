@@ -1,0 +1,372 @@
+'use strict';
+// The sample sources are displayed as text. Imported projects are never executed.
+function storefront() {
+  const snippets={
+    'catalog/slug.js':function slug(title) { return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'); },
+    'catalog/product.js':function product(id, price, name) {
+      if (!id || !name) throw Error("Missing product");
+      return { id, price, name, active: true };
+    },
+    'orders/summary.js':function summary(lines) {
+      const units = lines.reduce((sum, line) => sum + line.quantity, 0);
+      const total = lines.reduce((sum, item) =>
+        sum + item.quantity * item.price, 0);
+      return { units, total };
+    },
+    'orders/shipping.js':function shipping(weight, express) {
+      if (weight <= 0) return 0;
+      if (express) return 1800;
+      return weight > 10 ? 1250 : 500;
+    },
+    'payments/currency.js':function currency(amount, unit) {
+      const format = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: unit
+      });
+      return format.format(amount / 100);
+    },
+    'identity/signIn.js':async function signIn(client, form) {
+      const account = await client.open(form);
+      return { name: account.name, id: account.id };
+    },
+    'api/client.js':function client(transport) {
+      return {
+        products: () => transport.get('/products'),
+        orders: () => transport.get('/orders')
+      };
+    },
+    'catalog/stock.js':function reserve(available, count) {
+      if (count > available) throw Error("Sold out");
+      if (count < 1) throw Error("Invalid quantity");
+      return available - count;
+    },
+    'catalog/search.js':function search(products, query, options = {}) {
+      const { category, maxPrice, limit = 25 } = options;
+      const terms = query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      const matches = [];
+      for (const item of products) {
+        if (!item.active) continue;
+        if (category && item.category !== category) continue;
+        if (maxPrice != null && item.price > maxPrice) continue;
+        const name = item.name.toLowerCase();
+        const found = terms.every(term => name.includes(term));
+        if (!found) continue;
+        matches.push(item);
+      }
+      matches.sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+      return matches.slice(0, limit);
+    },
+    'events/observer.js':class Observer {
+      constructor() {
+        this.listeners = new Set();
+      }
+
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      }
+
+      publish(event) {
+        for (const listener of this.listeners) {
+          listener(event);
+        }
+      }
+    },
+    'orders/cart.js':class Cart {
+      constructor() {
+        this.items = new Map();
+      }
+      add(id, quantity = 1) {
+        const count = this.items.get(id) || 0;
+        this.items.set(id, count + quantity);
+      }
+      remove(id) {
+        this.items.delete(id);
+      }
+    },
+    'payments/gateway.js':class PaymentGateway {
+      constructor(provider, events) {
+        this.provider = provider;
+        this.events = events;
+      }
+
+      async charge(order) {
+        const request = {
+          orderId: order.id,
+          currency: order.currency,
+          amount: order.total
+        };
+        const result = await this.provider.pay(request);
+        const status = this.statusOf(result);
+        this.events.publish({ orderId: order.id, status });
+        return status;
+      }
+
+      statusOf(result) {
+        if (result.expired) return 'timeout';
+        if (result.approved) return 'approved';
+        return 'declined';
+      }
+    },
+    'identity/profile.js':function profile(account) {
+      const { id, name, avatar } = account;
+      return { id, name, avatar };
+    },
+    'api/routes.js':function routes(app, services) {
+      app.get('/products', services.list);
+      app.get('/orders', services.orders);
+      app.post('/checkout', services.checkout);
+    },
+    'catalog/categories.js':function categories(items) {
+      return [...new Set(items.map(product => product.category))].sort();
+    },
+    'catalog/filters.js':function withinRange(items, min, max) {
+      return items.filter(p => p.price >= min && p.price <= max);
+    },
+    'orders/price.js':function price(order) {
+      const subtotal = order.items.reduce(
+        (sum, item) => sum + item.quantity * item.price,
+        0
+      );
+      const tax = Math.round(subtotal * order.taxRate);
+      return subtotal + tax + order.shipping;
+    },
+    'payments/checkout.js':async function checkout(order, api) {
+      if (!order.id) throw Error("Missing ID");
+      if (!order.total) return 'free';
+      if (order.total < 0) throw Error("Negative total");
+      if (order.method === 'card') return api.card(order);
+      if (order.method === 'bank') return api.bank(order);
+      if (order.method === 'wallet') return api.wallet(order);
+      throw Error("Unsupported method");
+    },
+    'payments/ledger.js':class Ledger {
+      constructor() { this.records = []; }
+      record(entry) {
+        this.records.push({ ...entry });
+      }
+      entriesFor(id) {
+        return this.records.filter(r => r.account === id);
+      }
+    },
+    'identity/access.js':function verify(request, session) {
+      if (!session.userId) throw Error("Sign in");
+      return { ...request, userId: session.userId };
+    },
+    'api/bridge.js':function bridge(request, handlers) {
+      const handler = handlers[request.route];
+      if (!handler) throw Error("Route missing");
+      return handler(request);
+    },
+    'store/isOpen.js':function isOpen(hour) { return hour >= 9 && hour < 18; },
+    'store/address.js':function address(store) {
+      return [store.street, store.city, store.state].join(', ');
+    },
+    'orders/receiptFactory.js':function receiptFactory(order, timestamp) {
+      return {
+        id: order.id,
+        issued: timestamp,
+        amount: order.total,
+        currency: order.currency
+      };
+    },
+    'orders/notify.js':async function notify(sender, account, receipt) {
+      const message = {
+        to: account.email,
+        subject: "Your receipt",
+        content: receipt
+      };
+      return sender.send(message);
+    },
+    'shipping/labels.js':function label(address) {
+      return [address.name, address.street, address.zip].join(' · ');
+    },
+    'shipping/dispatch.js':function dispatch(queue, order) {
+      queue.push({ id: order.id, state: 'ready' });
+    },
+    'shipping/estimate.js':function estimate(days) { return days > 1 ? days + " days" : "Tomorrow"; },
+    'store/logo.js':function logo(name) { return name.slice(0, 2).toUpperCase(); },
+    'store/hours.js':function hours(open, close) { return { open, close }; },
+    'tests/price.test.js':function check(price) {
+      const total = price({ items: [], taxRate: 0, shipping: 0 });
+      if (total !== 0) throw Error("Empty cart");
+    },
+    'tests/gateway.test.js':function checkStatus(gateway) {
+      const paid = gateway.statusOf({ approved: true });
+      const rejected = gateway.statusOf({ approved: false });
+      console.assert(paid === 'approved');
+      console.assert(rejected === 'declined');
+    },
+    'events/metrics.js':function metrics(events) {
+      const counts = new Map();
+      let approved = 0;
+      for (const event of events) {
+        const key = event.status;
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (key === 'approved') approved++;
+      }
+      return {
+        counts,
+        approved,
+        total: events.length,
+        rate: events.length ? approved / events.length : 0
+      };
+    },
+    'events/log.js':function log(sink, message) { sink.write(message); },
+    'events/clock.js':function clock() { return Date.now(); }
+  };
+  const paths=Object.keys(snippets),src=fn=>'export '+fn.toString().replace(/^    /gm,'');
+  let files=new Map(paths.map(p=>[p,sourceFile(p,src(snippets[p]))]));
+  const checkout=paths[17],gateway=paths[11],gate=files.get(gateway);
+  files.delete(gateway);
+  const frames=[];
+  function save(title,detail){frames.push({title,detail,files:new Map(files)})}
+  save('Launch','One checkout handles every payment.');
+  files.set(gateway,gate);
+  files.set(checkout,sourceFile(checkout,src(snippets[checkout]).replace('  if (!order.id)',"  if (order.gateway) return api.charge(order);\n  if (!order.id)")));
+  save('Migration','New orders start using the payment gateway.');
+  files.set(checkout,{...files.get(checkout),retired:true});
+  save('Retired','The old checkout is out of service but still in the project.');
+  files.delete(checkout);
+  save('Cleared','The original checkout was deleted.');
+  files.set(checkout,sourceFile(checkout,src(function checkout(order, methods) {
+      // Select a payment strategy at runtime.
+      const strategy = methods[order.method];
+      if (!strategy) throw Error("Unknown payment method");
+      return strategy.charge(order);
+    })));
+  files.set(paths[24],sourceFile(paths[24],src(snippets[paths[24]]).replace('Your receipt','Order confirmation')));
+  files.set(paths[27],sourceFile(paths[27],src(function estimate(days) {
+      if (days <= 0) return 'Today';
+      return days > 1 ? days + ' days' : 'Tomorrow';
+    })));
+  save('Rebuilt','Three payment strategies share one entrance.');
+  for(const f of frames){
+    for(const [path,file] of f.files){
+      if(file.cov)continue;
+      file.cov=new Map();
+      file.text.split('\n').forEach((line,i)=>{
+        if(line.trim()&&line.trim()!=='}')file.cov.set(i+1, !line.includes('expired') && (i+paths.indexOf(path))%9!==7);
+      });
+    }
+  }
+  return {frames,paths};
+}
+function sourceFile(path,text,meta=''){
+  const lines=text.split('\n');
+  const count=lines.reduce((n,l)=>n+Number(!!l.trim()),0);
+  const branches=(text.replace(/\/\/.*|^\s*#.*$/gm,'').match(/\b(?:if|case|for|while|catch|elif|except)\b|&&|\|\||\?(?![.?])/g)||[]).length;
+  const style=/\bstrategy\b/i.test(text)?'Strategy':/observer|\.subscribe\(|\bsubscribe\s*\(/i.test(text)?'Observer':/factory/i.test(path.split('/').pop())?'Factory':'';
+  return {path,text,count,branches,style,meta};
+}
+function statusAt(frames,i,path){
+  const now=frames[i].files.get(path),prev=frames[i-1]?.files.get(path);
+  if(!now)return prev?'deleted':'absent';
+  if(!i)return 'same';
+  if(!prev)return frames.slice(0,i-1).some(f=>f.files.has(path))?'rebuilt':'added';
+  if(now.retired&&!prev.retired)return 'retired';
+  if(prev.retired&&!now.retired)return 'changed';
+  return now.text!==prev.text?'changed':'same';
+}
+function changesAt(frames,i){
+  if(!i)return [];
+  const keys=new Set([...frames[i].files.keys(),...frames[i-1].files.keys()]);
+  return [...keys].map(path=>({path,status:statusAt(frames,i,path)})).filter(r=>r.status!=='same');
+}
+function coverageOf(f){
+  if(!f?.cov?.size)return null;
+  return Math.round(100*[...f.cov.values()].filter(Boolean).length/f.cov.size);
+}
+const skipFolder=n=>n.startsWith('.')||/^(node_modules|dist|vendor|build|target|out|venv|__pycache__|bower_components|Pods|bin|obj|cache|generated|third_party)$/i.test(n);
+const allowedSource=n=>!n.startsWith('.')&&!/\.min\./i.test(n)&&/\.(?:[cm]?[jt]sx?|py|rs|go|java|c|cc|cpp|cs|h|hpp|rb|php|kt|kts|swift|scala|lua|exs?|dart|html?|s?css|vue|svelte|sql|sh|r|pl|gd|m|mm|clj|fs|zig|astro)$/i.test(n);
+async function collect(handle){
+  const result=[];
+  async function visit(dir,prefix){
+    for await(const entry of dir.values()){
+      if(entry.kind==='directory'){
+        if(!skipFolder(entry.name))await visit(entry,prefix+entry.name+'/');
+      }else if(allowedSource(entry.name)||isCompose(entry.name)||entry.name==='lcov.info'){
+        result.push({path:prefix+entry.name,get:()=>entry.getFile()});
+      }
+    }
+  }
+  await visit(handle,'');
+  return result;
+}
+function parseCoverage(text,files){
+  let current=null;
+  const map=new Map();
+  for(const line of text.split(/\r?\n/)){
+    if(line.startsWith('SF:')){
+      let path=line.slice(3).replace(/\\/g,'/').replace(/^\.\//,'');
+      while(!files.has(path)&&path.includes('/'))path=path.slice(path.indexOf('/')+1);
+      current=files.has(path)?path:null;
+      if(current&&!map.has(current))map.set(current,new Map());
+    }else if(current&&line.startsWith('DA:')){
+      let [num,hits]=line.slice(3).split(',').map(Number);
+      if(num>0)map.get(current).set(num,hits>0);
+    }
+  }
+  return map;
+}
+// Defaults for one snapshot. The command-line reader can raise them.
+const snapshotLimits={files:480,bytes:18e6};
+async function readBatch(entries,previous,limits=snapshotLimits){
+  const files=new Map();
+  // `over` counts only the files left out by the file limit.
+  let reports=[],compose=[],used=0,skipped=0,over=0;
+  entries.sort((a,b)=>a.path.localeCompare(b.path));
+  for(const {path,get} of entries){
+    const setup=isCompose(path.split('/').pop());
+    if(files.size>=limits.files&&!path.endsWith('lcov.info')&&!setup){skipped++;over++;continue}
+    const f=await get();
+    if(!f)continue;
+    if(setup){if(f.size<=200000)compose.push(...readCompose(path,await f.text()||''));continue}
+    if(path.endsWith('lcov.info')){
+      if(f.size<=4e6)reports.push(await f.text()||'');
+      continue;
+    }
+    if(f.size>650000||f.size+used>limits.bytes){skipped++;continue}
+    const key=f.lastModified+'-'+f.size,prev=previous?.files.get(path);
+    const text=prev&&prev.meta===key?prev.text:await f.text();
+    if(text==null)continue;
+    const item=prev&&prev.meta===key?prev:sourceFile(path,text,key);
+    if(item.text.includes('\0')){skipped++;continue}
+    files.set(path,item);used+=f.size;
+  }
+  const coverage=parseCoverage(reports.join('\n'),files);
+  for(const [path,file] of files)if(coverage.has(path)||file.cov)files.set(path,{...file,cov:coverage.get(path)});
+  return {files,skipped,over,compose};
+}
+function diffLines(before,after){
+  let a=before===undefined?[]:before.split('\n'),b=after===undefined?[]:after.split('\n'),out=[];
+  let x=0,y=0;
+  while(x<a.length||y<b.length){
+    if(x<a.length&&y<b.length&&a[x]===b[y]){x++;out.push(['',y+1,b[y++]]);continue}
+    let plus=0,minus=0,score=Infinity;
+    if(x<a.length&&y<b.length){
+      const match=new Map();
+      for(let j=y;j<Math.min(b.length,y+48);j++)if(!match.has(b[j]))match.set(b[j],j);
+      for(let i=x;i<Math.min(a.length,x+48);i++){
+        const j=match.get(a[i]);
+        if(j!=null&&i-x+j-y<score){plus=j-y;minus=i-x;score=plus+minus}
+      }
+    }
+    if(!isFinite(score)){plus=+(y<b.length);minus=+(x<a.length)}
+    while(minus--)out.push(['removed',x+1,a[x++]]);
+    while(plus--)out.push(['added',y+1,b[y++]]);
+  }
+  return out;
+}
+
+// The command-line reader shares the browser's filters and limits.
+if (typeof module !== 'undefined' && module.exports) {
+  if (typeof isCompose === 'undefined') Object.assign(globalThis, require('./services.js'));
+  module.exports = { skipFolder, allowedSource, snapshotLimits, readBatch, sourceFile, coverageOf, changesAt, statusAt };
+}

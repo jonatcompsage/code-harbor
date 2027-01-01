@@ -1,0 +1,333 @@
+'use strict';
+// Headless logic and mesh tests. No browser, GPU, native modules or npm installs.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { monitor } = require('./start.cjs');
+const elements = {};
+const html = fs.readFileSync('dist/index.html', 'utf8');
+const ctx = {
+  createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  putImageData: img => { ctx.last = img; }
+};
+function element() {
+  return {
+    clientWidth: 700, clientHeight: 404, offsetWidth: 192, offsetHeight: 220, children: [],
+    dataset: {}, style: { setProperty() {} }, classList: { add() {}, toggle() {}, remove() {} },
+    append() {}, prepend() {}, before() {}, replaceChildren() {}, setAttribute() {},
+    querySelector: () => element(), querySelectorAll: () => [], addEventListener() {},
+    insertAdjacentHTML() {}, getContext: name => name === '2d' ? ctx : null
+  };
+}
+for (const [, name] of html.matchAll(/id="([^"]+)"/g)) elements[name] = element();
+elements.panel.hidden = true;
+elements.changes.checked = true;
+const document = {
+  getElementById: id => elements[id] ??= element(),
+  createElement: element, createTextNode: s => s,
+  querySelectorAll: () => [], querySelector: () => null
+};
+const env = vm.createContext({
+  console, performance, innerWidth: 960, innerHeight: 760, document, assert,
+  window: { devicePixelRatio: 1, addEventListener() {} }, requestAnimationFrame() {},
+  setInterval: fn => { env.poll = fn; }, clearInterval() {}, setTimeout() {}, clearTimeout() {},
+  matchMedia: () => ({ matches: false })
+});
+const run = source => vm.runInContext(source, env);
+for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
+  run(fs.readFileSync('dist/' + script, 'utf8'));
+}
+async function check() {
+  assert.equal(run('lots.length'), 35);
+  run('tick(performance.now())');
+  assert(new Set(new Uint32Array(ctx.last.data.buffer)).size > 200);
+  run("openFile('payments/checkout.js'); $('inside').onclick()");
+  assert(run('cutaway && mode==="file"'));
+  run('gotoFrame(3)');
+  assert(run("!cutaway && focusLot().status==='deleted'"));
+  run('closePanel(); activity();');
+  assert.equal(run('mode'), 'activity');
+  run("closePanel();gotoFrame(4);$('flow').checked=true;reroute();");
+  assert.equal(run('routes.length'), 2);
+  run(`
+    const testPlan=districtPlan(slots, active().files);
+    assert.equal(testPlan.address.size, slots.length);
+    const parcel=testPlan.address.get(slots[0]);
+    assignLots(testPlan,[...slots,'util/new.ts']);
+    assert.equal(parcel,testPlan.address.get(slots[0]));
+    assert(new Set(testPlan.blocks.map(b=>b.right-b.left)).size>3);
+    assert(testPlan.park.cells.length>=2);
+    const l=lots[0];
+    view.camera({az:.4,el:1.43,dist:96,target:[l.x,0,l.z]},0,0);
+    const xy=view.project([l.x,l.body/2,l.z]);
+    assert.equal(view.pick(xy[0],xy[1],[l]).path,l.path);
+    const visits=counts=>trafficMesh(routesFor(grid,[l],fixtures(grid,null),{counts}),3,true).buffer.length;
+    assert.equal(visits(new Map()),0);
+    assert(visits(new Map([[l.path,10]]))>0);
+    assert(mesh.buffer.every(Number.isFinite));
+  `);
+  console.log('PASS renderer, selection, cutaway, sample timeline, activity, routes and lot stability');
+  // Run on the scanner's own front-end source. This works after unzipping too.
+  const real = await monitor('dist');
+  const data = real.snapshot(true);
+  assert.equal(data.current.files.length, 20);
+  data.history = [{ title: 'Initial', files: [['app.js', 'old', null]], skipped: 0 }];
+  data.current.retired = ['plan.js'];
+  data.current.requests = [['app.js', 2]];
+  env.fetch = async () => ({ status: 200, ok: true, json: async () => data });
+  await run('connectReader()');
+  assert(run("frames.length===2 && active().files.size===20 && active().files.get('plan.js').retired"));
+  assert(run("active().requests.get('app.js')===2 && source==='watch'"));
+  run(`
+    const batch=unpackFrame({files:[['a.js','const x=1',null]],skipped:0,requests:[['a.js',9]]});
+    applyBatch(batch,true);
+    assert.equal(frames.length,3);
+    applyBatch({...batch,requests:new Map([['a.js',4]])},true);
+    assert.equal(frames.length,3);
+    assert.equal(active().requests.get('a.js'),4);
+    assert.equal(esc('<svg onload>'),'&lt;svg onload&gt;');
+    const f=new Map();
+    for(let i=0;i<480;i++){
+      const key='src/group-'+i%25+'/file-'+i+'.js';
+      f.set(key,sourceFile(key,'const n = 1;\\n'.repeat(25+i%200)));
+    }
+    const world=cityPlan([...f.keys()],f),layout=world.islands[0].plan;
+    const buildings=buildLots(world,[{files:f}],0,false);
+    const triangleData=sceneMesh(buildings,world,{changes:true,coverage:true});
+    assert.equal(new Set(buildings.map(b=>b.x+','+b.z)).size,480);
+    assert(triangleData.buffer.every(Number.isFinite));
+    assert(triangleData.buffer.length%24===0);
+    // Lots stay clear of each other and of the diagonal avenue.
+    const taken=layout.parcels,clear=(a,b)=>Math.abs(a.x-b.x)>=6*(a.sx+b.sx)-.01||Math.abs(a.z-b.z)>=5.9*(a.sz+b.sz)-.01;
+    for(let i=0;i<taken.length;i++)for(let j=0;j<i;j++)assert(clear(taken[i],taken[j]),'lots overlap');
+    assert(layout.diagonal&&layout.plazas.length>0);
+    const [[x1,z1],[x2,z2]]=layout.diagonal,L=Math.hypot(x2-x1,z2-z1);
+    for(const p of taken){
+      const c=(x2-x1)/L,s=(z2-z1)/L,along=(p.x-x1)*c+(p.z-z1)*s,off=Math.abs((p.z-z1)*c-(p.x-x1)*s);
+      if(along>0&&along<L)assert(off>=6*p.sx*Math.abs(s)+5.9*p.sz*c+2.2,'lot on the avenue');
+    }
+    // Every folder is one connected area with nothing else inside, and
+    // boroughs that touch never look alike.
+    globalThis.checkAreas=(plan,label)=>{
+      const visit=a=>{
+        assert(a.cells.length&&pieces(a.cells).length===1,label+': '+a.name+' is split');
+        const own=new Set(filesOf(a));
+        for(const c of a.cells)assert(!c.lot?.path||own.has(c.lot.path),label+': a stranger in '+a.name);
+        const cells=new Set(a.cells);for(const p of own)assert(cells.has(plan.address.get(p).cell),label+': '+p+' is outside '+a.name);
+        a.kids.forEach(visit)
+      };
+      visit(plan.tree);
+      for(const b of plan.boroughs)for(const o of plan.beside.get(b))assert(o.quarter!==b.quarter,label+': neighbors look alike');
+    };
+    checkAreas(layout,'480 files');
+    // A building looks the same on every scan, and no type takes over.
+    const again=buildLots(cityPlan([...f.keys()],f),[{files:f}],0,false),kinds={};
+    buildings.forEach((b,i)=>{assert.equal(JSON.stringify(b.design),JSON.stringify(again[i].design));assert.equal(b.x,again[i].x);kinds[b.design.type]=(kinds[b.design.type]||0)+1});
+    assert(Object.keys(kinds).length>=4,'too few types');assert(Math.max(...Object.values(kinds))<240,JSON.stringify(kinds));
+    assert(new Set(buildings.map(b=>b.turn.toFixed(2))).size>8);
+    // Loose files in one large folder are grouped, and the groups say so.
+    const loose=new Map();
+    for(const p of [...Array.from({length:8},(_,i)=>'graph_'+'abcdefgh'[i]+'x.py'),...Array.from({length:6},(_,i)=>'api_'+'abcdef'[i]+'x.py'),...Array.from({length:6},(_,i)=>'plain'+'abcdef'[i]+'.py'),...['one','two','three','four'].flatMap(d=>[1,2,3,4].map(i=>d+'/f'+i+'.py'))])loose.set('core/'+p,sourceFile('core/'+p,'x = 1'));
+    const parts=cityPlan([...loose.keys()],loose).islands[0].plan;checkAreas(parts,'loose files');
+    const guesses=parts.boroughs.filter(b=>b.guess);
+    assert(guesses.some(b=>b.name==='graph'&&b.count===8));assert(guesses.length>1&&guesses.every(b=>b.path==='core'));
+    assert(['one','two','three','four'].every(d=>parts.boroughs.some(b=>b.name===d&&!b.guess&&b.count===4)));
+    assert.deepEqual([...parts.address].map(([p,l])=>p+l.x),[...cityPlan([...loose.keys()],loose).islands[0].plan.address].map(([p,l])=>p+l.x));
+    // A new file joins its folder. Nothing else moves, even when lots run out.
+    const before=new Map(parts.address);
+    assignLots(parts,[...loose.keys(),'core/two/new.py']);
+    assert.equal(parts.owner.get('core/two/new.py').in.name,'two');checkAreas(parts,'one more file');
+    assignLots(parts,[...loose.keys(),...Array.from({length:90},(_,i)=>'core/three/more'+i+'.py')]);
+    for(const [p,l] of before)assert.equal(parts.address.get(p),l);
+    assert.equal(new Set(parts.address.values()).size,parts.address.size);
+    console.log('PASS boroughs: connected, distinct, repeatable and stable');
+    console.log('PASS 480 mapped files in ' + layout.cols + ' strips, ' +
+      triangleData.buffer.length/24 + ' triangles');
+  `);
+  console.log('PASS self-scan, history loading and traffic updates without extra frames');
+  // Draw every arrangement of islands. Each must be finite and free of overlaps.
+  const { project } = require('./links-test.cjs');
+  env.shop = project();
+  env.samples = { full: project(), 'no interface': project(p => !/^(web|admin)\//.test(p)), 'models only': project(p => /ai\/(gateway|settings)/.test(p)), plain: project(p => p.startsWith('shared/')) };
+  run(`
+    for(const [name,texts] of Object.entries(samples)){
+      const files=new Map(Object.entries(texts).map(([p,t])=>[p,sourceFile(p,t)])),links=connect(files);
+      const world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links);
+      const lots=buildLots(world,[{files}],0,false,links);
+      assert.equal(new Set(lots.map(l=>l.x+','+l.z+','+(l.order||0))).size,lots.length);
+      assert(new Set(lots.filter(l=>l.stack).map(l=>l.x+','+l.z)).size<=2);
+      for(const isle of world.islands)checkAreas(isle.plan,name);
+      const drawn=sceneMesh(lots,world,{changes:true,names:true,fixtures:fix});
+      assert(drawn.buffer.every(Number.isFinite),name);
+      const at=fix.spans.map(s=>s.a[0]);
+      assert.equal(new Set(at).size,at.length);
+      for(const app of new Set(fix.spans.map(s=>s.app))){
+        const own=fix.spans.filter(s=>s.app===app).sort((a,b)=>a.a[0]-b.a[0]);
+        for(let i=1;i<own.length;i++)assert(own[i].b[0]>own[i-1].b[0],'bridges cross');
+      }
+      // No bridge looks like the one beside it, and a rescan changes nothing.
+      const row=[...fix.spans].sort((a,b)=>a.app-b.app||a.a[0]-b.a[0]);
+      for(let i=1;i<row.length;i++)if(row[i].app===row[i-1].app)assert(row[i].style!==row[i-1].style,'two bridges alike');
+      const redo=fixtures(cityPlan([...files.keys()],files,connect(files)),links);
+      assert.deepEqual(redo.spans.map(s=>s.style+s.paint+s.a),fix.spans.map(s=>s.style+s.paint+s.a));
+      // The port: one ship per container, clear of islands, bridges and itself.
+      const fleet=[{name:'db',image:'postgres:16',size:30,file:'compose.yaml'},{name:'api',image:'',size:8,file:'compose.yaml'},{name:'cache',image:'redis:7',size:4,file:'compose.yaml'}];
+      const list=outside(links,fleet);placePorts(world,list);
+      const ports=portsFor(world,list),spot=JSON.stringify([...world.ports.values()]);
+      placePorts(world,list);assert.equal(JSON.stringify([...world.ports.values()]),spot);
+      assert.deepEqual(ports.map(p=>p.port.key).sort(),['database','docker','redis']);
+      const harbor=sceneMesh(lots,world,{fixtures:fix,ports,night:true});
+      assert(harbor.buffer.every(Number.isFinite),name+' port');
+      const ships=ports.find(p=>p.port.key==='docker').berths;
+      assert.deepEqual(ships.map(b=>b.name),['db','api','cache']);assert(ships[0].l>ships[1].l&&ships[1].l>ships[2].l);
+      for(const p of ports)for(const isle of world.islands)for(const s of [-1,1])for(const q of coasts(isle.plan,s)){const c=isle.at(...q);assert(Math.hypot(c[0]-p.x,c[1]-p.z)>p.port.R,'terminal on an island')}
+      for(let i=0;i<ports.length;i++)for(let j=0;j<i;j++)assert(Math.hypot(ports[i].x-ports[j].x,ports[i].z-ports[j].z)>ports[i].port.R+ports[j].port.R);
+      // Six ships at most lie along the quay, apart from each other. The rest are at anchor.
+      const wide=outside(links,Array.from({length:11},(_,i)=>({name:'job-'+i,image:'',size:60-i*4,file:'compose.yaml'}))),bay=cityPlan([...files.keys()],files,connect(files));
+      placePorts(bay,wide);const docks=portsFor(bay,wide);assert(sceneMesh([],bay,{fixtures:fix,ports:docks}).buffer.every(Number.isFinite));
+      const pier=docks.find(p=>p.port.key==='docker'),quayside=pier.berths.filter(b=>b.x!==undefined),waiting=pier.berths.filter(b=>b.x===undefined);
+      assert(quayside.length>=4&&waiting.length&&pier.berths.length===11,name+' fleet of '+pier.berths.length);
+      for(const a of quayside)for(const b of quayside)assert(a===b||a.z*b.z<0||Math.abs(a.x-b.x)>=(a.l+b.l)/2,'berths overlap');
+      for(const a of pier.port.anchors)for(const b of pier.port.anchors)assert(a===b||Math.hypot(a.x-b.x,a.z-b.z)>(a.l+b.l)*.55,'anchored ships touch');
+      const routes=routesFor(world,lots,fix,{});
+      assert(trafficMesh(routes,2).buffer.every(Number.isFinite));
+      samples[name]={islands:world.islands.map(i=>i.name).join(),bridges:fix.spans.length,landings:fix.docks.length,models:fix.models.length,trunk:!!fix.trunk};
+      if(name==='full'){
+        // A new API gets a bridge. Existing files keep their lots.
+        const spot=world.islands[0].plan.address.get('server/app.js');
+        files.set('server/extra.js',sourceFile('server/extra.js',"const router=require('express').Router();\\nrouter.get('/api/v1/refunds',(q,r)=>r.json([]));"));
+        files.set('web/src/Refunds.jsx',sourceFile('web/src/Refunds.jsx',"export const load=()=>fetch('/api/v1/refunds');"));
+        const next=connect(files,world.apps);growCity(world,[...files.keys()],next);
+        assert.equal(fixtures(world,next).spans.length,fix.spans.length+1);
+        assert.equal(world.islands[0].plan.address.get('server/app.js'),spot);
+        assert(world.islands[1].plan.address.has('web/src/Refunds.jsx'));
+      }
+    }
+  `);
+  const seen = JSON.parse(run('JSON.stringify(samples)'));
+  assert.deepEqual(seen.full, { islands: 'server and shared,web,admin', bridges: 4, landings: 1, models: 2, trunk: true });
+  assert.deepEqual(seen['no interface'], { islands: '', bridges: 4, landings: 0, models: 2, trunk: true });
+  assert.deepEqual(seen['models only'], { islands: '', bridges: 0, landings: 0, models: 2, trunk: true });
+  assert.deepEqual(seen.plain, { islands: '', bridges: 0, landings: 0, models: 0, trunk: false });
+  // An older language stands in an older style, whatever borough it is in.
+  run(`{
+    for(const e of 'js mjs cjs jsx ts tsx mts py rs go java c h cc cpp hpp cs rb php kt kts swift scala lua ex exs dart css scss vue svelte sql sh r pl gd m mm clj fs zig astro'.split(' ')){
+      assert(allowedSource('a.'+e)&&languageOf('src/a.'+e),'no language for .'+e);assert.equal(languages.filter(l=>l.ends.test('a.'+e)).length,1,'two languages for .'+e)
+    }
+    assert(!languageOf('a.html'));for(const l of languages){assert(eraOf(l));for(const ch of l.tag+l.year)assert(strokesOf(ch).length,'no letter '+ch)}
+    const names=l=>eraOf(languageOf(l)).name;assert.deepEqual(['a.sh','a.cpp','a.py','a.js','a.ts','a.rs'].map(names),city.eras.map(e=>e.name));
+    const files=new Map(),kinds=new Map();
+    for(const [i,e] of ['sh','cpp','py','js','ts','rs'].entries())for(let k=0;k<30;k++)files.set('src/part'+k%5+'/f'+k+'.'+e,sourceFile('f.'+e,'x = 1\\n'.repeat(12+k*k)));
+    const lots=buildLots(cityPlan([...files.keys()],files),[{files}],0,false);
+    for(const l of lots){
+      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>t[0]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
+      if(!kinds.has(era))kinds.set(era,new Set());kinds.get(era).add(l.design.type);
+      // Nothing leans over the street, turned floors included.
+      const m=new Mesh();addBuilding(m,l,false,false,true);const wall=[];for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]));wall.push(Math.abs(m.raw[i]))}
+      assert(Math.max(...wall)<6.9,l.path+' '+l.design.type+' is '+Math.max(...wall)+' wide')
+    }
+    for(const [e,k] of kinds)assert(k.size>=2,e.name+' has one shape');
+    const use=usageOf(files);assert.equal(use.length,6);assert.equal(use.reduce((n,u)=>n+u.files.length,0),180);assert(use.every((u,i)=>!i||u.lines<=use[i-1].lines));
+  }`);
+  console.log('PASS languages, eras and banners');
+  // Stores, their warehouses, the trucks that serve them and the shops.
+  run(`{
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t));
+    for(let i=0;i<24;i++)put('server/part'+i%3+'/f'+i+'.js',"const {Pool}=require('pg');\\nconst fs=require('fs');\\nmodule.exports=()=>new Pool();\\nfs.writeFileSync('out','x');\\n"+'const y = 2;\\n'.repeat(60+i*9));
+    put('server/mail/messages.js','exports.a=1;\\n'.repeat(90));put('server/library/documents.js','exports.a=1;\\n'.repeat(90));
+    for(let i=0;i<9;i++)put('web/src/View'+i+'.jsx',"export const a=()=>localStorage.getItem('k');\\n"+'const y = 2;\\n'.repeat(80));put('web/package.json','{}');put('web/index.html','<div id=root></div>');
+    const web=connect(files),world=cityPlan([...files.keys()],files,web),list=outside(web,[{name:'api',image:'',size:20,file:'compose.yaml'}]);
+    placePorts(world,list);placeSheds(world,list);
+    const spot=()=>JSON.stringify([...world.sheds.values()].map(s=>[s.key,s.lot.x,s.lot.z])),was=spot();placeSheds(world,list);assert.equal(spot(),was);
+    const sheds=shedsFor(world,list),ports=portsFor(world,list);
+    assert(sheds.some(s=>s.here[0].key==='disk')&&sheds.some(s=>s.here[0].key==='browser'),'warehouses '+was);
+    for(const s of world.sheds.values())assert(!s.lot.path&&s.lot.shed===s.key);
+    // A new file does not take a warehouse's lot.
+    for(let i=0;i<30;i++)put('server/part0/new'+i+'.js','const z = 3;\\n'.repeat(70));
+    growCity(world,[...files.keys()],connect(files));assert.equal(spot(),was);for(const s of world.sheds.values())assert(!s.lot.path,'lot taken');
+    const lots=buildLots(world,[{files}],0,false);giveShops(lots,web);
+    assert.deepEqual(['server/mail/messages.js','server/library/documents.js'].map(p=>lots.find(l=>l.path===p).shop?.key).join(),'post,books');
+    const fix=fixtures(world,web),mesh=sceneMesh(lots,world,{fixtures:fix,ports,sheds,rich:true,night:true});assert(mesh.buffer.every(Number.isFinite));
+    const stores=[...ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sheds],routes=routesFor(world,lots,fix,{stores}),trucks=routes.filter(r=>r.truck);
+    assert(trucks.length>=3&&trucks.every(r=>r.length>0));assert(new Set(trucks.map(r=>r.truck)).size>=2);
+    for(const t of [0,3,11])assert(trafficMesh(routes,t).buffer.every(Number.isFinite));
+    assert.equal(routesFor(world,lots,fix,{}).filter(r=>r.truck).length,0);
+  }`);
+  console.log('PASS container port, warehouses, trucks and shops');
+  // Every HTML file is a floor in one of two buildings, wherever it came from.
+  run(`{
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t));
+    for(let i=0;i<40;i++)put('docs/api/mod'+i+'.html','<html><head><meta name="generator" content="pdoc3 0.11">'+'\\n<p>x</p>'.repeat(900)+'</html>');
+    put('web/index.html','<div id=root></div>');put('reports/a.html','<p>a</p>');for(let i=0;i<30;i++)put('src/part'+i%4+'/f'+i+'.js','export const a=1;\\n'.repeat(240+i));
+    const world=cityPlan([...files.keys()],files),plan=world.islands[0].plan,frames=[{files}];checkAreas(plan,'pages');
+    assert.deepEqual(world.stacks.map(s=>[s.name,s.files.length]),[['Python docs',40],['Other pages',2]]);
+    let lots=buildLots(world,frames,0,false);const floors=lots.filter(l=>l.stack);
+    assert.equal(lots.length,files.size);assert.equal(floors.length,42);assert(lots.every(l=>isPage(l.path)===!!l.stack));
+    // A click finds the right page, and pages do not overlap.
+    const docs=floors.filter(l=>l.stack.name==='Python docs');
+    for(let i=0;i<docs.length;i++)for(let j=0;j<i;j++){const a=docs[i],b=docs[j];assert(a.floor!==b.floor||a.room[0]>=b.room[1]-.01||b.room[0]>=a.room[1]-.01||a.room[2]>=b.room[3]||b.room[2]>=a.room[3])}
+    const l=docs.find(l=>l.floor&&l.room[2]>0),face=[(l.room[0]+l.room[1])/2*l.sx,l.room[3]*l.sz],c=Math.cos(l.turn),q=Math.sin(l.turn);
+    const spots=[1,-1].map(k=>[l.x+face[0]*c-k*face[1]*q,(l.base+l.body)/2,l.z+k*face[0]*q+face[1]*c]);
+    assert(spots.some(mid=>{view.camera({az:-l.turn,el:0,dist:40,target:mid},0,0);const [u,v]=view.project(mid);return view.pick(u,v,docs)?.path===l.path}));
+    // One page changes, one goes and one arrives.
+    const next=new Map(files);next.delete('docs/api/mod3.html');next.set('docs/api/mod4.html',sourceFile('docs/api/mod4.html','new'));next.set('docs/api/zz.html',sourceFile('docs/api/zz.html','x'));
+    const spot=plan.address.get('html:Python docs');growCity(world,[...files.keys(),'docs/api/zz.html'],null);frames.push({files:next});
+    lots=buildLots(world,frames,1,false);const by=p=>lots.find(l=>l.path===p);
+    assert.equal(plan.address.get('html:Python docs'),spot);assert.equal(by('docs/api/zz.html').order,40);
+    assert.deepEqual(['docs/api/mod3.html','docs/api/mod4.html','docs/api/mod5.html','docs/api/zz.html'].map(p=>by(p).status),['deleted','changed','same','added']);
+    giveTitles(lots);assert(sceneMesh(lots,world,{changes:true}).buffer.every(Number.isFinite));
+    assert.deepEqual(lots.filter(l=>l.stack&&l.title).map(l=>l.title.join(' ')).sort(),['OTHER PAGES','PYTHON DOCS']);
+  }`);
+  assert.deepEqual(run("[titleOf('src/query/service.py'),titleOf('src/notes/index.ts'),titleOf('src/a/binderExport.ts'),titleOf('src/ingest/pipeline.py',true)].map(l=>l.join(' '))").join(), 'QUERY SERVICE,NOTES INDEX,BINDER EXPORT,INGEST PIPELINE');
+  // Code is always the tallest. Nothing else reaches the typical code building.
+  run(`{
+    const files=new Map(),put=(p,n,t='x')=>files.set(p,sourceFile(p,Array(n).fill(t).join('\\n')));
+    for(const [p,t] of Object.entries(shop))files.set(p,sourceFile(p,t));
+    for(let i=0;i<24;i++){put('server/lib/a'+i+'.js',60+i*30);put('web/src/b'+i+'.jsx',40+i*20)}
+    put('web/src/huge.css',9000);put('server/huge.html',9000);put('server/gen.py',9000,'# Code generated by protoc. DO NOT EDIT.');put('docs/tiny.py',3);
+    const links=connect(files),world=cityPlan([...files.keys()],files,links),lots=buildLots(world,[{files}],0,false,links),fix=fixtures(world,links);giveTitles(lots);
+    for(const isle of world.islands){
+      const own=lots.filter(l=>l.isle===isle),code=own.filter(l=>l.code).map(l=>l.body).sort((a,b)=>a-b),mid=code[Math.floor((code.length-1)/2)];
+      if(code.length>3)for(const l of own)if(!l.code)assert((l.stack?l.roof+(l.title?3.4:0):l.height)<=Math.max(4,mid*.81),l.path+' is above the code')
+    }
+    assert(lots.filter(l=>!l.code).length>=3&&lots.every(l=>l.code||l.stack||!l.title));
+    assert(fix.models.length&&fix.models.every(m=>m.height<=world.low+.01));
+    // Everything drawn without the files: streets, landmarks, port and far shore.
+    const list=outside(links,[{name:'db',image:'postgres:16',size:30,file:'compose.yaml'}]);placePorts(world,list);placeSheds(world,list);
+    const bare=sceneMesh([],world,{fixtures:{...fix,spans:[],docks:[],trunk:{...fix.trunk,rise:4}},ports:portsFor(world,list),sheds:shedsFor(world,list)});
+    let top=0;for(let i=1;i<bare.buffer.length;i+=STRIDE)top=Math.max(top,bare.buffer[i]);
+    const tall=Math.max(...lots.filter(l=>l.code).map(l=>l.body));assert(top<=world.low*1.35,'scenery at '+top+' over '+world.low);assert(top<tall)
+  }`);
+  // Length and what depends on a file both count, and neither moves its lot.
+  run(`{
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),lines=n=>'const x = 1;\\n'.repeat(n);
+    put('src/base/contracts.js',lines(60)+'export const a=1');put('src/base/plain.js',lines(61));put('src/base/long.js',lines(1900));put('src/base/hub.js',lines(900)+'export const b=1');
+    for(let i=0;i<40;i++)put('src/use'+i%5+'/f'+i+'.js',"import {a} from '../base/contracts.js';\\nimport {b} from '../base/hub.js';\\n"+lines(80));
+    for(let i=0;i<9;i++)put('tests/t'+i+'.test.js',"import '../src/base/plain.js';\\n");
+    const world=cityPlan([...files.keys()],files),lots=buildLots(world,[{files}],0,false),by=p=>lots.find(l=>l.path==='src/base/'+p+'.js');
+    assert.equal(by('contracts').weight.users,40);assert(!by('plain').weight?.users);
+    assert(by('contracts').body>by('plain').body*1.6&&by('contracts').body<by('hub').body);
+    assert(by('long').body>by('contracts').body);assert(by('long').sx/by('long').flat.sx<.85&&by('contracts').sx===by('contracts').flat.sx);
+    assert(by('contracts').grand&&!by('long').grand);
+    giveTitles(lots);assert(by('hub').title);
+    // The users go away. The building shrinks where it stands.
+    const alone=new Map([...files].filter(([p])=>!/use/.test(p)));weigh(world,alone,connect(alone));
+    const after=buildLots(world,[{files},{files:alone}],1,false).find(l=>l.path==='src/base/contracts.js');
+    assert(after.body<by('contracts').body&&after.x===by('contracts').x&&after.z===by('contracts').z);
+    assert(sceneMesh(lots,world,{}).buffer.every(Number.isFinite))
+  }`);
+  console.log('PASS HTML pages stacked, roof titles, size from length and use, code above everything else');
+  // Every bridge design draws cleanly at every size.
+  run(`{
+    const kinds=Object.entries(city.bridges).filter(([k])=>['read','write','stream'].includes(k)).flatMap(([,list])=>list);
+    assert.equal(new Set(kinds).size,kinds.length);
+    for(const style of kinds)for(const [far,width,rise] of [[60,3.4,9],[104,6,20],[190,9.6,31]]){
+      const m=new Mesh();spanMesh(m,{a:[0,0],b:[20,far],width,rise,style,lift:4,curve:5,api:{llm:true}});
+      assert(m.n>2000&&m.raw.subarray(0,m.n).every(Number.isFinite),style);
+      assert(city.bridges.paint[style].length>1,style);
+      for(let i=0;i<m.n;i+=STRIDE)assert(m.raw[i+1]>-4&&m.raw[i+1]<rise*1.5+12,style+' height');
+    }
+  }`);
+  console.log('PASS islands, bridges, landings, port, model island and growth');
+}
+check().catch(error => { console.error(error); process.exitCode = 1; });

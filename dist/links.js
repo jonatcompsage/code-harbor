@@ -1,0 +1,380 @@
+'use strict';
+// Finds how the parts of a project connect: API routes, the UI code that calls
+// them, the code behind them, language-model calls and reused files. Everything
+// here is lexical. It reads text, never runs it, and can miss or misread code.
+if(typeof module!=='undefined'&&module.exports&&typeof serviceFacts==='undefined')Object.assign(globalThis,require('./services.js'));
+const codeFile=/\.(?:py|[cm]?[jt]sx?|vue|svelte|astro|go|java|kt|rb|php|rs|cs|scala)$/i;
+const sideFile=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|migrations|backups?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p);
+const verbs='get|post|put|patch|delete';
+const modelPattern=/(?:\b(?:us|eu|ap|apac|global)\.)?\b(?:(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\.[a-z][a-z0-9]*[-.][a-z0-9][a-z0-9.\-]*(?::\d+)?|(?:claude|gpt|gemini|text-embedding|titan|nova|mixtral|command)-[a-z0-9][a-z0-9.\-]*)/g;
+const providers=[
+  ['Bedrock',/bedrock-runtime|BedrockRuntime|AnthropicBedrock|ChatBedrock|\.converse(?:_stream)?\(/],
+  ['Anthropic API',/\bimport anthropic\b|\bfrom anthropic import|@anthropic-ai\/sdk|api\.anthropic\.com/],
+  ['OpenAI API',/\bimport openai\b|\bfrom openai import|(?:from|require\()\s*["']openai["']|api\.openai\.com/],
+  ['Google AI',/google\.generativeai|\bfrom google import genai|@google\/(?:genai|generative-ai)/],
+  ['Ollama',/\bimport ollama\b|\bfrom ollama import|localhost:11434/]
+];
+
+// One file's facts. Cached on the file, so an edit re-reads only what changed.
+// The tool that wrote a file, if it says so near the top.
+function madeBy(path,text){
+  const head=text.slice(0,4000);
+  if(/\.html?$/i.test(path)){
+    const tag=/<meta\b[^>]*\bname=["']generator["'][^>]*>/i.exec(head)?.[0],name=tag&&/content=["']\s*([A-Za-z][\w.+-]*(?: [A-Z][\w.+-]*)?)/.exec(tag)?.[1];
+    if(name)return name;
+    const note=/<!--[^>]*\bgenerated (?:by|with|using) (?:the )?([A-Za-z][\w.+-]*)/i.exec(head);if(note)return note[1];
+    return /class=["'][^"']*\b(?:sphinxsidebar|jsdoc|tsd-page-title|rustdoc|javadoc)\b/.test(head)?'a docs tool':''
+  }
+  const line=head.slice(0,900).split('\n').find(l=>/^\s*(?:#|\/\/|\/?\*|--|;|<!--)/.test(l)&&/@generated\b|\bcode generated\b|\b(?:auto-?)?generated (?:by|from|with)\b|\bdo not edit\b/i.test(l));
+  return line?/generated (?:by|from|with) (?:the )?([\w@/.-]*\w)/i.exec(line)?.[1]||'a tool':''
+}
+function factsOf(path,file){
+  if(file.facts)return file.facts;
+  const text=file.text,code=codeFile.test(path),side=sideFile(path);
+  const facts={side,routes:[],mounts:[],prefix:new Map(),imports:new Map(),packages:[],defs:new Map(),made:madeBy(path,text),calls:[],models:[],providers:[],services:[],ui:false,entry:false,lines:null};
+  file.facts=facts;
+  if(/\.(?:py|[cm]?[jt]sx?|vue|svelte|astro|css|scss|go|java|kt|rb|php|sh)$/i.test(path)&&text.length<400000){
+    const lines=text.split('\n').map(l=>l.trim()).filter(l=>l.length>18&&!/^(?:#|\/\/|\*|\/\*|import\b|from\b)/.test(l));
+    if(lines.length>=8)facts.lines=new Set(lines);
+  }
+  if(/(?:^|\/)index\.html$/i.test(path))facts.entry=/<script[^>]+type=["']module["']|id=["'](?:root|app)["']/i.test(text);
+  if(/\.sh$/i.test(path))facts.services=serviceFacts(path,text,[],[]);
+  if(!code||text.length>1500000)return facts;
+  const py=/\.py$/i.test(path),js=/\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/i.test(path);
+  facts.ui=/\.(?:tsx|jsx|vue|svelte|astro)$/i.test(path)||js&&/from\s+["'](?:react-dom|react|vue|svelte|@angular\/core|solid-js)/.test(text);
+  if(js&&/createRoot\(|hydrateRoot\(|createApp\(|ReactDOM\.render/.test(text)&&!side)facts.entry=true;
+  let starts;
+  const lineAt=i=>{
+    if(!starts){starts=[0];for(let j=text.indexOf('\n');j>=0;j=text.indexOf('\n',j+1))starts.push(j+1)}
+    let lo=0,hi=starts.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(starts[mid]<=i)lo=mid;else hi=mid}return lo+1
+  };
+  // Imports, by the local name they introduce.
+  const bring=(name,spec,member)=>{if(name)facts.imports.set(name,{spec,member})};
+  if(py){
+    for(const m of text.matchAll(/^[ \t]*from[ \t]+([.\w]+)[ \t]+import[ \t]+(\([^)]*\)|[^\n#]+)/gm))
+      for(const part of m[2].replace(/[()]|#.*$/gm,' ').split(',')){
+        const [name,alias]=part.trim().split(/\s+as\s+/);bring(alias||name,m[1],name)
+      }
+    for(const m of text.matchAll(/^[ \t]*import[ \t]+([\w.]+)(?:[ \t]+as[ \t]+(\w+))?/gm))bring(m[2]||m[1].split('.').pop(),m[1],null);
+  }else if(js){
+    const names=(list,spec)=>{
+      const inner=/\{([^}]*)\}/.exec(list),outer=list.replace(/\{[^}]*\}/,'');
+      for(const part of outer.split(',')){const t=part.trim();if(t)bring(t.replace(/^\*\s+as\s+/,''),spec,t.startsWith('*')?null:'default')}
+      if(inner)for(const part of inner[1].split(',')){const [name,alias]=part.trim().replace(/^type\s+/,'').split(/\s+as\s+|\s*:\s*/);bring(alias||name,spec,name)}
+    };
+    for(const m of text.matchAll(/\b(?:import|export)\s+(?:type\s+)?([\w$*{},\s]+?)\s+from\s*["']([^"']+)["']/g))names(m[1],m[2]);
+    for(const m of text.matchAll(/\b(?:const|let|var)\s+(\{[^}]*\}|\w+)\s*=\s*(?:await\s+)?(?:require|import)\(\s*["']([^"']+)["']/g))names(m[1],m[2]);
+  }
+  if(/\.go$/.test(path))for(const m of text.matchAll(/^\s*(?:import\s+)?(?:[\w.]+\s+)?"([\w.\-]+(?:\/[\w.\-]+)+)"\s*$/gm))facts.packages.push(m[1]);
+  // Top-level definitions and the names each one mentions.
+  const starters=[...text.matchAll(py?/^(?:async[ \t]+)?(?:def|class)[ \t]+(\w+)/gm:/^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|func(?:\s+\([^)]*\))?|fn)\s+(\w+)/gm)];
+  starters.forEach((m,i)=>{
+    let body=text.slice(m.index,starters[i+1]?.index??text.length);
+    // Decorators above the next definition belong to it.
+    if(py)body=body.replace(/\n@[\s\S]*$/,'');
+    const names=new Set(facts.defs.get(m[1]));
+    for(const t of body.matchAll(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?/g))names.add(t[0]);
+    facts.defs.set(m[1],names)
+  });
+  facts.services=serviceFacts(path,text,[...new Set([...[...facts.imports.values()].map(i=>i.spec),...facts.packages,...Array.from(text.matchAll(/\brequire\(\s*["']([^"']+)/g),m=>m[1])])],starters.map((m,i)=>({name:m[1],start:m.index,end:starters[i+1]?.index??-1})));
+  if(!side)readRoutes(path,text,facts,{py,js,lineAt});
+  if(js&&!side){
+    for(const m of text.matchAll(/(["'`])((?:https?:\/\/[^\/"'`\s]+|\$\{[^}]*\})?(\/[\w\-][^"'`\s?]*))/g)){
+      const before=text.slice(Math.max(0,m.index-90),m.index);
+      facts.calls.push({url:m[3],line:lineAt(m.index),call:/\b(?:get|post|put|patch|del|delete|fetch|request|axios|EventSource|WebSocket|sendBeacon|useSWR|ky|http|client|url)\w*\b[^;{}]*$/i.test(before)})
+    }
+  }
+  if(!side){
+    for(const [name,test] of providers){const m=test.exec(text);if(m){facts.providers.push(name);facts.providerLine??=lineAt(m.index)}}
+    for(const m of text.matchAll(modelPattern)){
+      if(!/\d/.test(m[0]))continue;
+      const from=text.lastIndexOf('\n',m.index)+1,before=text.slice(from,m.index);
+      const comment=/^\s*(?:#|\/\/|\*)|\s#\s|\s\/\/\s/.test(before);
+      const role=comment?null:/([A-Za-z_][\w-]*)["']?\s*(?::[^="'`]*)?[:=]\s*(?:[\w.]+\(\s*)?["'`]$/.exec(before)?.[1]||null;
+      // A model named beside another model is an alias or a price entry, not a job.
+      facts.models.push({id:m[0].replace(/[.\-:]+$/,''),line:lineAt(m.index),role:role&&!/-\d|^placeholder$/i.test(role)?role:null})
+    }
+  }
+  return facts
+}
+
+function readRoutes(path,text,facts,{py,js,lineAt}){
+  const add=(method,url,index,handler,router)=>facts.routes.push({method:method.toUpperCase(),url,line:lineAt(index),handler,router,
+    stream:method.toLowerCase()==='websocket'||method.toLowerCase()==='ws'});
+  if(py){
+    for(const m of text.matchAll(/^(\w+)\s*=\s*(?:\w+\.)?(?:APIRouter|Blueprint)\(([^)]*)\)/gm))facts.prefix.set(m[1],/prefix\s*=\s*["']([^"']*)/.exec(m[2])?.[1]||'');
+    for(const m of text.matchAll(/^[ \t]*@(\w+)\.(get|post|put|patch|delete|websocket|route|api_route)\(\s*(?:path\s*=\s*)?[rf]?(["'])([^"']*)\3/gm)){
+      const rest=text.slice(m.index,m.index+4000),handler=/\n[ \t]*(?:async[ \t]+)?def[ \t]+(\w+)/.exec(rest);
+      const methods=/route$/.test(m[2])?/methods\s*=\s*[\[(]([^\])]*)/.exec(rest.slice(0,handler?.index))?.[1].match(/\w+/g)||['GET']:[m[2]];
+      for(const verb of methods)add(verb,m[4],m.index,handler?.[1],m[1]);
+      const next=text.slice(m.index+(handler?.index||0),m.index+(handler?.index||0)+6000).split(/\n(?=@|def |async def |class )/)[handler?1:0]||'';
+      if(/StreamingResponse|EventSourceResponse|text\/event-stream/.test(next))facts.routes.at(-1).stream=true;
+    }
+    for(const m of text.matchAll(/\b(?:include_router|register_blueprint)\(\s*(\w+)([^)]*)/g))facts.mounts.push({name:m[1],prefix:/prefix\s*=\s*["']([^"']*)/.exec(m[2])?.[1]||''});
+  }else if(js){
+    const page=/(?:^|\/)app\/(.*)\/route\.[cm]?[jt]s$/.exec(path)||/(?:^|\/)(?:src\/)?pages\/(api\/.*)\.[cm]?[jt]s$/.exec(path);
+    if(page){
+      const url='/'+page[1].split('/').filter(s=>!/^\(.*\)$/.test(s)&&s!=='index').map(s=>s.replace(/^\[+(?:\.\.\.)?(\w+)\]+$/,'{$1}')).join('/');
+      const found=[...text.matchAll(/\bexport\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b/g)];
+      if(found.length)for(const m of found)add(m[1],url,m.index,m[1]);
+      else if(/pages\/api\//.test(path))add('ANY',url,0,'default');
+      if(/text\/event-stream|ReadableStream/.test(text))for(const r of facts.routes)r.stream=true
+    }
+    if(!facts.ui&&/\b(?:express|fastify|hono|koa|polka|elysia)\b/i.test(text)||/\bRouter\(\s*\)/.test(text)){
+      const found=[...text.matchAll(new RegExp('\\b(\\w+)\\.('+verbs+'|all|ws)\\(\\s*(["\'`])(\\/[^"\'`]*)\\3\\s*,','g'))].filter(m=>!/^(?:axios|http|https|client|request|supertest|ky|fetcher)$/i.test(m[1]));
+      found.forEach((m,i)=>{
+        const name=' route '+i,body=text.slice(m.index,Math.min(found[i+1]?.index??text.length,m.index+6000));
+        // The router itself leads to every other route, so leave it out.
+        facts.defs.set(name,new Set(Array.from(body.matchAll(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?/g),t=>t[0]).filter(t=>t.split('.')[0]!==m[1])));
+        add(m[2]==='all'?'ANY':m[2],m[4],m.index,name,m[1]);
+        if(/text\/event-stream/.test(body))facts.routes.at(-1).stream=true
+      })
+    }
+    for(const m of text.matchAll(/\.(?:use|route|register)\(\s*(["'`])(\/[^"'`]*)\1\s*,[^;\n]*?(\w+)\s*\)/g))facts.mounts.push({name:m[3],prefix:m[2]});
+  }
+  if(/@(?:Rest)?Controller\b/.test(text)){
+    const base=/@(?:Controller|RequestMapping)\(\s*(?:\w+\s*=\s*)?["'`]([^"'`]*)/.exec(text)?.[1]||'';
+    for(const m of text.matchAll(/@(Get|Post|Put|Patch|Delete)(?:Mapping)?\(\s*(?:(?:value|path)\s*=\s*)?(?:["'`]([^"'`]*))?/g))add(m[1],'/'+[base,m[2]||''].join('/'),m.index)
+  }
+  if(/\.go$/.test(path)){
+    for(const m of text.matchAll(/\b\w+\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete|HandleFunc|Handle)\(\s*"(?:(GET|POST|PUT|PATCH|DELETE) )?(\/[^"]*)"\s*,\s*([\w.]*)/g))
+      add(m[2]||(/^Handle/.test(m[1])?'ANY':m[1]),m[3],m.index,m[4].split('.').pop())
+  }
+}
+
+// "/api/v1/graph/edges" belongs to the "graph" API.
+function apiKey(url){
+  const parts=url.split('/').filter(Boolean);let base=0;
+  while(base<parts.length&&/^(?:api|rest|v\d+)$/i.test(parts[base]))base++;
+  const key=parts[base];
+  return {key:key&&/^[\w][\w.\-]*$/.test(key)?key.toLowerCase():'',based:base>0}
+}
+
+// Resolves an import to a mapped file.
+function resolver(files){
+  const tails=new Map();
+  for(const path of files.keys()){
+    if(!/\.py$/.test(path))continue;
+    const parts=path.replace(/(?:\/__init__)?\.py$/,'').split('/');
+    for(let i=0;i<parts.length;i++){
+      const tail=parts.slice(i).join('/');
+      if(!tails.has(tail))tails.set(tail,[]);
+      tails.get(tail).push(path)
+    }
+  }
+  const shared=(a,b)=>{let i=0;while(i<a.length&&a[i]===b[i])i++;return i};
+  const near=(list,from)=>list?.reduce((a,b)=>shared(b,from)>shared(a,from)?b:a);
+  const endings=['','.ts','.tsx','.js','.jsx','.mjs','.cjs','.vue','.svelte','/index.ts','/index.tsx','/index.js','/index.jsx'];
+  const script=base=>{for(const stem of [base,base.replace(/\.[cm]?jsx?$/,'')])for(const end of endings)if(files.has(stem+end))return stem+end};
+  const walk=(from,rest)=>{const out=from.split('/').slice(0,-1);for(const p of rest.split('/'))if(p==='..')out.pop();else if(p&&p!=='.')out.push(p);return out.join('/')};
+  return (from,{spec,member})=>{
+    if(/\.py$/.test(from)){
+      const dots=/^\.*/.exec(spec)[0].length;
+      let stem=spec.slice(dots).replace(/\./g,'/');
+      if(dots){const here=from.split('/').slice(0,-dots);stem=[...here,stem].filter(Boolean).join('/')}
+      const inner=member&&near(tails.get(stem+'/'+member),from);
+      if(inner)return {path:inner,member:null};
+      const path=near(tails.get(stem),from);
+      return path&&(dots||stem.includes('/')||shared(path,from)>0)?{path,member}:null
+    }
+    let path;
+    if(spec.startsWith('.'))path=script(walk(from,spec));
+    else if(/^[@~]\//.test(spec)){
+      const parts=from.split('/');
+      for(let i=parts.length-1;i>=0&&!path;i--)path=script([...parts.slice(0,i),'src',spec.slice(2)].join('/'))||script([...parts.slice(0,i),spec.slice(2)].join('/'))
+    }
+    return path?{path,member}:null
+  }
+}
+
+// Folders that hold a user interface apart from the server. Each one that has
+// its own page or mount point is an app of its own.
+function uiRoots(files,facts){
+  const served=new Set(),dirs=new Set(),above=p=>{const out=[];for(let i=p.lastIndexOf('/');i>0;i=p.lastIndexOf('/',i-1))out.push(p.slice(0,i));return out};
+  for(const [path,f] of facts)if(f.routes.length||f.providers.length&&!f.ui)for(const d of above(path))served.add(d);
+  const roots=new Map();
+  for(const [path,f] of facts){
+    if(!f.ui||f.side||f.routes.length)continue;
+    const free=above(path).filter(d=>!served.has(d));
+    const root=free.at(-1);
+    if(root)roots.set(root,(roots.get(root)||0)+1)
+  }
+  // Stay out of folders that merely hold a stray component.
+  const total=[...roots.values()].reduce((a,b)=>a+b,0);
+  for(const [root,n] of roots)if(n<2&&total>4)roots.delete(root);
+  const own=[],rest=[];
+  for(const root of roots.keys()){
+    const entry=[...facts].some(([p,f])=>f.entry&&p.startsWith(root+'/'));
+    (entry?own:rest).push(root)
+  }
+  const apps=own.map(root=>({name:root.split('/').pop(),roots:[root]}));
+  if(rest.length){if(apps.length)apps[0].roots.push(...rest);else apps.push({name:rest.length===1?rest[0].split('/').pop():'UI',roots:rest})}
+  return apps
+}
+
+const modelName=id=>{
+  const bare=id.replace(/^(?:us|eu|ap|apac|global)\./,'').replace(/^(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\./,'');
+  const key=(/^claude/.test(bare)?bare.replace(/-v\d+(?::\d+)?$/,''):bare.replace(/:\d+$/,'')).replace(/-20\d{6}.*$/,'');
+  const words=key.split('-'),out=[];
+  for(const w of words){
+    if(/^\d+$/.test(w)&&/^\d+$/.test(out.at(-1)||''))out[out.length-1]+='.'+w;
+    else out.push(/^\d|^v\d/.test(w)?w:w==='gpt'?'GPT':w[0].toUpperCase()+w.slice(1))
+  }
+  const kind=/embed/.test(key)?'embed':(/opus|fable|sonnet|haiku/.exec(key)||['other'])[0];
+  return {key,name:out.join(' ').replace(/^GPT /,'GPT-'),kind,major:Number(/(?:^|-)v?(\d+)/.exec(key)?.[1])||1}
+};
+
+function connect(files,known){
+  const facts=new Map();
+  for(const [path,file] of files)facts.set(path,factsOf(path,file));
+  const resolve=resolver(files),targets=new Map();
+  for(const [path,f] of facts){
+    const found=new Map();
+    for(const [name,item] of f.imports){const hit=resolve(path,item);if(hit&&hit.path!==path)found.set(name,hit)}
+    targets.set(path,found)
+  }
+  // Which files each file imports. A Go import names a folder, so any file in it will do.
+  const uses=new Map(),goFolders=new Map();
+  for(const path of files.keys())if(/\.go$/.test(path)&&!/_test\.go$/.test(path)&&path.includes('/')&&!goFolders.has(path.slice(0,path.lastIndexOf('/'))))goFolders.set(path.slice(0,path.lastIndexOf('/')),path);
+  for(const [path,f] of facts){
+    const to=new Set([...targets.get(path).values()].map(t=>t.path));
+    for(const spec of f.packages){
+      const parts=spec.split('/');let hit;
+      for(let i=0;i<parts.length&&!hit;i++){const tail=parts.slice(i).join('/');for(const [dir,file] of goFolders)if(dir===tail||dir.endsWith('/'+tail)){hit=file;break}}
+      if(hit&&hit!==path)to.add(hit)
+    }
+    uses.set(path,to)
+  }
+  const apps=known||uiRoots(files,facts);
+  const home=path=>apps.findIndex(a=>a.roots.some(r=>path.startsWith(r+'/')));
+
+  // Routers mounted under a prefix in another file.
+  const mounted=new Map();
+  for(const [path,f] of facts)for(const {name,prefix} of f.mounts){
+    const hit=targets.get(path).get(name);
+    if(prefix&&hit)mounted.set(hit.path,prefix)
+  }
+  const apis=new Map();
+  for(const [path,f] of facts){
+    if(home(path)>=0)continue;
+    for(const r of f.routes){
+      const url=('/'+[mounted.get(path)||'',f.prefix.get(r.router)||'',r.url].join('/')).replace(/\/+/g,'/').replace(/(.)\/$/,'$1');
+      const key=apiKey(url).key||'root';
+      if(!apis.has(key))apis.set(key,{key,endpoints:[],servers:new Map(),callers:new Map(),depth:0,reach:new Set()});
+      const api=apis.get(key);
+      api.endpoints.push({method:r.method,url,path,line:r.line,stream:r.stream,handler:r.handler});
+      api.servers.set(path,(api.servers.get(path)||0)+1)
+    }
+  }
+  for(const [path,f] of facts){
+    if(home(path)<0&&apps.length)continue;
+    if(f.side||f.routes.length)continue;
+    for(const c of f.calls){
+      const {key,based}=apiKey(c.url.replace(/\$\{.*$/,''));
+      const api=key&&apis.get(key);
+      if(api&&(based||c.call))api.callers.set(path,[...(api.callers.get(path)||[]),c.line])
+    }
+  }
+
+  // Models and the calls that reach them.
+  const gateways=[],names={},models=new Map();
+  for(const [path,f] of facts){
+    if(home(path)>=0)continue;
+    if(f.providers.length){gateways.push(path);for(const p of f.providers)names[p]=(names[p]||0)+1}
+    for(const m of f.models){
+      const info=modelName(m.id);
+      if(!models.has(info.key))models.set(info.key,{...info,id:m.id,uses:[],roles:new Set(),callers:new Set()});
+      const model=models.get(info.key);
+      if(m.id.length>model.id.length)model.id=m.id;
+      model.uses.push({path,line:m.line,role:m.role});
+      if(m.role)model.roles.add(m.role)
+    }
+  }
+  const callers=new Set();
+  for(const [path,found] of targets)if(!facts.get(path).side&&home(path)<0&&[...found.values()].some(t=>gateways.includes(t.path)))callers.add(path);
+  for(const model of models.values())for(const role of model.roles){
+    if(role.length<6)continue;
+    for(const [path,f] of facts)if(!f.side&&home(path)<0&&!model.uses.some(u=>u.path===path))
+      for(const names of f.defs.values())if(names.has(role)||names.has('settings.'+role)||[...names].some(n=>n.endsWith('.'+role))){model.callers.add(path);break}
+  }
+
+  // Go files in one folder share names without importing them.
+  const packages=new Map(),folder=p=>p.slice(0,Math.max(0,p.lastIndexOf('/')));
+  for(const [path,f] of facts)if(/\.go$/.test(path)&&!f.side){
+    if(!packages.has(folder(path)))packages.set(folder(path),new Map());
+    for(const def of f.defs.keys())packages.get(folder(path)).set(def,path)
+  }
+  const byName=new Map([...packages].map(([dir,defs])=>[dir.split('/').pop(),defs]));
+
+  // Follow each endpoint through the code behind it, counting a layer whenever
+  // the trail enters a new file.
+  const trails=new Map();
+  const step=(node)=>{
+    const id=node.join('#');
+    if(trails.has(id))return trails.get(id);
+    const [path,def]=node,f=facts.get(path),out=[];trails.set(id,out);
+    for(const token of f.defs.get(def)||[]){
+      const [head,tail]=token.split('.');
+      if(!tail&&head!==def&&f.defs.has(head)){out.push([path,head]);continue}
+      const hit=targets.get(path).get(head);
+      if(hit){const inner=facts.get(hit.path).defs,name=hit.member??tail;out.push([hit.path,inner.has(name)?name:''])}
+      else if(tail&&f.defs.has(head)&&head!==def)out.push([path,head]);
+      else if(/\.go$/.test(path)){
+        const other=tail?byName.get(head)?.get(tail):packages.get(folder(path))?.get(head);
+        if(other&&other!==path)out.push([other,tail||head]);
+        else if(tail&&packages.get(folder(path))?.has(tail)&&tail!==def)out.push([packages.get(folder(path)).get(tail),tail])
+      }
+    }
+    return out
+  };
+  for(const api of apis.values()){
+    let layer=api.endpoints.filter(e=>e.handler).map(e=>[packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler]);
+    const seen=new Map(layer.map(n=>[n.join('#'),0]));
+    for(let level=0;layer.length&&level<40;level++){
+      const next=[];
+      for(let i=0;i<layer.length;i++)for(const n of step(layer[i])){
+        const id=n.join('#');
+        if(seen.has(id))continue;
+        seen.set(id,level);
+        if(n[0]===layer[i][0])layer.push(n);else{next.push(n);if(!api.servers.has(n[0])){api.reach.add(n[0])}}
+      }
+      if(next.length)api.depth=level+1;
+      layer=next
+    }
+    api.llm=gateways.some(g=>api.reach.has(g));
+    api.reads=api.endpoints.filter(e=>e.method==='GET').length;
+    api.writes=api.endpoints.length-api.reads;
+    api.kind=api.endpoints.some(e=>e.stream)?'stream':api.writes?'write':'read';
+    api.endpoints.sort((a,b)=>a.url.localeCompare(b.url)||a.method.localeCompare(b.method))
+  }
+
+  // Files that are mostly the same text are one design built more than once.
+  const holders=new Map(),pairs=new Map(),twins=new Map();
+  for(const [path,f] of facts)if(f.lines)for(const line of f.lines){if(!holders.has(line))holders.set(line,[]);holders.get(line).push(path)}
+  for(const list of holders.values()){
+    if(list.length<2||list.length>8)continue;
+    for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const k=list[i]+'\n'+list[j];pairs.set(k,(pairs.get(k)||0)+1)}
+  }
+  for(const [k,n] of pairs){
+    const [a,b]=k.split('\n');
+    const sizes=[facts.get(a).lines.size,facts.get(b).lines.size];
+    if(n<8||n/Math.min(...sizes)<.8||n/Math.max(...sizes)<.3)continue;
+    const group=twins.get(a)||twins.get(b)||new Set();
+    for(const p of [a,b]){group.add(p);twins.set(p,group)}
+  }
+  // Code imported from another island is modeled again where it is used.
+  const copies=[];
+  for(const [path,found] of targets)if(!facts.get(path).side)for(const {path:to} of found.values()){
+    const at=home(path);
+    if(at!==home(to)&&!copies.some(c=>c.path===to&&c.app===at))copies.push({path:to,app:at})
+  }
+  const provider=Object.entries(names).sort((a,b)=>b[1]-a[1]||providers.findIndex(p=>p[0]===a[0])-providers.findIndex(p=>p[0]===b[0])).slice(0,2).map(p=>p[0]).join(' + ');
+  // Ignore a provider that is only mentioned, with no caller and no model set.
+  const llm=provider&&(callers.size||[...models.values()].some(m=>m.roles.size))?{provider,gateways,callers:[...callers],models:[...models.values()].sort((a,b)=>b.roles.size-a.roles.size||a.key.localeCompare(b.key))}:null;
+  return {
+    apps,home,twins,copies,uses,llm,services:serviceMap(files,facts,targets,llm),
+    apis:[...apis.values()].sort((a,b)=>b.endpoints.length-a.endpoints.length||a.key.localeCompare(b.key))
+  }
+}
+
+if(typeof module!=='undefined'&&module.exports)module.exports={connect,factsOf,madeBy,apiKey,modelName};
