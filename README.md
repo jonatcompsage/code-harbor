@@ -11,36 +11,95 @@ Code Harbor draws a folder of source code as a 3D city, in the style of New York
 
 *The built-in demo, a small made-up store.*
 
-It runs on your own computer and only reads your files. There is nothing to build or install, and no account or API key.
+It runs on your own computer, only reads your files, and needs no account or API key.
 
-## Run it
+## Quick start
 
-**You need** [Node.js](https://nodejs.org) 18.17 or newer (check with `node --version`), Git, and a modern browser such as Chrome.
-
-**1. Get the code.** The repository is private, so sign in to GitHub with an account that has access.
+Get the code. The repository is private, so sign in to GitHub with an account that has access.
 
 ```sh
 git clone https://github.com/jonatcompsage/code-harbor.git
 cd code-harbor
 ```
 
-**2. Start it on a project.** Put the path of any source folder in the quotes.
+Then use either command, with the path of any source folder in the quotes.
+
+**With Node.js** (18.17 or newer, and Git):
 
 ```sh
 node start.cjs "/path/to/your/project"
 ```
 
-**3. Explore.** The map opens in your browser. If it doesn't, open the `http://127.0.0.1:…` address printed in the terminal. Drag to turn the city, scroll to zoom, and click a building to see its code.
-
-**4. Stop it** with Ctrl+C in the terminal. The address is new each time you start it, so an old tab stops working.
-
-No project at hand? Map Code Harbor itself:
+**With Docker** (no Node.js needed):
 
 ```sh
-node start.cjs dist
+docker build -t code-harbor .
+docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
+```
+
+Open the `http://127.0.0.1:…` address it prints. Node.js opens it for you. Press Ctrl+C to stop.
+
+## Run it with Node.js
+
+Check your version with `node --version`. There is nothing to build or install.
+
+```sh
+node start.cjs "/path/to/your/project"
+```
+
+The map opens in your browser. Drag to turn the city, scroll to zoom, and click a building to see its code. The address is new each time you start it, so an old tab stops working.
+
+No project at hand? Map Code Harbor itself with `node start.cjs dist`.
+
+## Run it with Docker
+
+Start [Docker](https://docs.docker.com/get-docker/) first. The image holds Node.js, Git and Code Harbor, and is about 180 MB.
+
+**Build the image once,** in the folder with the code. Do it again after you update the code.
+
+```sh
+docker build -t code-harbor .
+```
+
+**Run it on any project,** and open the address it prints:
+
+```sh
+docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
+```
+
+- **On Windows,** write the path like `C:\Users\Alex\store`.
+- **To add options,** put them after the folder: `code-harbor /project --history 5`.
+- **If port 7070 is taken,** change all three numbers: `-p 127.0.0.1:8000:8000` and `code-harbor /project --port 8000`.
+- The map calls the project "project" when it is started this way.
+
+**On a Mac or Linux, one command does both,** keeps the project's name and opens the browser:
+
+```sh
+./harbor.sh "/path/to/your/project"
+```
+
+Options go at the end, such as `--history 5`. If port 7070 is taken, choose another: `PORT=8000 ./harbor.sh "/path/to/your/project"`.
+
+Press Ctrl+C to stop. Your project is mounted read-only, so Code Harbor can't change it, and `127.0.0.1` means that only your computer can open the map. Keep that part of the command.
+
+### Take it to a computer without the code
+
+Pack everything into one file:
+
+```sh
+./bundle.sh
+```
+
+This writes two files of about 70 MB to `bundles/`: `code-harbor-amd64.tar.gz` for Windows, Linux and Intel Macs, and `code-harbor-arm64.tar.gz` for Apple silicon Macs. Copy the right one over. That computer needs only Docker:
+
+```sh
+docker load -i code-harbor-amd64.tar.gz
+docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
 ```
 
 ## More ways to run it
+
+These use Node.js. `--history` and `--max-files` work with Docker too.
 
 If the project uses Git, add up to ten recent commits to the timeline.
 
@@ -61,6 +120,7 @@ To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absol
 | `--history 5` | Put up to 10 recent commits on the timeline |
 | `--max-files 1500` | Map more than the default 480 files, up to 3000 |
 | `--activity counts.json` | Show reported traffic and retired files |
+| `--port 7070` | Use the same port every time, instead of a free one |
 | `--no-open` | Print the address without opening a browser |
 
 Keep the printed address private. Save a file in your editor and wait about five seconds: the Activity panel shows the change.
@@ -192,11 +252,12 @@ Open `dist/index.html` in a modern browser to try the demo. Use Watch folder whe
 
 ## Verify or modify
 
-Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--no-open`, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, and size that counts use as well as length are additions to that specification.
+Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, and size that counts use as well as length are additions to that specification.
 
 ## Troubleshooting
 
 - **No supported source files** — Choose a source folder directly. Common build and dependency directories are skipped when nested.
+- **Docker can't read the Git project** — Mount the top folder of the checkout. A linked Git worktree keeps its history in another folder, so use Node.js for it.
 - **No commits yet** — Omit `--history` until the checkout has a commit. Restart the command to load newer commits.
 - **Page shows Monitoring paused** — Confirm that the folder and optional JSON file are readable and your command is still running. Choose Resume monitoring. Restarting the launcher creates a new URL.
 - **Missing coverage** — Check the `SF:` entries against selected relative paths. Historical commits do not load past reports.

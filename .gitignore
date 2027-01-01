@@ -12,3 +12,6 @@ node_modules/
 .brkey
 *.pem
 *.key
+
+# Files made by bundle.sh
+/bundles/
