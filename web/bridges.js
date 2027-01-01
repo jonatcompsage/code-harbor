@@ -10,6 +10,7 @@ function shifted(m,dx,dz,make){const start=m.n;make();if(dx||dz)m.turn(start,dx,
 // The line of a bridge from shore to shore, as [x, z, height]. It rises toward
 // the middle and may swing a little to one side.
 function spanPoint(s,t){
+  if(s.land)return landPoint(s,t);
   const {a,b}=s,u=b[0]-a[0],v=b[1]-a[1],L=Math.hypot(u,v)||1,q=4*t*(1-t),off=(s.curve||0)*q;
   return [a[0]+u*t-v/L*off,a[1]+v*t+u/L*off,(s.lift||0)*Math.min(1,q*1.25)**.8]
 }

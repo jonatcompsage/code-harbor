@@ -66,12 +66,13 @@ function parseCoverage(text,files){
   }
   return map;
 }
-// Defaults for one snapshot. Every other budget grows in step with the files.
-const snapshotLimits={files:480,bytes:18e6},mostFiles=3000,largestFile=650000;
+// How much one snapshot may hold. Every other budget grows in step with the files.
+const mostFiles=3000,largestFile=650000;
 function limitsFor(files){
-  const scale=Math.max(1,files/snapshotLimits.files);
-  return {files,bytes:Math.round(snapshotLimits.bytes*scale),historyBytes:Math.round(Math.min(40e6*scale,150e6)),historyPaths:Math.round(720*scale)}
+  const scale=Math.max(1,files/480);
+  return {files,bytes:Math.round(18e6*scale),historyBytes:Math.round(Math.min(40e6*scale,150e6)),historyPaths:Math.round(720*scale)}
 }
+const snapshotLimits=limitsFor(500);
 // When not everything fits, code comes before tests, and tests before pages and
 // examples. Only the path counts, so the choice stays the same as files change.
 function byWorth(a,b){

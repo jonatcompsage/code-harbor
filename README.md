@@ -1,55 +1,57 @@
 # Code Harbor
 
-Code Harbor draws source code as a 3D city, in the style of New York, a dark Gotham, a steampunk city or a cyberpunk one, so you can see how a project is put together.
+Code Harbor draws source code as a 3D city, in the style of New York, a dark Gotham, a steampunk city or a cyberpunk one, so you can see how a project is put together. Folders are boroughs, files are buildings, and the city changes as the code does.
 
 **[See it live](https://jonatcompsage.github.io/code-harbor/)**, drawing its own source code.
 
-- **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
-- **The shape of a building shows what its code is built from:** threads, classes, data models, queries, caches, functional code and more.
-- **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
-- **Bridges are the API** between the server and each web app. Docker containers are ships in the port.
-- **Use a folder on your computer or a public GitHub repository.** GitHub needs no server and no sign-in: the page reads it by itself.
-- **The city is live.** Save a file or push a commit, and its building shakes and changes. Delete a file and its building is demolished.
-- **Play the whole project as a timelapse,** built from nothing or taken down again.
-- **Click a building** to read its source, compare saved edits and go back through its Git history.
-
 ![Code Harbor's own source code in New York](docs/new-york.jpg)
 
-![The same code in Gotham](docs/gotham.jpg)
+*Code Harbor drawing itself. There is also a [dark Gotham](docs/gotham.jpg).*
 
-*Code Harbor drawing itself. The page opens with this until you choose a project.*
+## What it's good for
 
-It only reads your files, and needs no account or API key. Source from your computer never leaves it.
+- **Getting to know a project.** See its main parts, its largest files and what everything depends on, before you read any code.
+- **Seeing how it connects.** Bridges are its APIs, the targets of an Xcode project are islands, and ships, warehouses and islands are the containers, databases and AI models it uses.
+- **Watching work happen.** Save a file or push a commit, and its building changes. This also works while an AI agent writes the code.
+- **Telling its story.** Play the project as a timelapse, from the first file to today, or take it down again.
+- **Reading and comparing code.** Click a building for its source, its changes and its Git history.
 
-## Quick start
+It only reads your files. It never runs or changes them, and source from your computer never leaves it. You need no account or API key.
 
-**In the browser only.** Open `web/index.html`, choose **Open project** and paste the address of a public GitHub repository. Nothing has to be installed or running. See [In the browser only](#in-the-browser-only).
+## Install
 
-**With live updates from a folder on your computer.** Get the code.
+There is nothing to build or install for the browser or Node.js. Get the code:
 
 ```sh
 git clone https://github.com/jonatcompsage/code-harbor.git
 cd code-harbor
 ```
 
-Then use either command, with the path of any source folder in the quotes.
+| To run it | You need |
+| --- | --- |
+| In the browser | A current browser. For a public GitHub repository, you don't even need the code: use the [live page](https://jonatcompsage.github.io/code-harbor/) |
+| With Node.js | Node.js 18.17 or newer, and Git |
+| With Docker | Docker. Build the image once: `docker build -t code-harbor .` |
 
-**With Node.js** (18.17 or newer, and Git):
+## Run it
+
+**In the browser.** Open the [live page](https://jonatcompsage.github.io/code-harbor/), or `web/index.html` from your copy. Choose **Project** and paste the address of a public GitHub repository.
+
+**With Node.js,** on a folder:
 
 ```sh
 node start.cjs "/path/to/your/project"
 ```
 
-**With Docker** (no Node.js needed):
+**With Docker,** on a folder:
 
 ```sh
-docker build -t code-harbor .
 docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
 ```
 
 Open the `http://127.0.0.1:…` address it prints. Node.js opens it for you. Press Ctrl+C to stop.
 
-Both commands also take a repository in place of the folder:
+**Both take a GitHub address too:**
 
 ```sh
 node start.cjs https://github.com/owner/name
@@ -59,401 +61,34 @@ node start.cjs https://github.com/owner/name
 docker run --rm -it --init -p 127.0.0.1:7070:7070 code-harbor https://github.com/owner/name
 ```
 
-## Live, timelapse or snapshot
+## Run modes
 
-| You want to | Add | What happens |
+| Mode | Add | What you see |
 | --- | --- | --- |
-| Watch the project as you work | nothing | The city follows the folder and changes as files are saved |
-| See how it was built | `--timelapse 5` | The city goes up from an empty island in 5 minutes, then follows your edits |
-| See it taken down | `--timelapse 5 --reverse` | The finished city comes down, building by building, to an empty island |
-| Look at it as it is now | `--snapshot` | The city is drawn once. Later edits are not shown |
+| Live | nothing | The city as it is now. It changes as files are saved or commits are pushed |
+| Timelapse | `--timelapse 5` | The city goes up from an empty island in 5 minutes, then follows your edits. Up to 10 minutes |
+| Reverse | `--timelapse 5 --reverse` | The finished city comes down, building by building |
+| Snapshot | `--snapshot` | The city as it is now. Later edits are not shown |
+
+With Node.js, put the option at the end:
 
 ```sh
 node start.cjs "/path/to/your/project" --timelapse 5
 ```
 
-With Docker, put the option after the folder:
+With Docker, put it after the folder inside the container, `/project`:
 
 ```sh
 docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor /project --timelapse 5
 ```
 
-**What moves when a file is saved:**
+On the page, **Timelapse** plays one at any time, and **City** switches between New York, Gotham, Steampunk and Cyberpunk.
 
-| Change | In the city |
-| --- | --- |
-| New file | A crane and scaffolding appear, and a building goes up |
-| Edited file | The building shakes and takes its new size |
-| Deleted file | The building is demolished. Tall ones are blown up and fall into their own dust, low ones meet a wrecking ball. A bulldozer clears the rubble |
-| Much bigger project | The streets are laid out again, and the buildings move to their new lots |
+## More
 
-You can start with an empty folder. The first building goes up when you save the first file.
-
-**The timelapse:**
-
-- It takes up to 10 minutes. Parts of a minute work too, such as `--timelapse 0.5`. Without a number it takes 45 seconds to 4 minutes, depending on the size of the project.
-- It starts when you open the page. You can also start one at any time with **Timelapse**, at the bottom of the page.
-- The three buttons at the top work like a tape: take it down, pause, build it. Change direction whenever you like. The list next to them sets the length, and the cross goes back to the finished city.
-- Files appear in the order Git first saw them, and go in the opposite order. Files of the same commit go up folder by folder, code first, then tests, then pages.
-- A building under a crane is a file that is still being written. Longer files go up in up to four steps.
-- It uses your real files and writes nothing. At the end the city is the same as the normal one. Edits you make on the way show up too.
-
-Boats and the cars on the bridges always move, unless your computer is set to reduce motion. Boats are scenery.
-
-**What drives over a bridge** shows what its calls are like:
-
-| On the bridge | The call |
-| --- | --- |
-| Cars, scooters | Small reads |
-| Vans, pickups | Small changes |
-| Buses | Small, but slow: it waits for a model or another program |
-| Trucks | Big: a file, or up to thousands of records |
-| Tractor trailers | Big and slow. They hold up the traffic behind them |
-| Elevated train | Live updates: server-sent events, WebSockets, webhooks or a streamed answer |
-
-- More vehicles mean more places in the code that make the call. Calls repeated on a timer count three times.
-- These are estimates, read from the code. Nothing is measured. Click a bridge to see the reason for each endpoint.
-
-## In the browser only
-
-The whole app is the `web` folder: plain files that any web host can serve, and that also work when you open `web/index.html` from your disk. There is no server part.
-
-**Open a GitHub repository.** Choose **Open project** and paste its address. These all work:
-
-| Address | What opens |
-| --- | --- |
-| `github.com/owner/name` | The main branch |
-| `github.com/owner/name/tree/some-branch` | Another branch |
-| `github.com/owner/name/tree/main/src` | One folder, good for a large repository |
-
-- The page looks for new commits every 2 minutes while it is open. Each one is shown by itself, with its title on the timeline, and a link to GitHub under Activity.
-- The last five commits are on the timeline from the start.
-- What has been read is kept in the browser, so opening a repository again is quick.
-- It maps up to 480 files. Choose 1,000, 2,000 or 3,000 in the same window.
-
-**Put it on GitHub Pages.** Fork this repository, then choose **Settings → Pages → Deploy from a branch**, `main` and `/ (root)`. The page opens on the repository it was published from, so your fork shows itself.
-
-**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham`, `&city=steampunk` or `&city=cyberpunk` for another city, or `&max=1000` for more files.
-
-**Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Node.js or Docker for those.
-
-A page from a web host can only talk to itself and GitHub. Your folder stays in your browser.
-
-## Run it with Node.js
-
-Check your version with `node --version`. There is nothing to build or install.
-
-```sh
-node start.cjs "/path/to/your/project"
-```
-
-The map opens in your browser. Drag to turn the city, scroll to zoom, and click a building to see its code. The address is new each time you start it, so an old tab stops working.
-
-No project at hand? Map Code Harbor itself with `node start.cjs web`.
-
-## Run it with Docker
-
-Start [Docker](https://docs.docker.com/get-docker/) first. The image holds Node.js, Git and Code Harbor, and is about 180 MB.
-
-**Build the image once,** in the folder with the code. Do it again after you update the code.
-
-```sh
-docker build -t code-harbor .
-```
-
-**Run it on any project,** and open the address it prints:
-
-```sh
-docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
-```
-
-- **On Windows,** write the path like `C:\Users\Alex\store`.
-- **To add options,** put them after the folder: `code-harbor /project --history 5`.
-- **If port 7070 is taken,** change all three numbers: `-p 127.0.0.1:8000:8000` and `code-harbor /project --port 8000`.
-- The map calls the project "project" when it is started this way.
-
-**On a Mac or Linux, one command does both,** keeps the project's name and opens the browser:
-
-```sh
-./harbor.sh "/path/to/your/project"
-```
-
-Options go at the end, such as `--history 5`. If port 7070 is taken, choose another: `PORT=8000 ./harbor.sh "/path/to/your/project"`.
-
-Press Ctrl+C to stop. Your project is mounted read-only, so Code Harbor can't change it, and `127.0.0.1` means that only your computer can open the map. Keep that part of the command.
-
-### Take it to a computer without the code
-
-Pack everything into one file:
-
-```sh
-./bundle.sh
-```
-
-This writes two files of about 70 MB to `bundles/`: `code-harbor-amd64.tar.gz` for Windows, Linux and Intel Macs, and `code-harbor-arm64.tar.gz` for Apple silicon Macs. Copy the right one over. That computer needs only Docker:
-
-```sh
-docker load -i code-harbor-amd64.tar.gz
-docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
-```
-
-## More ways to run it
-
-These use Node.js. `--history`, `--max-files`, `--timelapse` and `--snapshot` work with Docker too.
-
-If the project uses Git, add up to ten recent commits to the timeline.
-
-```sh
-node start.cjs "/absolute/path/to/your/project" --history 5
-```
-
-On Windows, a PowerShell command can look like this.
-
-```powershell
-node .\start.cjs "C:\Users\Alex\Projects\store" --history 5
-```
-
-To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absolute/path/to/your/project"`.
-
-| Option | Effect |
-| --- | --- |
-| `--history 5` | Put up to 10 recent commits on the timeline |
-| `--max-files 1500` | Map more than the default 480 files, up to 3000 |
-| `--activity counts.json` | Show reported traffic and retired files |
-| `--timelapse 5` | Build the city from nothing in up to 10 minutes, then follow your edits |
-| `--reverse` | Play the timelapse backward: take the city down to nothing |
-| `--snapshot` | Draw the city as it is now, and don't follow edits |
-| `--port 7070` | Use the same port every time, instead of a free one |
-| `--no-open` | Print the address without opening a browser |
-
-Keep the printed address private. A saved file shows on the map in well under a second, or within two seconds with Docker. The Activity panel lists the changes. A timelapse leaves out `--history`.
-
-**Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, code comes before tests, and tests before pages and examples. The terminal prints the `--max-files` value that includes everything. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
-
-## Try it before connecting a repository
-
-```sh
-node start.cjs web --activity examples/activity.json
-```
-
-This maps Code Harbor's own front-end source. The supplied example marks `plan.js` as retired and gives four files illustrative traffic counts. In the browser, switch on Data and select `island.js`.
-
-## Explore
-
-| Action | Control |
-| --- | --- |
-| Orbit, pan and zoom | Drag, Shift-drag or right-drag, scroll or pinch |
-| Move the map | W A S D |
-| Return to the skyline | H |
-| Find a source file | Ctrl+K or ⌘K |
-| Read or compare code | Click a building and choose Source, Changes or History |
-| See the office interior | Cutaway, then Restore roof |
-| Follow requests | Enable Data, then select a building |
-| Inspect line coverage | Supply `lcov.info` and enable Test coverage |
-| See the previous shape | Enable Old outlines and move the time slider |
-| Pause live updates | Project → Pause monitoring |
-| Play, stop or reverse a timelapse | Timelapse at the bottom, then the buttons at the top |
-| See a borough, a language, a service, a construct or a stack of pages | Click its name on the map or in the lists on the left |
-| Turn on the night lights | Layers → Night |
-| Switch between New York, Gotham, Steampunk and Cyberpunk | City, at the top of the page |
-| Close the panel and zoom back out | ×, Esc, or a click on the water |
-
-## Boroughs and buildings
-
-| What you see | What it means |
-| --- | --- |
-| Borough | A folder. It is one connected area with its own colors. Large folders open into their subfolders |
-| Name with a ~ | Files loose in one large folder, grouped by name and use. It is a guess and not a folder |
-| Height | Two things added together: nonblank lines, and how much depends on the file |
-| Width | How much depends on the file. A long file nothing needs is slim |
-| Columns at the door | Much of the code depends on this file |
-| Name on the roof | The biggest few in each borough. Turn off Roof titles to hide them |
-| Fire escapes | Decision points, up to 11 flights and the height of the front |
-| Boards over the windows | Retired |
-| Walkway between two buildings | The two files use each other a lot |
-| White building with panes | HTML pages. Each pane is one file, because HTML is about how things look |
-
-What depends on a file is counted from the files that import it, leaving out tests, docs and examples, plus the endpoints it serves, the connections it opens and whether it is a way in, such as `main.py`. The count is damped, so one popular file does not flatten the rest.
-
-Swift files share names without importing each other. So for Swift the map counts the files that mention a type, a global function or variable, or a member added by an extension. In a Swift package, a name from another target counts only when that target is imported. A name is left out when it could mean more than one file, when Swift or SwiftUI uses it widely itself (`.title`, `.onAppear`), or when the extension adds a protocol. `x.name` counts for an extension of one of your own types only if the file also mentions that type.
-
-Code is always the tallest. Pages, style sheets, generated files, terminals, model landmarks and scenery stay under the typical code building.
-
-Docs, tests, tools and examples in their own top-level folders get an island of their own when the running code never imports them.
-
-## What the code is built from
-
-The construct a file has most of gives its building a shape. Up to four others add a part to it. The language still sets the material, and both cities use the same shapes in their own style.
-
-| Construct | Mostly this | Some of it |
-| --- | --- | --- |
-| Threads | Shafts side by side that meet at a few floors | A bundle of pipes up the wall |
-| Waiting on others (async) | No shape of its own | A lift on the outside wall |
-| Classes and objects | A cluster of houses, one for each class, up to four | Oriel windows |
-| Data models | A filing cabinet | Three drawers at the foot of the wall |
-| Queries | A gate with bars | A small gate on the roof |
-| Databases | Round silos with dark bands | A small silo behind the building |
-| Caches | A great tank on the roof | A small tank on the roof |
-| Trees and graphs | A trunk that parts in two, and in two again | A branching mast on the roof |
-| Maps and sets | A rack of equal pigeonholes | A small rack on the wall |
-| Lists and queues | A pile of equal boxes, one pushed out | A small pile on the roof |
-| Functional code | A curved or twisting tower | A small twisted column on the roof |
-| Screens | A front laid out like a page | A screen on the wall |
-| Plain code | The usual shape for the age of its language | |
-
-Design patterns add signs:
-
-| Pattern | Sign |
-| --- | --- |
-| Observer, Factory, Strategy | A radio mast, a workshop with a sawtooth roof, three wings on one base |
-| Singleton, Builder, Decorator | A pole with a gold tip, scaffolding, gold bands |
-| Adapter, Repository, State machine, Iterator | A plug on the wall, a vault door, a clock, a ladder |
-
-- **Built from**, on the left, lists only what the code uses. The large number counts buildings with that shape, and the small one counts buildings that only have the part. Click one to fade everything else.
-- **Walkways** join two buildings whose files use each other at least 6 times, when they stand close and nothing is in the way. They get a second floor at 16 uses and a third at 40. Connections in the layers hides them.
-- **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `web/constructs.js` and the shapes are in `web/forms.js`.
-
-## The public library
-
-One building holds every outside library the code uses. It stands in the park of the main island: white marble with two stone lions in most cities, dark stone with winged beasts in Gotham.
-
-- **Each book is one library,** in the color of its language. It is thicker when more files import it. The building is larger when there are more books.
-- **Click the building,** or Libraries in the list on the left, to see them all. Click a name to light up every file that imports it, with the line.
-- **Only what is used counts.** A library gets a book when a file imports it. One that a manifest only lists gets none. Modules that come with the language, such as `json` or `fs`, are left out, and so is the project's own code.
-- **Manifests add the version** and tell an outside name from a folder of your own: `package.json`, `pyproject.toml`, `requirements.txt`, `setup.cfg`, `Pipfile`, `go.mod`, `Cargo.toml`, `Gemfile`, `composer.json`, `pom.xml`, `build.gradle` and `.csproj` files. Lock files are not read.
-
-The code for this is in `web/library.js`.
-
-## Languages
-
-The older a language is, the older its buildings look. A banner by the door has the exact language and the year it was first released. That year says nothing about the age of the file.
-
-| First released | New York | Gotham | Steampunk | Cyberpunk | Languages |
-| --- | --- | --- | --- | --- | --- |
-| Up to 1979 | Carved stone, arches, deep cornices | Dark carved stone | Stone guildhalls, clock towers | Old stone with lights bolted on | C, SQL, Shell |
-| 1980 to 1989 | Art Deco | Black stone with bronze edges | Brass Deco, globes and rings | Chrome Deco, blades of light | Objective-C, C++, Perl |
-| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick with pale stone edges | Brick mills, furnace towers, red tiles | Stacked homes | Python, R, Lua |
-| 1995 to 2003 | Plain mid-century slabs | Raw concrete ribs and fortresses | Riveted iron boilers | Concrete megablocks | Java, JavaScript, PHP, Ruby, CSS, C# |
-| 2004 to 2013 | Glass | Iron arches and black glass | Glasshouses on iron ribs | Black glass split by light | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
-| 2014 and later | Pale and faceted glass | Thorns of glass and twisted iron | Clockwork in brass frames | Glass between rings of light | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
-
-The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `web/languages.js` and the styles are in one file for each city, such as `web/newyork.js`.
-
-## Services and the port
-
-| What you see | What it means |
-| --- | --- |
-| Colored roof with an emblem | The file opens the connection to that service |
-| Colored edge | The file works through a connection opened elsewhere |
-| Container ship | One container from a compose file. A longer ship has more lines of configuration, and carries four crates for each. The six longest lie along the quay and the rest wait at anchor |
-| Quay with its own ships | Amazon services other than Bedrock |
-| Warehouse | A store the code keeps data in. Databases and Amazon stores are on the water. Browser storage and local files stand on the island whose code uses them |
-| Tractor trailer, with Data on | Data on its way between a warehouse and a file that opens it, in the color of the store, or an answer coming back over a bridge |
-| Bookstore, post office, restaurant | A guess at what a building works with: documents, messages, or requests that a model answers |
-
-Cranes, trailers at the loading doors and containers in the yard are scenery. Turn the shops off with Shops in the layers. To change what a shop stands for, edit the table at the top of `web/shops.js`.
-
-PostgreSQL, MySQL, SQLite, Amazon S3, SQS, DynamoDB, Docker, Redis, MongoDB, Elasticsearch, Kafka, RabbitMQ, LiteLLM, Stripe, email and Slack are recognized from imports and calls. Tests, docs and examples are left out. From a compose file the map keeps only each container's name, image and number of configuration lines. Settings and passwords are dropped.
-
-In Swift, they are recognized by the package a file imports and the code that opens the connection, for example GRDB, SQLite.swift, Fluent, PostgresNIO, RealmSwift, Soto, the AWS SDK, RediStack, MongoKitten and Stripe. Firebase and Supabase are recognized in Swift only. The list is the `swift` entries in `web/services.js`. Code Harbor does not open the downloaded packages, so a service hidden inside a private package does not show.
-
-## Islands, bridges and models
-
-When a project has a server with recognizable API routes, or an Xcode project with several targets, the map splits into islands.
-
-| What you see | What it means |
-| --- | --- |
-| Separate island | A user interface kept apart from the server. Two interfaces make two islands |
-| Island with the name of a target | A target of an Xcode project: a widget, a framework, a watch app, the tests. See [Xcode targets](#xcode-targets) |
-| Bridge | One API, such as everything under `/api/v1/graph`, between the server and an interface that calls it |
-| Purple footbridge | Two Xcode targets that share files, with a ring for each file, up to twelve. It is wider with more files |
-| Bridge width | Number of endpoints |
-| Bridge height | Layers of code behind the endpoints, counted in files |
-| Bridge type | Arch or truss: read only. Towers with hanging cables: reads and writes. Masts with straight cables: streaming |
-| Bridge design, paint and night lights | Only there to tell bridges apart |
-| Lamps on a bridge | The code behind it can reach a language model |
-| Landing on the far shore | An API of a project where no call to any API was found. Otherwise, an API that nothing calls is left out |
-| Thick bridge | Calls to a model provider. Each one has its own island: Bedrock, OpenAI ("Sam Altman Island"), Grok, Anthropic and others. A provider that nothing calls is not on the map. The bridge widens with the number of files that use the model client |
-| Organ, columned hall, pagoda, field of bars | Opus, Sonnet, Haiku and embedding models. Other models are crystals |
-| Flags and plinth steps | Jobs the code gives a model, and its major version |
-| Purple ring | Reused code. Copies share one design, and code imported from another island is modeled again where it is used |
-
-Click a bridge to list its endpoints, callers and server files. Click a landmark to see where the model is set and used. Find file also finds APIs and models. Turn Connections off to hide the names and purple rings.
-
-A call is an import of the provider's library that the code uses, or a request to its address. That includes an OpenAI client pointed at another provider, and names such as `xai/grok-4` in LiteLLM. Comments, tests, price lists and borrowed type names don't count. Neither does a call that only a setting turns on: click the island to see where that switch is. An address that is put together while the program runs can be missed.
-
-Connections are read from the text of the code. FastAPI, Flask, Express and similar routers, Next.js, NestJS, Spring, common Go routers, Vapor and Hummingbird are recognized. A Swift app gets its own island when the project also has a server, and its bridges come from the API paths in its strings. It stays on the main island if one of its files without interface code calls a model provider directly. Model providers are found in Swift from packages such as SwiftAnthropic, OpenAI, GoogleGenerativeAI, AWSBedrockRuntime and OllamaKit, or from a request to the provider's web address. Model names must be written out: `"gpt-4o"` is found, `.gpt4_o` is not. URLs built at run time, calls made through a queue and routes in other frameworks can be missed. A project with no recognized routes keeps the single island and bridge.
-
-## Xcode targets
-
-Every target of an Xcode project that has Swift files gets an island of its own, tests included.
-
-- **The app keeps the main island,** together with files that are in no target. When the project also has a server in another place, the server has the main island and the app gets one too.
-- **A file in several targets** stands on the main island if the app has it, or else with the first target. The others show it again, with a purple ring. So does code that one target uses from another.
-- **Targets that share files are joined by a purple footbridge.** It runs from the island a file stands on to each island that shows it again. Click it for the list, which keeps files compiled in both targets apart from code that one target uses from the other. When another island is in the way, the bridge swings round behind it. Nothing drives on it, because no calls are involved.
-- **Targets are read from `project.pbxproj`,** both the folders of Xcode 16 and the file lists of older versions. The map keeps only names, kinds and source paths from it. A project file that Git ignores, as with XcodeGen or Tuist, is not seen.
-- Targets of a Swift package don't get islands.
-
-The code for this is in `web/xcode.js`.
-
-## The cities
-
-Pick New York, Gotham, Steampunk or Cyberpunk at the top of the page. New York opens first. Your pick lasts until you close the tab.
-
-All four cities share one plan and one set of rules. Switching moves nothing, so a building keeps its place, its size and its meaning. Only the style and the light change.
-
-**New York** has stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups side by side, in low evening sun. None of them copies a real building.
-
-**Gotham** is Gothic all over: cathedrals, buttressed towers, chapels and manors, with pointed windows, wheel windows, spires, and winged gargoyles on the ledges. The age of the language picks the material, so old code is carved stone and new code is thorns of glass. Rusty bridges, low cloud, fog and wet streets go with it. Gargoyles and wheel windows are decoration. Its signal on the cloud follows your changes:
-
-| Signal | What it means |
-| --- | --- |
-| Bright | The snapshot on screen has changed files. The beam rises from the borough with the most of them, and the label counts them |
-| Dim | Nothing changed in this snapshot |
-
-**Steampunk** has burgundy brick, plaster, brass, boilers and glasshouses in low sun through coal smoke. Pipes climb the outside walls, and some buildings are odd shapes stacked off center, held up by great turning gears. The tall ones are rookeries: timber houses piled up around a shaft, on struts and under roofs of their own, with turrets, hoists, pennants and a balloon on a line. Lower buildings add domed observatories, conservatories, water wheels, engine works, gatehouses between copper tanks, minsters, clock houses, vats, alehouses, forge tents, chimney works, stair towers, villas and shops with a great cog on the roof. The shaft keeps the material of the language, and a file with a shape from [What the code is built from](#what-the-code-is-built-from) keeps that shape. Airships cross the water.
-
-**Cyberpunk** has wet streets, neon and black glass after dark. Among the glass stand stained concrete high-rises: piled slabs, towers caged in great crosses, a slab split by an open lift shaft and eight-sided towers with heavy collars, with lattice masts, dishes and slack cables on top. Lower down are plant rooms and cooling works. Their ochre panels are paint, and never lit like the gold windows of tested code. Flying cars cross the water. One building in the whole city carries a great animated display. It goes where the opening view sees it best, and leaves stairs, banners and service colors clear.
-
-In both, decoration keeps away from the colors that carry meaning. Gold windows are still tested code, so rooms are lit in pale green in Steampunk, and in cyan and pink in Cyberpunk. The airships, balloons, gears, water wheels, furnaces, aerodrome, neon, great display, flying cars, relay tower and light shafts are scenery. What moves stands still when your system is set to reduce motion, or when the browser has no WebGL.
-
-The brick works in Gotham's harbor, the smoke and the steam are scenery. So is the statue in New York's harbor.
-
-The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so a city looks the same each time you open the same files. Material and shape are only style, unless the tables above give them a meaning.
-
-`web/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `web/gotham.js`, `web/steampunk.js` and `web/cyberpunk.js` start from that table and replace the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `web/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
-
-## Bring coverage and activity
-
-Generate LCOV using your project's test tooling. Put `lcov.info` in the project root or `coverage/lcov.info`. If you mapped a subfolder, put the report under that folder. Matching instrumented lines light up in the building and source viewer.
-
-For reported traffic, supply an aggregate activity file in the format shown in `examples/activity.json`. Paths must match the paths shown on the map. You can use the included `examples/reporter.cjs` in a Node development app or write the same JSON from any language.
-
-```sh
-node start.cjs "/work/store" --history 5 --activity "/work/store-counts.json"
-```
-
-The reader polls this file. The city animates people and trucks based on the counts. Without counts the routes use simulated requests. Test coverage, explicit retirements and traffic do not change a building's size. Gold windows are tested code. Night alone uses cool white.
-
-## Verify or modify
-
-Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, live updates, the timelapse, `--snapshot`, moving boats and cars, and size that counts use as well as length are additions to that specification.
-
-## Troubleshooting
-
-- **GitHub's hourly limit is used up** — GitHub answers 60 requests an hour from one address without signing in. Opening a repository takes about 8, a timelapse up to 20 more, and looking for commits 30 an hour. The page says when it goes on by itself. Opening the same repository again costs less.
-- **A repository can't be opened** — It has to be public. For a private one, clone it and use the folder.
-- **The city is empty** — The folder has no supported source files yet. Save one, or choose a source folder directly. Common build and dependency directories are skipped when nested.
-- **Docker can't read the Git project** — Mount the top folder of the checkout. A linked Git worktree keeps its history in another folder, so use Node.js for it.
-- **No commits yet** — Omit `--history` until the checkout has a commit. Restart the command to load newer commits.
-- **Page shows Monitoring paused** — Confirm that the folder and optional JSON file are readable and your command is still running. Choose Resume monitoring. Restarting the launcher creates a new URL.
-- **Missing coverage** — Check the `SF:` entries against selected relative paths. Historical commits do not load past reports.
-- **Sluggish navigation** — Use a smaller package, turn Data off, or use a browser with WebGL acceleration.
-- **Sensitive project** — Work with trusted local directories and keep the printed URL, browser profile and machine private. The source viewer can display literals and old secrets in eligible files and commits.
-
-## Contributing
-
-Fork the repository, make your change on a branch, and open a pull request against `main`. Run `npm test` first. Nobody but the owner can change `main`, so every change from outside comes in through a pull request.
+- **[INSTRUCTIONS.md](INSTRUCTIONS.md)** has everything else: what each building, bridge and vehicle means, all options, sharing links, GitHub Pages, large projects and troubleshooting.
+- **[Code-Harbor-Spec.md](Code-Harbor-Spec.md)** describes how it is built.
+- **To contribute,** fork the repository, run `npm test`, and open a pull request against `main`.
 
 ## License
 

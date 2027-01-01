@@ -93,7 +93,7 @@ function githubSource(repo,{limits=snapshotLimits,history=5,get=(...a)=>fetch(..
   }
 
   const source={
-    kind:'github',repo,name:repo.name,keep:60,commits:true,limits,live:true,
+    kind:'github',repo,past:history,name:repo.name,keep:60,commits:true,limits,live:true,
     get truncated(){return cut},get quota(){return quota},get address(){return 'https://github.com/'+full},
     link:(path,line)=>'https://github.com/'+full+'/blob/'+head.sha+'/'+encode((folder?folder+'/':'')+path)+(line?'#L'+line:''),
     async open(note){

@@ -125,20 +125,39 @@ function librariesOf(files,manifests=[]){
   const list=[...books.values()].sort((a,b)=>b.users.length-a.users.length||(a.name.toLowerCase()<b.name.toLowerCase()?-1:1));
   return {list,idle:[...listed.keys()].filter(k=>!books.has(k)).length}
 }
+// Its size on a scale from 0 to 100: one point for each library, and 100 from
+// there on. Every 20 points add a part to the building, and the largest has all.
+const shelfParts=['the main building','a wing on the right','a wing on the left','a reading hall at the back','a domed hall on top'];
+const shelfSize=n=>Math.min(100,n),shelfTier=n=>Math.min(4,Math.floor(shelfSize(n)/20));
 // The building stands in the park of the main island, its steps on the street.
-// It keeps that place for the session. Without a park it takes a free lot.
+// It keeps that place for the session, with room for every part. Without a park
+// it takes a free lot. Lengths are in units of the building, which is 11.9 wide.
+const shelfHalf=5.6,shelfDeep=11.7;
+function roomFor(wide,deep,most=1.45){
+  const s=Math.min(most,wide/(2*(shelfHalf+2.7)),deep/(shelfDeep+2.4));
+  return {s,wing:Math.min(4.9,wide/2/s-shelfHalf),hall:Math.min(5.4,deep/s-shelfDeep)}
+}
 function parkSite(plan){
   const cells=plan.park.cells,own=new Set(cells);if(cells.length<2)return null;
-  const mean=k=>cells.reduce((n,c)=>n+c[k],0)/cells.length,mid=[mean('x'),mean('z')],away=c=>Math.hypot(c.x-mid[0],c.z-mid[1]);
-  const pond=cells.reduce((a,b)=>away(b)<away(a)?b:a),{side,avenue}=city.streets;
-  const fits=c=>{
-    const south=cellAt(plan,c.i,c.j+1);if(c===pond||!c.open||own.has(south))return null;
-    const w=c.b.right-c.b.left-(own.has(cellAt(plan,c.i-1,c.j))?1:2.9)-(own.has(cellAt(plan,c.i+1,c.j))?1:2.9),behind=cellAt(plan,c.i,c.j-1),more=own.has(behind)&&behind!==pond&&c.j!==0;
-    const front=rowLine(c.j+1)-(c.j===-1?avenue:side)-.9,deep=front-rowLine(c.j)-(c.j===0?avenue:more?-4:side),s=Math.min(1.45,w/11.9,deep/11.7);
+  const {side,avenue}=city.streets,has=(i,j)=>own.has(cellAt(plan,i,j));
+  // The lawn it may spread over: a block to either side and one behind. A small
+  // park keeps some for the pond.
+  const fits=(c,west,east,north)=>{
+    const south=cellAt(plan,c.i,c.j+1);if(!c.open||own.has(south)||west&&!has(c.i-1,c.j)||east&&!has(c.i+1,c.j))return null;
+    const row=plan.blocks.filter(q=>q.i>=c.i-west&&q.i<=c.i+east),a=row[0],b=row.at(-1);if(north&&(c.j===0||!row.every(q=>has(q.i,c.j-1))))return null;
+    const taken=row.flatMap(q=>north?[cellAt(plan,q.i,c.j),cellAt(plan,q.i,c.j-1)]:[cellAt(plan,q.i,c.j)]);if(taken.length>=cells.length)return null;
+    const left=a.left+(has(a.i-1,c.j)?.4:2),right=b.right-(has(b.i+1,c.j)?.4:2),front=rowLine(c.j+1)-(c.j===-1?avenue:side)-.9;
+    const fit=roomFor(right-left,front-rowLine(c.j)-(c.j===0?avenue:north?-10.5:side+.3)),half=(shelfHalf+fit.wing)*fit.s;
     // Open water or a low lot in front keeps it in view.
-    return {c,s,x:c.b.mid,z:front-5.85*s,w:11.9*s,d:11.7*s,cells:more?[c,behind]:[c],score:s*4+(!south?1.6:!south.lot?.path?1.2:0)+chance(plan.name+c.i+'/'+c.j+'shelf')*.3}
+    return {...fit,x:clamp(c.b.mid,left+half,right-half),z:front-5.85*fit.s,cells:taken,score:fit.s*4+fit.wing*.3+fit.hall*.2-taken.length*.05+(!south?1.6:!south.lot?.path?1.2:0)+chance(plan.name+c.i+'/'+c.j+'shelf')*.3}
   };
-  return cells.map(fits).filter(f=>f&&f.s>.7).sort((a,b)=>b.score-a.score)[0]||null
+  const ways=[0,1].flatMap(w=>[0,1].flatMap(e=>[0,1].map(n=>[w,e,n])));
+  return cells.flatMap(c=>ways.map(w=>fits(c,...w))).filter(f=>f&&f.s>.7).sort((a,b)=>b.score-a.score)[0]||null
+}
+// The ground that the parts built so far cover.
+function shelfGround(at,tier){
+  const {x,z,s}=at,wing=(at.wing+.4)*s,half=5.95*s;
+  return [x-half-(tier>1?wing:0),x+half+(tier>0?wing:0),z-5.85*s-(tier>2?(at.hall+.3)*s:0),z+5.85*s]
 }
 function placeLibrary(world,shelf){
   const isle=world.islands[0],plan=isle.plan;
@@ -146,21 +165,30 @@ function placeLibrary(world,shelf){
     if(world.library){if(world.library.lot)world.library.lot.shed=null;if(plan.shelf){plan.shelf=null;plan.grown++}world.library=null}
     return null
   }
+  const n=shelf.list.length,tier=shelfTier(n);
   if(!world.library){
     const site=parkSite(plan);
-    if(site){plan.shelf=site;plan.grown++;world.library={isle,x:site.x,z:site.z,s:site.s}}
+    if(site){plan.shelf={...site,tier:-1};world.library={...site,isle}}
     else{
       const free=plan.parcels.filter(p=>!p.path&&!p.shed);if(!free.length)return null;
-      const size=p=>Math.min(p.sx,p.sz),lot=free.reduce((a,b)=>size(b)>size(a)+.02?b:a);
-      lot.shed='library';world.library={isle,lot,x:lot.x,z:lot.z,s:size(lot)}
+      const size=p=>Math.min(p.slab.w,p.slab.d*1.2),lot=free.reduce((a,b)=>size(b)>size(a)+.02?b:a),fit=roomFor(lot.slab.w-.6,lot.slab.d-.4,Math.min(lot.sx,lot.sz));
+      lot.shed='library';world.library={isle,lot,...fit,x:lot.slab.x,z:lot.slab.z+lot.slab.d/2-.2-5.85*fit.s}
     }
   }
-  const at=world.library,s=at.s,[x,z]=isle.at(at.x,at.z),n=shelf.list.length,high=Math.min(4.2+Math.sqrt(n)*.62,10.5,Math.max(5,isle.low*.62/s));
-  return {sx:s,sz:s,isle,x,z,turn:heading(plan,at.x,at.z),path:'',key:'library',shelf:true,count:n,high,wide:clamp(7.6+Math.sqrt(n)*.46,7.8,11),
-    height:(city.arches?high*1.55+4:high+3)*s,books:shelf.list.slice(0,160).map(b=>[bookColor(b),+(.15+Math.min(.16,Math.log2(b.users.length+1)*.026)).toFixed(3)])}
+  const at=world.library,s=at.s,[x,z]=isle.at(at.x,at.z),most=isle.low/s;
+  // Code stays the tallest, also next to the dome.
+  const high=Math.min(4.2+Math.sqrt(n)*.62,10.5,Math.max(5,most*.62),tier<4?99:Math.max(4.6,city.arches?(most-6.8)/1.55:most-5.8));
+  if(plan.shelf&&plan.shelf.tier!==tier){plan.shelf.tier=tier;plan.shelf.ground=shelfGround(at,tier);plan.grown++}
+  const roof=city.arches?high*1.55+4:high+3,top=tier>3?clamp(most-roof,2.6,high*.75):0,[l,r,b,f]=shelfGround({...at,x:0,z:0,s:1},tier);
+  return {sx:s,sz:s,isle,x,z,turn:heading(plan,at.x,at.z),path:'',key:'library',shelf:true,count:n,tier,wing:at.wing,hall:at.hall,top,room:[l,r,b,f],high,wide:clamp(7.6+Math.sqrt(n)*.46,7.8,11),
+    height:(roof+top)*s,books:shelf.list.slice(0,160).map(b=>[bookColor(b),+(.15+Math.min(.16,Math.log2(b.users.length+1)*.026)).toFixed(3)])}
 }
-// Where trees and paths of the park leave room for it.
-const onShelf=(plan,x,z,more=0)=>!!plan.shelf&&Math.abs(x-plan.shelf.x)<plan.shelf.w/2+more&&Math.abs(z-plan.shelf.z)<plan.shelf.d/2+more;
+// Where trees and paths of the park leave room for it, and where its pond lies.
+const onShelf=(plan,x,z,more=0)=>{const g=plan.shelf?.ground;return !!g&&x>g[0]-more&&x<g[1]+more&&z>g[2]-more&&z<g[3]+more};
+function pondOf(plan,spots){
+  const mean=k=>spots.reduce((n,c)=>n+c[k],0)/spots.length,mid=[mean('x'),mean('z')],away=c=>Math.hypot(c.x-mid[0],c.z-mid[1]),free=spots.filter(l=>!plan.shelf?.cells.includes(l.c));
+  return (free.length?free:spots).reduce((a,b)=>away(b)<away(a)?b:a)
+}
 const bookColor=b=>{const base=ecosystems[b.kind][1],k=chance(b.name);return blend(base,k<.5?0x1c2026:0xffffff,.08+Math.abs(k-.5)*.7)};
 // A window with a round head, on a wall that faces `s` along z, or along x.
 function roundWindow(m,x,y,z,w,h,tint,s=1,side=false){
@@ -217,7 +245,7 @@ function marbleLibrary(m,p){
   const size=Math.min(h*.13/7,pw*.8/42);lettering(m,'LIBRARY',0,beam+h*.1+size*3.5,f+1.48,size,0x4d4334);
   const g=beam+h*.2+.26,up=pw*.17,z1=f+1.6,z0=zc;m.tri([-pw/2-.4,g,z1],[pw/2+.4,g,z1],[0,g+up,z1],pale);m.as(MAT.roof,()=>{m.quad([-pw/2-.4,g,z0],[-pw/2-.4,g,z1],[0,g+up,z1],[0,g+up,z0],0x6f9c89,1);m.quad([pw/2+.4,g,z1],[pw/2+.4,g,z0],[0,g+up,z0],[0,g+up,z1],0x6f9c89,.84)});
   // A low copper roof with a reading room's skylight.
-  m.as(MAT.roof,()=>prism(m,box4(0,zc,w*.98,d*.96),top,1,{...city.looks.palazzo,mat:0,wall:0x6f9c89,roof:0x6f9c89},{top:box4(0,zc,w*.6,d*.34)}));m.as(MAT.lamp,()=>m.box(0,top+1,zc,w*.5,.5,d*.24,0x8fb0b8));
+  m.as(MAT.roof,()=>prism(m,box4(0,zc,w*.98,d*.96),top,1,{...city.looks.palazzo,mat:0,wall:0x6f9c89,roof:0x6f9c89},{top:box4(0,zc,w*.6,d*.34)}));if(p.tier<4)m.as(MAT.lamp,()=>m.box(0,top+1,zc,w*.5,.5,d*.24,0x8fb0b8));
   for(const s of [-1,1]){const a=s*(pw*.46+1);m.box(a,.27,4.5,1.15,1,2.1,stone,pale);lion(m,a,1.27,4.45,.86,0xe2d8c3);if(w/2+.9<5)tree(m,s*5.1,3.4,.62,true,.27)}
 }
 // Dark stone: a hall with buttresses, a wheel window, and beasts for lions.
@@ -236,12 +264,67 @@ function darkLibrary(m,p){
   const size=Math.min(h*.1/7,tw*.88/42);m.box(0,y+h*.58,q+.05,tw*.98,size*11,.16,0x24211e);lettering(m,'LIBRARY',0,y+h*.58+size*9,q+.16,size,0xe3c98d);
   cornice(m,0,y+th+.05,z,tw,1.9,trim,.34,.22);gableRoof(m,0,y+th,z,tw,1.9,h*.34,roofs,stone,trim,false);
   for(const s of [-1,1]){m.box(s*(tw/2+.2),y,q-.3,.7,th*.9,.8,stone);spirelet(m,s*(tw/2+.2),y+th*.9,q-.3,.8,.9,h*.3,roofs,trim)}
-  m.drum(0,top+h*.42,zc-.6,.5,h*.16,stone,.42,6);m.as(MAT.roof,()=>m.drum(0,top+h*.58,zc-.6,.62,h*.4,roofs,.03,6));
+  if(p.tier<4)m.drum(0,top+h*.42,zc-.6,.5,h*.16,stone,.42,6);if(p.tier<4)m.as(MAT.roof,()=>m.drum(0,top+h*.58,zc-.6,.62,h*.4,roofs,.03,6));
   for(const s of [-1,1]){const a=s*(tw*.45+1.1);m.box(a,.27,4.55,1.3,1.15,1.7,0x3d3a37,trim);gargoyle(m,a,1.42,4.4,Math.PI/2,.78,0x8d8f86)}
+}
+// An addition in white marble: tall windows between pillars, and a low copper
+// roof with a skylight. `open` names the walls that face the outside.
+function marblePart(m,x,z,w,d,h,open){
+  const stone=0xded5c2,pale=0xf0eadc,glass=0x45565f,y=1.15,top=y+h;
+  m.box(x,.27,z,w+.7,.88,d+.7,blend(stone,0x8c8474,.18),pale);block(m,x,y,z,w,h,d,{...city.looks.palazzo,mat:MAT.plain,wall:stone,roof:0x8f8a7e});
+  for(const wall of open){
+    const side=wall==='e'||wall==='w',s=wall==='e'||wall==='s'?1:-1,long=side?d:w,n=Math.max(2,Math.round(long/1.75)),k=(long-.5)/n;
+    for(let i=0;i<=n;i++){const a=-long/2+.25+i*k;m.box(side?x+s*(w/2+.05):x+a,y,side?z+a:z+s*(d/2+.05),side?.2:.34,h*.84,side?.34:.2,pale)}
+    for(let i=0;i<n;i++){const a=-long/2+.25+(i+.5)*k;m.as(MAT.lamp,()=>roundWindow(m,side?x+s*w/2:x+a,y+h*.1,side?z+a:z+s*d/2,Math.min(.95,k*.62),h*.66,glass,s,side))}
+  }
+  cornice(m,x,top+.05,z,w,d,pale,.38,.34);
+  m.as(MAT.roof,()=>prism(m,box4(x,z,w*.98,d*.96),top,.8,{...city.looks.palazzo,mat:0,wall:0x6f9c89,roof:0x6f9c89},{top:box4(x,z,w*.5,d*.5)}));m.as(MAT.lamp,()=>m.box(x,top+.8,z,w*.4,.36,d*.4,0x8fb0b8))
+}
+// A round reading room under a copper dome.
+function marbleDome(m,z,w,d,y,tall){
+  const stone=0xded5c2,pale=0xf0eadc,copper=0x6f9c89,r=Math.min(w*.3,d*.46),base=tall*.16,drum=tall*.34,cap=tall*.36,n=12;
+  m.box(0,y,z,r*2.5,base,r*2.3,stone,pale);m.drum(0,y+base,z,r*.94,drum,stone,r*.94,24);
+  for(let i=0;i<n;i++){
+    const a=(i+.5)*2*Math.PI/n,c=Math.cos(a),s=Math.sin(a);m.drum(c*r*1.06,y+base,z+s*r*1.06,.15,drum-.1,pale,.13,8);
+    const b=i*2*Math.PI/n,u=Math.cos(b),v=Math.sin(b),e=r*.96,q=r*.17,lo=y+base+drum*.16,hi=y+base+drum*.84;
+    m.as(MAT.lamp,()=>m.quad([u*e+v*q,lo,z+v*e-u*q],[u*e-v*q,lo,z+v*e+u*q],[u*e-v*q,hi,z+v*e+u*q],[u*e+v*q,hi,z+v*e-u*q],0x45565f))
+  }
+  m.drum(0,y+base+drum-.1,z,r*1.2,.3,pale,r*1.2,24);const from=y+base+drum+.2;
+  m.as(MAT.roof,()=>{for(let i=0;i<6;i++){const a=i/6*Math.PI*.46,b=(i+1)/6*Math.PI*.46;m.drum(0,from+Math.sin(a)*cap,z,r*1.02*Math.cos(a),(Math.sin(b)-Math.sin(a))*cap+.02,copper,r*1.02*Math.cos(b),24)}});
+  const up=from+Math.sin(Math.PI*.46)*cap;m.drum(0,up,z,r*.17,tall*.07,pale,r*.17,10);m.as(MAT.roof,()=>m.drum(0,up+tall*.07,z,r*.22,tall*.07,copper,.03,10))
+}
+// The same additions in dark stone: aisles with steep roofs and buttresses.
+function darkPart(m,x,z,w,d,h,open){
+  const stone=0x56514b,trim=0x9a9284,glass=0x5b7486,y=.95,roofs=pickOf(city.copper,.4);
+  m.box(x,.27,z,w+.7,.68,d+.7,0x3d3a37,0x4a4642);block(m,x,y,z,w,h,d,{...city.looks.gothic,mat:MAT.plain,wall:stone,roof:0x2c2d30});
+  for(const wall of open){
+    const side=wall==='e'||wall==='w',s=wall==='e'||wall==='s'?1:-1,long=side?d:w,n=Math.max(2,Math.round(long/1.9)),k=(long-.5)/n,r=Math.min(.36,k*.24);
+    for(let i=0;i<=n;i++){const a=-long/2+.25+i*k,u=side?x+s*(w/2+.16):x+a,v=side?z+a:z+s*(d/2+.16);m.box(u,y,v,.42,h*.86,.42,blend(stone,trim,.25));pinnacle(m,u,y+h*.86,v,.5,trim)}
+    for(let i=0;i<n;i++)m.as(MAT.lamp,()=>{const a=-long/2+.25+(i+.5)*k,at=(u,v)=>side?[x+s*(w/2+.06),y+h*(.12+v*.66),z+a-s*u*r]:[x+a+s*u*r,y+h*(.12+v*.66),z+s*(d/2+.06)];m.quad(at(-1,0),at(1,0),at(1,.66),at(-1,.66),glass);m.tri(at(-1,.66),at(1,.66),at(0,1),glass)})
+  }
+  cornice(m,x,y+h+.05,z,w,d,trim,.3,.2);gableRoof(m,x,y+h,z,w*.98,d*.98,Math.min(h*.5,w*.55),roofs,stone,trim)
+}
+function darkTower(m,z,w,d,y,tall){
+  const stone=0x56514b,trim=0x9a9284,r=Math.min(w*.2,d*.26),body=tall*.5,roofs=pickOf(city.copper,.4);
+  m.box(0,y-1.2,z,r*2.3,1.4+tall*.06,r*2.3,stone,trim);m.drum(0,y+tall*.06,z,r,body,stone,r*.96,8);
+  for(let i=0;i<8;i++){
+    const a=(i+.5)*Math.PI/4,c=Math.cos(a),s=Math.sin(a),e=r*.95,q=r*.2,lo=y+tall*.1,hi=y+tall*.06+body*.72;
+    m.as(MAT.lamp,()=>{m.quad([c*e+s*q,lo,z+s*e-c*q],[c*e-s*q,lo,z+s*e+c*q],[c*e-s*q,hi,z+s*e+c*q],[c*e+s*q,hi,z+s*e-c*q],0x5b7486);m.tri([c*e+s*q,hi,z+s*e-c*q],[c*e-s*q,hi,z+s*e+c*q],[c*e,hi+body*.16,z+s*e],0x5b7486)});
+    const b=i*Math.PI/4;pinnacle(m,Math.cos(b)*r*1.04,y+tall*.06+body-.1,z+Math.sin(b)*r*1.04,.5,trim)
+  }
+  m.as(MAT.roof,()=>m.drum(0,y+tall*.06+body,z,r*1.02,tall*.44,roofs,.03,8))
+}
+// Every part up to the size of the building, each against the one before it.
+function libraryParts(m,p){
+  const {wide:w,high:h,tier,wing,hall,top}=p,dark=city.arches,part=dark?darkPart:marblePart,d=dark?7:6.4,zc=dark?-1.9:-2.2,back=zc-d/2,end=-shelfDeep/2-hall;
+  for(const s of [1,-1])if(tier>(s>0?0:1)){const out=shelfHalf+wing,W=out-w/2;part(m,s*(w/2+W/2),zc,W,d*.8,h*(dark?.58:.64),[s>0?'e':'w','n','s'])}
+  if(tier>2)part(m,0,(back+end)/2,w*.74,back-end,h*(dark?.66:.7),['e','w','n']);
+  if(tier>3)dark?darkTower(m,zc-.3,w,d,.95+h*1.36,h*.19+4+top):marbleDome(m,zc,w,d,1.15+h+.9,top+.95)
 }
 function libraryMesh(m,p){
   onLot(m,p,()=>{
-    const start=m.n;m.as(MAT.paving,()=>m.rect(0,.262,0,11.9,11.7,city.arches?0x4f4d4a:0xc4bba9));(city.arches?darkLibrary:marbleLibrary)(m,p);
+    const start=m.n;const [l,r,b,f]=p.room;
+    m.as(MAT.paving,()=>m.rect((l+r)/2,.262,(b+f)/2,r-l,f-b,city.arches?0x4f4d4a:0xc4bba9));(city.arches?darkLibrary:marbleLibrary)(m,p);libraryParts(m,p);
     for(let i=start+1;i<m.n;i+=STRIDE)if(m.raw[i]>.27)m.raw[i]=.27+(m.raw[i]-.27)*p.sx
   },p.sx,p.sz)
 }
@@ -263,8 +346,8 @@ function showShelf(p,add){
   const row=b=>[b.name+(b.version?' '+b.version:''),(b.users.length?'used by '+count(b.users.length,'file'):'loaded by Bundler')+(b.dev?' · for development':''),'place:book:'+b.key];
   for(const [k,books] of [...kinds].sort((a,b)=>b[1].length-a[1].length))add(kindName(k),books.map(row));
   return {
-    top:'Libraries',name:'Public library',facts:[count(list.length,'library').replace('librarys','libraries')+' in use',...[...kinds].map(([k,b])=>kindName(k)+' '+b.length)],
-    note:'Each book on the building is an outside library that a file here imports, in the color of its language. A thicker book is used by more files. Pick one to see where.'+(idle?' The project also lists '+idle+' more that no file imports.':'')+(loose.length?' '+(loose.length===1?'One is':loose.length+' are')+' imported but not listed in a manifest: '+loose.slice(0,6).map(b=>b.name).join(', ')+(loose.length>6?' and others':'')+'.':'')
+    top:'Libraries',name:'Public library',facts:[count(list.length,'library').replace('librarys','libraries')+' in use','size '+shelfSize(list.length)+' of 100',...[...kinds].map(([k,b])=>kindName(k)+' '+b.length)],
+    note:'Each book on the building is an outside library that a file here imports, in the color of its language. A thicker book is used by more files. Pick one to see where. The building has '+shelfParts.slice(0,shelfTier(list.length)+1).join(', ').replace(/, ([^,]*)$/,' and $1')+'.'+(idle?' The project also lists '+idle+' more that no file imports.':'')+(loose.length?' '+(loose.length===1?'One is':loose.length+' are')+' imported but not listed in a manifest: '+loose.slice(0,6).map(b=>b.name).join(', ')+(loose.length>6?' and others':'')+'.':'')
   }
 }
 function showBook(p,add){

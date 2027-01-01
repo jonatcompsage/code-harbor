@@ -37,7 +37,7 @@ const webOf=f=>f.web??=connect(f.files,grid.apps?.length?grid.apps:undefined,man
 const linksOf=f=>grid.solo?null:webOf(f);
 // Past commits carry no compose file, so they show the latest one.
 const composeOf=f=>f.compose??frames.at(-1).compose??[];
-const places=()=>[...fix.spans,...fix.shares,...fix.docks,...fix.models,...fix.trunks,...areaPlaces(),...stackPlaces(),...servicePlaces(),...languagePlaces(),...formPlaces(),...libraryPlaces()];
+const places=()=>[...fix.spans,...fix.shares,...fix.necks,...fix.docks,...fix.models,...fix.trunks,...areaPlaces(),...stackPlaces(),...servicePlaces(),...languagePlaces(),...formPlaces(),...libraryPlaces()];
 // Places without a spot of their own. Picking one fades every other building, as
 // picking a service does.
 const spread=p=>p?.lang||p?.form||p?.book;
@@ -60,6 +60,7 @@ function makeLots(moving=false){
   const shown=$('services').checked,list=outside(web,composeOf(active()));const library=placeLibrary(grid,shelfOf(active()));placePorts(grid,list);placeSheds(grid,list);
   sites={list,library,ports:shown?portsFor(grid,list):[],sheds:shown?shedsFor(grid,list):[]};
   lots=buildLots(grid,frames,index,links,shown?web.services.of:null);
+  fix.patrols=patrolsFor(grid,lots,fix.spans);
   if($('titles').checked)giveTitles(lots);
   if($('shops').checked)giveShops(lots,web);
   if(selected&&!focusLot()){selected='';mode='';cutaway=false;hidePanel()}
@@ -112,7 +113,7 @@ function drawOn(now){
 }
 function resetHighlight(){
   view.drop(highlight);highlight=null;const chosen=lots.find(l=>l.path===(hovered||selected)),spot=!hovered&&place||places().find(p=>p.key===hovering);
-  if(!chosen&&spot&&!((spot.area||spot.service)&&spot!==place)){const m=new Mesh();m.as(MAT.glow,()=>spot.area?areaOverlay(m,spot):spot.stack?stackOverlay(m,spot):spot.service?serviceOverlay(m,spot):spread(spot)?0:spot.shelf?sites.library&&onLot(m,sites.library,()=>ring(m,0,.6,0,12.2*sites.library.sx,12*sites.library.sz,0xffc84a,.6)):overlay(m,spot));highlight=m.done()}
+  if(!chosen&&spot&&!((spot.area||spot.service)&&spot!==place)){const m=new Mesh();m.as(MAT.glow,()=>spot.area?areaOverlay(m,spot):spot.stack?stackOverlay(m,spot):spot.service?serviceOverlay(m,spot):spread(spot)?0:spot.shelf?sites.library&&onLot(m,sites.library,()=>{const q=sites.library,[l,r,b,f]=q.room;ring(m,(l+r)/2*q.sx,.6,(b+f)/2*q.sz,(r-l+.3)*q.sx,(f-b+.3)*q.sz,0xffc84a,.6)}):overlay(m,spot));highlight=m.done()}
   if(chosen){
     const m=new Mesh(),h=cutaway&&chosen===focusLot()?3:chosen.height;
     onLot(m,chosen,()=>m.as(MAT.glow,()=>{
@@ -173,12 +174,13 @@ function placePins(el){
   if(named)for(const s of [...fix.shares].sort((a,b)=>b.share.files.length-a.share.files.length))out.push(make('Shared · '+count(s.share.files.length,'file'),'api share','Files that '+s.name+' share',placeAt(s),()=>openPlace(s.key)));
   out.push(...parts.filter(p=>p.area&&!p.big));
   if(named)for(const d of [...fix.docks].sort((a,b)=>b.api.endpoints.length-a.api.endpoints.length))out.push(make(d.api.key+' · '+d.api.endpoints.length,'api '+d.kind,d.api.key+' API. No call to it was found.',placeAt(d),()=>openPlace(d.key)));
+  if(named)for(const n of fix.necks)out.push(make('Land bridge'+(n.shared.length?' · '+n.shared.length+' shared':''),'api land',landName(n),placeAt(n),()=>openPlace(n.key)));
   out.push(...ports.filter(p=>p.hood),...parts.filter(p=>p.hood));
   if(ownLit(place)){markers=[...markers,...out.filter(p=>p.sign)];return}
   markers=[...out.filter(p=>p.first),...markers.filter(p=>p.lot.path===selected||p.lot.path===hovered),...out.filter(p=>!p.first),...markers.filter(p=>p.lot.path!==selected&&p.lot.path!==hovered)]
 }
 const farEnd=(p,n)=>p.b||[p.a[0]+p.out[0]*n,p.a[1]+p.out[1]*n];
-const placeName=p=>p.share?p.name:p.area?p.area.name:p.stack?p.stack.name:p.service?p.service.name:p.lang?p.lang.name:p.form?p.form.name:p.book?p.book.name:p.shelf?'Library':p.model?p.model.name:p.bed?providerOf(p.bed.key).name:p.api.key;
+const placeName=p=>p.share?p.name:p.area?p.area.name:p.stack?p.stack.name:p.service?p.service.name:p.lang?p.lang.name:p.form?p.form.name:p.book?p.book.name:p.shelf?'Library':p.land?landName(p):p.model?p.model.name:p.bed?providerOf(p.bed.key).name:p.api.key;
 function placeAt(p){
   if(spread(p))return [0,-999,0];
   if(p.shelf)return sites.library?[sites.library.x,sites.library.height+1,sites.library.z]:[0,-999,0];
@@ -525,6 +527,7 @@ function showPlace(){
   else if(p.lang)({top,name,facts,note}=showLanguage(p,add));
   else if(p.form)({top,name,facts,note}=showForm(p,add));
   else if(p.shelf)({top,name,facts,note}=showShelf(p,add));
+  else if(p.land)({top,name,facts,note}=showLand(p,add));
   else if(p.book)({top,name,facts,note}=showBook(p,add));
   else if(p.model){
     const m=p.model,mentions=m.uses.filter(u=>!u.role);
@@ -601,7 +604,7 @@ function searchFiles(){
     const word=input.value.toLowerCase();
     for(const p of places())if(word&&((placeName(p)+' '+(p.bed&&providerOf(p.bed.key).title||'')).toLowerCase().includes(word)||p.api?.endpoints.some(e=>e.url.toLowerCase().includes(word)))){
       const row=document.createElement('button');
-      row.innerHTML=icon('link')+'<div class="grow">'+esc(placeName(p))+'<small>'+esc(p.share?'Shared files · '+count(p.share.files.length,'file'):p.service?'Service · '+count(p.service.opens.size+p.service.uses.size,'file'):p.lang?'Language · '+count(p.files.length,'file'):p.form?(p.pattern?'Design pattern · ':'Built from · ')+count(p.files.length,'file'):p.book?kindName(p.book.kind)+' library · '+count(p.files.length,'file'):p.shelf?'Building · '+p.shelf.list.length+' in use':p.stack?'Building · '+count(p.stack.files.length,'HTML page'):p.area?'Borough · '+count(p.area.count,'file')+' · '+areaPath(p.isle,p.area):p.model?'Model':p.bed?'Model provider'+(p.idle?' · not used':''):'API · '+count(p.api.endpoints.length,'endpoint'))+'</small></div>';
+      row.innerHTML=icon('link')+'<div class="grow">'+esc(placeName(p))+'<small>'+esc(p.share?'Shared files · '+count(p.share.files.length,'file'):p.service?'Service · '+count(p.service.opens.size+p.service.uses.size,'file'):p.lang?'Language · '+count(p.files.length,'file'):p.form?(p.pattern?'Design pattern · ':'Built from · ')+count(p.files.length,'file'):p.book?kindName(p.book.kind)+' library · '+count(p.files.length,'file'):p.shelf?'Building · '+p.shelf.list.length+' in use':p.stack?'Building · '+count(p.stack.files.length,'HTML page'):p.area?'Borough · '+count(p.area.count,'file')+' · '+areaPath(p.isle,p.area):p.land?'Land bridge · '+p.shared.length+' shared':p.model?'Model':p.bed?'Model provider'+(p.idle?' · not used':''):'API · '+count(p.api.endpoints.length,'endpoint'))+'</small></div>';
       row.onclick=()=>{$('dialog').close();openPlace(p.key)};rows.append(row)
     }
     for(const l of matches)rows.append(fileButton(l.path,l.file?l.status:'deleted',()=>{$('dialog').close();openFile(l.path)}));
@@ -692,14 +695,14 @@ function help(){
     part('Read the skyline','Size comes from two things: how long a file is, and how much depends on it. That second part counts the files that import it (for Swift, the files that mention its types, extension members or global names), tests aside, then the endpoints it serves, the connections it opens and whether it is a way in. So a short file that everything needs is broad and tall with columns at the door, and a long file nothing needs is slim. The biggest in each borough carry their name on the roof. HTML is about how things look, so its pages are stacked in one or two wide white buildings, a pane for each. Click the building for the list, then a pane for its page. Code is always the tallest. Styles, pages, terminals, landmarks and scenery stay under the typical code building. Exterior stairs suggest decision points, capped at 11 flights and by the height of the front. These are visual estimates. Low houses, parks, boats at sea and the far shore are scenery.')+
     part('City','Choose New York, Gotham, Steampunk or Cyberpunk at the top of the page. They share one plan and one set of rules, so each building keeps its place, its size and its meaning. Only the style and the light differ.'+(city.signal?' The signal on the cloud is bright while the snapshot has changes, and its beam rises from the borough with the most changed files. With no changes it is dim. The gargoyles, the wheel windows, the works in the harbor, the smoke and the steam are scenery.':'')+(city.scenery?' '+city.scenery:''))+
     part('Built from','The shape of a building shows what its code is mostly made of. '+constructs.filter(c=>c.body).map(c=>c.name+': '+c.body).join('. ')+'. A file with some of another construct gets a part for it, such as a small tank on the roof for a cache or pipes up the wall for parallel work. Design patterns add signs of their own, such as scaffolding for a Builder or a radio mast for an Observer. Pick one in the list to fade everything else. All of it is a guess from the words in the code.')+
-    part('Library','The public library in the park holds one book for each outside library that the code imports. A book has the color of its language, and it is thicker when more files use it. Click the building for the list, then a name to light up every file that uses it. A library that is only listed in a file such as package.json, and never imported, gets no book. What comes with the language itself is left out.')+
+    part('Library','The public library in the park holds one book for each outside library that the code imports. A book has the color of its language, and it is thicker when more files use it. The building grows with the number of libraries, up to 100: it gains a wing on the right, one on the left, a hall at the back and a hall on top, one for every 20. Click the building for the list, then a name to light up every file that uses it. A library that is only listed in a file such as package.json, and never imported, gets no book. What comes with the language itself is left out.')+
     part('Walkways','Two buildings are joined when their files use each other a lot, stand close, and have nothing between them. More uses give the walkway more floors. Connections in Layers hides them.')+
     part('Languages','The older a language is, the older its buildings look. '+city.ages+' A banner by the door has the exact language and the year it was first released. The year is not the age of the file. Pick a language in the list to fade everything else.')+
     part('Services','A colored roof means the file opens a connection to that service. A colored edge means it works through a connection opened elsewhere. Pick a service in the list to fade everything else. In the port, each ship is a container from a compose file, and a longer ship with more crates has more configuration. Six lie along the quay and the rest wait at anchor. Amazon services have their own quay.')+
     part('Warehouses','A warehouse is a store the code keeps data in, with its name on the wall and its roof in the color of the service. Databases and Amazon stores are on the water. Browser storage and local files are on the island whose code uses them.')+
     part('Shops','A shop front says what a building works with: a bookstore for documents, a post office for messages, a restaurant for code that takes a request and has a model prepare the answer. They are guesses from names and use, on one or two buildings in a borough.')+
-    part('Islands and bridges','A user interface kept apart from its server gets its own island. So do docs and tools that the running code never imports, and each target of an Xcode project with Swift files. The app target keeps the main island, unless the project has a server of another kind. A purple footbridge joins two targets that share files, with a ring for each file. Each other bridge is one API and lands near the code it serves. It is wider with more endpoints and taller with more layers of code behind it. An arch or truss only reads, towers with hanging cables also write, and a mast with straight cables streams. Other differences only tell bridges apart. Amber lanterns mean the code can reach a model. An API that nothing on the map calls is left out.')+
-    part('Traffic','What drives over a bridge shows what its calls are like, read from the code. Cars and scooters are small reads, and vans are small changes. Trucks carry files and long lists. Buses are small calls that take a while, such as a question to a model. Tractor trailers are both big and slow, and everybody queues behind them. More vehicles mean more places in the code that make the call. Calls that push live updates, such as server-sent events, WebSockets and webhooks, run an elevated train with a station on each shore. Open a bridge to see what each endpoint sends across.')+
+    part('Islands and bridges','A user interface kept apart from its server gets its own island. So do docs and tools that the running code never imports, and each target of an Xcode project with Swift files. The app target keeps the main island, unless the project has a server of another kind. A purple footbridge joins two targets that share files, with a ring for each file. All islands are connected. Where neither an API call nor shared files join one to the main island, a land bridge does, with cars for the code they share. Click it to see what that is. Each other bridge is one API and lands near the code it serves. It is wider with more endpoints and taller with more layers of code behind it. An arch or truss only reads, towers with hanging cables also write, and a mast with straight cables streams. Other differences only tell bridges apart. Amber lanterns mean the code can reach a model. An API that nothing on the map calls is left out. In a project with no interface of its own, the bridges lead to the mainland, half of them on each shore.')+
+    part('Traffic','Cars keep to the streets, the waterfront and the bridges. What drives over a bridge shows what its calls are like, read from the code. Cars and scooters are small reads, and vans are small changes. Trucks carry files and long lists. Buses are small calls that take a while, such as a question to a model. Tractor trailers are both big and slow, and everybody queues behind them. More vehicles mean more places in the code that make the call. Two police cars with flashing lights go round the streets when the code handles passwords, SSH, signing in or secrets, close to those buildings. In Gotham, the Batmobile is out as well, at all hours. Calls that push live updates, such as server-sent events, WebSockets and webhooks, run an elevated train with a station on each shore. Open a bridge to see what each endpoint sends across.')+
     part('Models','A thick bridge leads to each model provider that the code calls. A provider that nothing calls is not on the map. An organ is Opus, a columned hall is Sonnet, a three-storey pagoda is Haiku and a field of bars makes embeddings. Flags count the jobs each model has. A purple ring marks reused code, modeled the same wherever it appears.')+
     part('Timelapse','Choose Timelapse at the bottom to see the project built from nothing, or taken down again. The buttons at the top work like a tape: take it down, pause, build it. Files come in the order they were first committed.')+
     part('Live changes','A new file goes up under a crane, an edited one shakes and takes its new size, and a deleted one is demolished. A folder shows saved files, and a GitHub repository shows new commits.')+
@@ -774,7 +777,7 @@ function pickAt(x,y){
     const line=(p.style||p.share?spanLine(p,p.share?24:10):[[...p.a,.5],[...farEnd(p,14),.5]]).map(q=>view.project([q[0],q[2]+.3+up,q[1]]));
     for(let i=1;i<line.length;i++){
       const a=line[i-1],b=line[i];if(a[2]<1||b[2]<1)continue;
-      const depth=(a[2]+b[2])/2,off=Math.max(0,toLine([x,y],a,b)-p.width*.5*view.f/depth)+(up?3:0);
+      const depth=(a[2]+b[2])/2,off=Math.max(0,toLine([x,y],a,b)-(p.wide||p.width)*.5*view.f/depth)+(up?3:0);
       if(off<7&&(!best||off<best.off-.5||off<best.off+.5&&depth<best.depth))best={off,depth,place:p.key}
     }
   }

@@ -16,7 +16,8 @@ cities.cyberpunk=(base=>({
     day:{sunTone:[.95,.95,1.25],zenith:[.022,.022,.06],horizon:[.095,.05,.16],glow:[.1,.03,.11],skyFill:[.36,.34,.48],groundFill:[.25,.12,.27],deep:[.012,.026,.05],strip:[.3,.05,.25],grade:[1.12,.95,.9],air:[1,.34,1],rooms:[.08,.3,.37],rooms2:[.33,.1,.3],gleam:[.95,.16,.72]},
     night:{sunTone:[.26,.32,.6],zenith:[.008,.008,.024],horizon:[.055,.026,.095],glow:[0,0,0],skyFill:[.13,.13,.25],groundFill:[.12,.055,.14],deep:[.005,.012,.026],strip:[.15,.025,.12],grade:[.92,.9,1],air:[1,.34,1],rooms:[.11,.4,.5],rooms2:[.46,.13,.4],gleam:[1,.16,.75]}
   },
-  ground:{water:0x1d2947,land:0x2c3440,uiLand:0x2e3743,walk:0x4f5366,road:0x1f212c,avenue:0x1a1c27,line:0x3f7f96,quay:0x4a4d60,wall:0x2a2c3a,lawn:0x23403f,path:0x4d4a62,deck:0x38384a,shed:0x4a4c60,shedRoof:0x2a2e40,far:0x262a3a},
+  police:0x20263c,
+  ground:{water:0x1d2947,land:0x2c3440,uiLand:0x2e3743,walk:0x4f5366,road:0x1f212c,avenue:0x1a1c27,line:0x3f7f96,quay:0x4a4d60,wall:0x2a2c3a,lawn:0x23403f,path:0x4d4a62,sand:0x4a465c,deck:0x38384a,shed:0x4a4c60,shedRoof:0x2a2e40,far:0x262a3a},
   lamps:{gap:7.4,tint:[0xff5cb4,0x5ce4ff],post:0x14161f},
   air:{steam:[0x9a6fb0,0x6f9fc0],smoke:[0x4c4660,0x7c7496],
     // Shafts of light from the relay tower.

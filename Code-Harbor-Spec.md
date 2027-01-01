@@ -32,7 +32,7 @@ The CLI accepts one directory or one GitHub address. Paths with spaces must be q
 | Amber change marker | Changed or newly retired | Compare with the previous available source |
 | Orange dotted outline | Earlier body height | Enable Old outlines to compare sizes |
 | Gold windows | Fraction of measured lines covered by tests | Dark windows show uncovered portions. Muted blue indicates no report |
-| Suspension bridge | Conceptual API entrance | An illustrative gateway shared by traffic |
+| Suspension bridge on each shore | Conceptual API entrance | Illustrative gateways shared by traffic |
 | Pedestrian | A request or a share of aggregate traffic | Gold badge after crossing, parcel upon returning |
 | Park, brownstone rows, far shore, boats and harbor monument | Scenery | These do not open source files |
 
@@ -56,15 +56,15 @@ The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Jav
 
 | Bound | Behavior |
 | --- | --- |
-| 480 files per snapshot | Read eligible files in path order and report skipped candidates. When there are more, source comes before tests, and tests before pages, docs and examples |
+| 500 files per snapshot, or any number up to 3,000 | Read eligible files in path order and report skipped candidates. When there are more, source comes before tests, and tests before pages, docs and examples |
 | 650,000 bytes per source file | Skip files above the boundary |
-| 18,000,000 source bytes per snapshot | Skip a file if it would exceed the remaining budget |
+| 18,750,000 source bytes per snapshot, in step with the number of files | Skip a file if it would exceed the remaining budget |
 | 4,000,000 bytes per LCOV report | Ignore an oversized report |
 | 200 dependency files of 200,000 bytes each | Keep the ones closest to the top folder |
 | 1,000,000 bytes per activity file | Reject an oversized file |
 | 400 retained timeline frames, 60 of a GitHub repository and 24 of files chosen once | Drop the oldest when a new frame exceeds the limit |
 | 10 requested commits | Walk first-parent history affecting the chosen path |
-| 40,000,000 historical source bytes or 720 distinct historical paths | Stop adding older revisions before crossing a limit |
+| 41,666,667 historical source bytes or 750 distinct historical paths, in step with the number of files | Stop adding older revisions before crossing a limit |
 
 Source is decoded as UTF-8. Content containing a NUL byte is skipped. Filtering, renaming or crossing a size limit can look like deletion. A file moved to another path occupies a different address. Use a smaller package as the root if the skipped count is nonzero.
 
@@ -176,6 +176,9 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/motion.js` | Turning wheels and flying craft |
 | `web/live.js` | The city in pieces, movements, cranes and dust |
 | `web/wreck.js` | Demolition, rubble and the bulldozer |
+| `web/land.js` | Land bridges to islands that no API bridge reaches: their place, shape, road and list of shared code |
+| `web/patrol.js` | Police cars for code that guards something, the Batmobile in Gotham, and the streets they go round |
+| `web/roads.js` | The ways from each bridge into the streets, for the paving and the cars |
 | `web/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
 | `web/rails.js` | Elevated lines, stations and trains for live updates |
 | `web/calls.js` | How big and how slow each endpoint is, from the code |

@@ -1,13 +1,13 @@
 #!/bin/sh
 # Open a project in Code Harbor with Docker. Node.js isn't needed.
 #   ./harbor.sh https://github.com/owner/name
-#   ./harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--max-files 1500]
+#   ./harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--max-files 3000]
 #   PORT=8000 ./harbor.sh /path/to/your/project     use another port
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 remote=
 case ${1:-} in https://github.com/*|github.com/*) remote=$1 ;; esac
-if [ -z "$remote" ] && [ ! -d "${1:-}" ]; then echo "Usage: ./harbor.sh /path/to/your/project or https://github.com/owner/name [--history 5] [--timelapse 5 [--reverse]] [--snapshot] [--max-files 1500]" >&2; exit 1; fi
+if [ -z "$remote" ] && [ ! -d "${1:-}" ]; then echo "Usage: ./harbor.sh /path/to/your/project or https://github.com/owner/name [--history 5] [--timelapse 5 [--reverse]] [--snapshot] [--max-files 3000]" >&2; exit 1; fi
 docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker and try again." >&2; exit 1; }
 
 port=${PORT:-7070}

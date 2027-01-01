@@ -18,4 +18,4 @@ for chip in "$@"; do
 done
 # Leave this computer with the image for its own processor.
 docker build -q -t code-harbor "$here" >/dev/null
-echo "Copy the file to the other computer. README.md has the two commands to run there."
+echo "Copy the file to the other computer. INSTRUCTIONS.md has the two commands to run there."
