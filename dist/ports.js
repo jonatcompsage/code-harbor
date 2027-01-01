@@ -116,21 +116,22 @@ function emblem(m,kind,x,y,z,s,tint=0xf8f6ef){
 // that works through a connection opened elsewhere.
 function serviceRoof(m,lot){
   const deck=m.deck,all=lot.services;if(!deck||!all?.length)return;
-  const {x,y,z,w,d,pts}=deck,open=all.filter(s=>s.open),edge=all.filter(s=>!s.open);
+  const open=all.filter(s=>s.open),edge=all.filter(s=>!s.open);
   m.as(MAT.sign,()=>{
+    const {x,y,z,w,d,pts}=deck;
     edge.slice(0,4).forEach((s,k)=>{
       const top=y-.04-k*.98,tint=s.service.color;
       if(pts)prism(m,pts.map(([a,b])=>[x+(a-x)*1.05,z+(b-z)*1.05]),top-.8,.8,{mat:MAT.sign,wall:tint,bay:3,floor:1,roof:tint},k?{roof:null}:{});
       else cornice(m,x,top-.18,z,w,d,tint,.8,.36)
     });
-    if(!open.length)return;
-    const long=w>=d,n=open.length,size=(long?w:d)/n;
-    open.forEach((s,k)=>{
-      const c=(k-(n-1)/2)*size,a=long?x+c:x,b=long?z:z+c;
-      m.box(a,y+.02,b,(long?size:w)-.3,.6,(long?d:size)-.3,s.service.color)
-    })
   });
-  const long=w>=d,size=(long?w:d)/open.length;
+  if(!open.length)return;
+  // On a roof that is shared with other things, only the part left free.
+  const {x,y,z,w,d}=m.paint||deck,long=w>=d,size=(long?w:d)/open.length;
+  m.as(MAT.sign,()=>open.forEach((s,k)=>{
+    const c=(k-(open.length-1)/2)*size,a=long?x+c:x,b=long?z:z+c;
+    m.box(a,y+.02,b,(long?size:w)-.3,.6,(long?d:size)-.3,s.service.color)
+  }));
   open.forEach((s,k)=>{const c=(k-(open.length-1)/2)*size;m.as(MAT.sign,()=>emblem(m,s.service.emblem,long?x+c:x,y+.6,long?z:z+c,clamp(Math.min(size,long?d:w)*.3,1,2.5)))})
 }
 

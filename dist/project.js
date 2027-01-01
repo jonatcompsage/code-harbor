@@ -219,7 +219,55 @@ function storefront() {
       };
     },
     'events/log.js':function log(sink, message) { sink.write(message); },
-    'events/clock.js':function clock() { return Date.now(); }
+    'events/clock.js':function clock() { return Date.now(); },
+    'catalog/priceCache.js':function priceCache(load, ttl = 60000) {
+      const cache = new Map();
+      return async id => {
+        const cached = cache.get(id);
+        if (cached && cached.expires > Date.now()) return cached.price;
+        const price = await load(id);
+        cache.set(id, { price, expires: Date.now() + ttl });
+        return price;
+      };
+    },
+    'catalog/categoryTree.js':function categoryTree(rows) {
+      const nodes = new Map(rows.map(row => [row.id, { ...row, leaves: [] }]));
+      const root = { name: 'All', leaves: [] };
+      for (const node of nodes.values()) {
+        const parent = nodes.get(node.parentId) || root;
+        parent.leaves.push(node);
+      }
+      const depth = node =>
+        1 + Math.max(0, ...node.leaves.map(leaf => depth(leaf)));
+      return { root, depth: depth(root) };
+    },
+    'orders/queries.js':function queries(db) {
+      return {
+        open: account => db.query(
+          'SELECT id, total FROM orders WHERE account = $1 ORDER BY placed', [account]),
+        late: days => db.query(
+          'SELECT id, account FROM orders WHERE sent IS NULL AND age > $1', [days]),
+        cancel: id => db.query(
+          'UPDATE orders SET state = $2 WHERE id = $1', [id, 'cancelled'])
+      };
+    },
+    'orders/schema.js':function schema(db) {
+      return db.begin(run => {
+        run('CREATE TABLE orders (id text, account text, total integer)');
+        run('CREATE TABLE lines (order_id text, product text, quantity integer)');
+        run('CREATE INDEX orders_account ON orders (account)');
+        run('CREATE INDEX lines_order ON lines (order_id)');
+      });
+    },
+    'shipping/workers.js':function printAll(labels, size = 4) {
+      const workers = Array.from({ length: size }, () => new Worker('print.js'));
+      const jobs = labels.map((label, i) => new Promise(done => {
+        const worker = workers[i % size];
+        worker.addEventListener('message', done, { once: true });
+        worker.postMessage(label);
+      }));
+      return Promise.all(jobs).finally(() => workers.forEach(w => w.terminate()));
+    }
   };
   const paths=Object.keys(snippets),src=fn=>'export '+fn.toString().replace(/^    /gm,'');
   let files=new Map(paths.map(p=>[p,sourceFile(p,src(snippets[p]))]));

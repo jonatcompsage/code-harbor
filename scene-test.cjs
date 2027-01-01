@@ -50,7 +50,7 @@ for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
 const where = process.argv[2];
 if (where) run(`setCity('${where}');assert.equal(city,cities['${where}'])`);
 async function check() {
-  assert.equal(run('lots.length'), 35);
+  assert.equal(run('lots.length'), 40);
   run('tick(performance.now())');
   assert(new Set(new Uint32Array(ctx.last.data.buffer)).size > 200);
   run("openFile('payments/checkout.js'); $('inside').onclick()");
@@ -278,7 +278,7 @@ async function check() {
     for(const [i,e] of ['sh','cpp','py','js','ts','rs'].entries())for(let k=0;k<30;k++)files.set('src/part'+k%5+'/f'+k+'.'+e,sourceFile('f.'+e,'x = 1\\n'.repeat(12+k*k)));
     const lots=buildLots(cityPlan([...files.keys()],files),[{files}],0,false);
     for(const l of lots){
-      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>t[0]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
+      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>city.spare[t[0]]||t[0]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
       if(!kinds.has(era))kinds.set(era,new Set());kinds.get(era).add(l.design.type);
       // Nothing leans over the street, turned floors included.
       const m=new Mesh();addBuilding(m,l,false,false,true);const wall=[];for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]));wall.push(Math.abs(m.raw[i]))}
@@ -481,4 +481,54 @@ async function check() {
   }`);
   console.log('PASS live city: pieces, shaking, sinking, drafts, boats and cars');
 }
-check().catch(error => { console.error(error); process.exitCode = 1; });
+// Shapes and parts that stand for what the code is built from.
+function forms() {
+  run(`{
+    const keep=Mesh.baked;Mesh.baked=false;const solid=(text,n)=>Array.from({length:n},(_,i)=>text.replaceAll('#',i)).join('\\n'),empty=solid('x# = 1',40);
+    const shape=key=>({main:key,parts:[],found:[],pattern:[],units:4,deep:0}),file=sourceFile('src/a.py',empty);
+    const lotOf=(made,lines=200,style='',era=eraOf(languageOf('a.py')),id=7)=>{
+      const f=sourceFile('src/a.py',solid('x# = 1',lines));f.style=style;const h=bodyOf(f,false,null),design=designOf(id,h,style,city.quarters[id%city.quarters.length],false,era,made);
+      return {path:'src/a.py',file:f,body:h,height:h+design.crown,design,lang:languageOf('a.py'),sx:1,sz:1,x:0,z:0}
+    };
+    const draw=l=>{const m=new Mesh();addBuilding(m,l,false,false,true);return m};
+    const check=(l,name)=>{
+      const m=draw(l);let wide=0,top=0;
+      for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]),name+' has a bad point');wide=Math.max(wide,Math.abs(m.raw[i]));top=Math.max(top,m.raw[i+1])}
+      assert(wide<6.95,name+' leans '+wide+' over the street');assert(top<=l.height+5.5,name+' is '+(top-l.height)+' over its height');return m
+    };
+    // Every construct has a body of its own, in every size and for every age of language.
+    const bodies=constructs.filter(c=>!c.extra);assert.equal(new Set(bodies.flatMap(c=>city.forms[c.key])).size,bodies.flatMap(c=>city.forms[c.key]).length,'two constructs share a body');
+    const plain=new Set(city.eras.flatMap(e=>[...e.tall,...e.middle,...e.low,e.grand]).map(t=>city.spare[t[0]]||t[0]));
+    for(const c of bodies){assert(c.body&&c.part);for(const t of city.forms[c.key]){assert(shapes[t],'no body '+t);assert(!plain.has(t),t+' also stands for nothing')}}
+    for(const c of bodies)for(const lines of [3,30,120,500,2500])for(const era of city.eras)for(const id of [1,2,3]){
+      const l=lotOf(shape(c.key),lines,'',era,id);assert(city.forms[c.key].includes(l.design.type));check(l,c.key+' '+lines)
+    }
+    // Every part and pattern shows, on every body, and a plain file has none.
+    const more=(a,b)=>a.n-b.n,ways=[...bodies.map(c=>c.key),'plain'];
+    for(const main of ways)for(const lines of [60,700]){
+      const bare=draw(lotOf(shape(main),lines)).n;
+      for(const c of constructs)if(c.key!==main){assert(c.part);const l=lotOf({...shape(main),parts:[c.key]},lines);if(check(l,main+' with '+c.key).n<bare&&!roofParts[c.key])assert.fail(main+' hides '+c.key);if(roofParts[c.key]){const m=draw(l);assert.equal(m.spots.length,1,main+' has no roof for '+c.key)}}
+      for(const p of patterns){assert(p.part&&(roofParts[p.key]||signsOfPattern[p.key]),'no sign for '+p.key);check(lotOf({...shape(main),pattern:[[p.key,1]]},lines),main+' with '+p.key)}
+      const all=lotOf({...shape(main),parts:constructs.map(c=>c.key).filter(k=>k!==main&&roofParts[k]).slice(0,4)},lines);assert(draw(all).spots.length>=all.design.onRoof.length,main+' has no room');check(all,main+' with four')
+    }
+    for(const style of ['Observer','Factory','Strategy'])check(lotOf({...shape('queries'),parts:['cache','list','objects']},200,style),style);
+    // Only what the code uses is listed, and the panel says what it is.
+    const files=new Map([['src/a.py',file],['src/b.py',sourceFile('src/b.py',solid('@lru_cache\\ndef price#(key):\\n    return cache.get(key)',9))],['page.html',sourceFile('page.html','<p>cache</p>')]]),now=active(),had=[now.files,now.forms];
+    now.files=files;now.forms=null;
+    try{assert.deepEqual(formPlaces().map(p=>[p.key,p.main.length,p.also.length]),[['form:cache',1,0],['form:plain',1,0]]);assert.equal(madeOf('src/b.py',files.get('src/b.py')),'mostly a cache');assert.equal(madeOf('src/a.py',file),'')}
+    finally{[now.files,now.forms]=had}
+    // Walkways join close files that use each other a lot, and pass no other building.
+    const names=['a','b','c','d','e','f','g','h'].map(n=>'src/'+n+'.py'),near=new Map(names.map((p,i)=>[p,sourceFile(p,(i?'from .'+p.replace(names[i],names[i-1]).slice(4,5)+' import go\\n'+'go()\\n'.repeat(5+i*8):'')+solid('x# = 1',150)+'\\ndef go():\\n    return 1\\n')]));
+    const web=connect(near),world=cityPlan(names,near,web),lots=buildLots(world,[{files:near}],0,false,web),walks=walksOf(lots,web);
+    assert.equal(web.talk.length,7);assert(walks.length>=2,'no walkways');assert.deepEqual(walksOf(lots,null),[]);
+    for(const w of walks){
+      const [p,q]=[w.a,w.b].map(k=>lots.find(l=>l.path===k));assert(w.n>=walkFrom&&w.y+w.floors*2<=Math.min(p.body,q.body)+.01&&w.y>3);
+      for(const l of lots)if(l!==p&&l!==q&&l.height>w.y)assert(toLine([l.x,l.z],w.one,w.two)>6,'a walkway runs through '+l.path);
+      const m=new Mesh();walkMesh(m,w);for(let i=0;i<m.n;i+=STRIDE)assert(toLine([m.raw[i],m.raw[i+2]],w.one,w.two)<1.6,'a walkway points the wrong way')
+    }
+    const scene=cityPieces(null,lots,world,{walks});assert.equal([...scene.pieces.keys()].filter(k=>k.startsWith('walk ')).length,walks.length);
+    Mesh.baked=keep
+  }`);
+  console.log('PASS constructs: bodies, parts, patterns, walkways and the list');
+}
+check().then(forms).catch(error => { console.error(error); process.exitCode = 1; });

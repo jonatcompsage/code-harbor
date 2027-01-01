@@ -174,5 +174,45 @@ if (require.main === module) {
     assert(of('GET', 'live').uses === 3 && api.load.train > api.load.car, 'a call on a timer counts more');
     console.log('PASS call size, speed and live updates decide the traffic');
   }
+  // What a file is built from.
+  {
+    const { constructFacts } = require('./dist/constructs.js');
+    const many = (text, n = 6) => Array.from({ length: n }, (_, i) => text.replaceAll('#', i)).join('\n');
+    const made = (path, text) => constructFacts(path, text), main = (path, text) => made(path, text).main;
+    const py = {
+      threads: 'def run#(job):\n    worker = threading.Thread(target=job)\n    with threading.Lock():\n        worker.start()',
+      objects: 'class Part#:\n    def __init__(self):\n        self.size = 1\n    def grow(self):\n        self.size += 1',
+      models: 'class Row#(BaseModel):\n    name: str\n    size: int = Field(default=1)',
+      queries: 'def read#(session):\n    return session.execute("SELECT a FROM b WHERE c = 1").fetchall()',
+      database: 'def upgrade#():\n    op.create_table("a")\n    op.add_column("a", "b")',
+      cache: '@lru_cache\ndef price#(key):\n    return cache.get(key)',
+      tree: 'def walk#(graph, node):\n    edge = (node, graph)\n    return bfs(edge)',
+      map: 'def index#():\n    seen = defaultdict(set)\n    return dict(seen.items())',
+      list: 'def drain#(queue):\n    waiting = deque()\n    waiting.append(queue.pop())\n    return sorted(waiting)',
+      functional: 'def step#(rows):\n    clean = [r.strip() for r in rows if r]\n    return functools.reduce(lambda a, b: a + b, clean)'
+    };
+    for (const [key, text] of Object.entries(py)) assert.equal(main('a.py', many(text)), key);
+    assert.equal(main('a.py', many('def add#(a):\n    b = a + 1\n    return b')), 'plain');
+    assert.equal(main('a.tsx', many('export const Card# = () => {\n  const [on, setOn] = useState(false);\n  return <div className="a"><Title onClick={() => setOn(!on)} /></div>;\n};')), 'screens');
+    assert.equal(main('a.go', many('func run#() {\n\tvar wg sync.WaitGroup\n\tgo work(&wg)\n\twg.Wait()\n}')), 'threads');
+    assert.equal(main('a.sql', many('CREATE TABLE a# (id int);')), 'database');
+    // A chat thread is not parallel work, and a comment is not code.
+    assert(!/threads/.test(JSON.stringify(made('chat.ts', many('export function openThread#(thread) {\n  return thread.messages.length;\n}')))));
+    assert.equal(main('a.py', many('@@ a lru_cache and a cache\ndef add#(a):\n    b = a + 1\n    return b').replaceAll('@@', '#')), 'plain');
+    // Less of something is a part, with the line of its first sign.
+    const mixed = made('a.py', many(py.objects, 12) + '\n' + many(py.cache, 2));
+    assert.equal(mixed.main, 'objects'); assert(mixed.parts.includes('cache') && mixed.units === 12);
+    assert.equal(mixed.found.find(f => f[0] === 'cache')[1], 61);
+    const pattern = text => made('a.py', text).pattern.map(p => p[0]);
+    assert.deepEqual(pattern('class Store:\n    _instance = None'), ['singleton']);
+    assert.deepEqual(pattern('class QueryBuilder:\n    pass'), ['builder']);
+    assert.deepEqual(pattern('class OrderRepository:\n    pass'), ['repository']);
+    assert.deepEqual(pattern('def rows():\n    yield 1'), ['iterator']);
+    assert.deepEqual(pattern('total = 1'), []);
+    // Files that use each other, counted without the import itself.
+    const files = new Map(Object.entries({ 'a/one.py': 'from .two import help\n\nhelp()\nhelp()\n# help\n', 'a/two.py': 'def help():\n    return 1\n', 'a/three.py': 'from .two import help\n' }).map(([p, t]) => [p, sourceFile(p, t)]));
+    assert.deepEqual(connect(files).talk, [{ a: 'a/one.py', b: 'a/two.py', n: 2, both: false }]);
+    console.log('PASS constructs: what code is built from, parts, patterns and files that use each other');
+  }
   console.log('PASS routes, mounts, callers, depth, streaming, models, reused code and separate interfaces');
 }

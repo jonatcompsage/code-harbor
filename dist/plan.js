@@ -492,7 +492,7 @@ function buildLots(world,frames,index,isDemo,links=null,served=null){
     if(code){parcel.weight=weight;parcel.grand=grand;parcel.sx*=girthOf(weight);parcel.sz*=girthOf(weight)}
     parcel.made=file?.made;parcel.lang=languageOf(path);
     const dimensions=f=>{
-const h=code?bodyOf(f,isDemo,weight):Math.min(bodyOf(f,isDemo),isle.low-2),design=designOf(parcel.id,h,code?f.style:'',quarter,grand,eraOf(parcel.lang));
+const h=code?bodyOf(f,isDemo,weight):Math.min(bodyOf(f,isDemo),isle.low-2),design=designOf(parcel.id,h,code?f.style:'',quarter,grand,eraOf(parcel.lang),code?makeOf(path,f):null);
       if(!code){design.top='flat';design.crown=2}
       if(parcel.services){if(design.top==='slope')design.top='flat';if(parcel.services.some(s=>s.open)&&f.style!=='Observer'){design.top='bare';design.crown=5}}
       return {body:h,height:h+design.crown,design}

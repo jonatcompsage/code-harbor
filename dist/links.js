@@ -2,7 +2,7 @@
 // Finds how the parts of a project connect: API routes, the UI code that calls
 // them, the code behind them, language-model calls and reused files. Everything
 // here is lexical. It reads text, never runs it, and can miss or misread code.
-if(typeof module!=='undefined'&&module.exports&&typeof providerFacts==='undefined')Object.assign(globalThis,require('./services.js'),require('./providers.js'));
+if(typeof module!=='undefined'&&module.exports&&typeof providerFacts==='undefined')Object.assign(globalThis,require('./services.js'),require('./providers.js'),require('./constructs.js'));
 if(typeof module!=='undefined'&&module.exports&&typeof weighApi==='undefined')Object.assign(globalThis,require('./calls.js'));
 const codeFile=/\.(?:py|[cm]?[jt]sx?|vue|svelte|astro|go|java|kt|rb|php|rs|cs|scala)$/i;
 const sideFile=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|migrations|backups?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p);
@@ -400,7 +400,7 @@ function connect(files,known){
   }
   for(const l of llms)l.load=weighModels(l,files);
   return {
-    apps,home,twins,copies,uses,llms,near:{loose,could},services:serviceMap(files,facts,targets,llms),
+    apps,home,twins,copies,uses,talk:talkOf(files,facts,targets),llms,near:{loose,could},services:serviceMap(files,facts,targets,llms),
     apis:[...apis.values()].sort((a,b)=>b.endpoints.length-a.endpoints.length||a.key.localeCompare(b.key))
   }
 }

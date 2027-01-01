@@ -47,6 +47,7 @@ cities.gotham=(base=>({
     facet:{...base.looks.facet,mat:'bronze',walls:[0x25323d,0x2f3c46,0x1f2932],trim:0x7f8a90,bay:1.7,floor:1.3,corner:'pinnacle'}},
   plain:{name:'Plain',tone:.3,grand:['gothic',0,'loft'],tall:[['gothic',100,'loft']],middle:[['manor',100,'loft']],low:[['manor',60,'loft'],['chapel',40,'loft']]},
   // Every shape has a Gothic roof. The numbers are how far each rises.
+  forms:{...base.forms,functional:['spiral']},spare:{spiral:'thorn'},perch:'beasts',
   crowned:true,soar:1.4,crowns:{steeple:40,battlement:30,gable:30},rises:{steeple:14,battlement:4.6,gable:7.4,lantern:12.5,thorns:13},arches:true,extra:'gothic',
   pole:0x565c60,
   copper:[0x4d6a62,0x45605c,0x3f4a50,0x5c4436,0x34434c,0x53625a],
@@ -111,6 +112,7 @@ function beasts(m,x,y,z,w,d,look,k=1.1,n=4){
   const tint=blend(look.trim,0x9a9c94,.6);
   for(const [a,b] of fourCorners.slice(0,n))gargoyle(m,x+a*(w/2-.15),y,z+b*(d/2-.15),Math.atan2(b,a),k,tint,b>0)
 }
+perches.beasts=beasts;
 // A window or door with a pointed head, on a wall that faces `s` along z.
 function lancet(m,x,y,z,w,h,tint,s=1){
   const top=y+h*.66,q=z+s*.05;m.box(x,y,z,w,h*.66,.08,tint);

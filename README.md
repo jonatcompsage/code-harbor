@@ -3,6 +3,7 @@
 Code Harbor draws source code as a 3D city, in the style of New York or a dark Gotham, so you can see how a project is put together.
 
 - **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
+- **The shape of a building shows what its code is built from:** threads, classes, data models, queries, caches, functional code and more.
 - **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
 - **Bridges are the API** between the server and each web app. Docker containers are ships in the port.
 - **Use a folder on your computer or a public GitHub repository.** GitHub needs no server and no sign-in: the page reads it by itself.
@@ -248,7 +249,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | See the previous shape | Enable Old outlines and move the time slider |
 | Pause live updates | Project → Pause monitoring |
 | Play, stop or reverse a timelapse | Timelapse at the bottom, then the buttons at the top |
-| See a borough, a language, a service or a stack of pages | Click its name on the map or in the lists on the left |
+| See a borough, a language, a service, a construct or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
 | Switch between New York and Gotham | City, at the top of the page |
 | Close the panel | Esc |
@@ -263,7 +264,9 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Width | How much depends on the file. A long file nothing needs is slim |
 | Columns at the door | Much of the code depends on this file |
 | Name on the roof | The biggest few in each borough. Turn off Roof titles to hide them |
-| Fire escapes, radio mast, sawtooth roof, connected wings, boards | Decision points, Observer, Factory, Strategy, retired |
+| Fire escapes | Decision points, up to 11 flights and the height of the front |
+| Boards over the windows | Retired |
+| Walkway between two buildings | The two files use each other a lot |
 | White building with panes | HTML pages. Each pane is one file, because HTML is about how things look |
 
 What depends on a file is counted from the files that import it, leaving out tests, docs and examples, plus the endpoints it serves, the connections it opens and whether it is a way in, such as `main.py`. The count is damped, so one popular file does not flatten the rest.
@@ -271,6 +274,38 @@ What depends on a file is counted from the files that import it, leaving out tes
 Code is always the tallest. Pages, style sheets, generated files, terminals, model landmarks and scenery stay under the typical code building.
 
 Docs, tests, tools and examples in their own top-level folders get an island of their own when the running code never imports them.
+
+## What the code is built from
+
+The construct a file has most of gives its building a shape. Up to four others add a part to it. The language still sets the material, and both cities use the same shapes in their own style.
+
+| Construct | Mostly this | Some of it |
+| --- | --- | --- |
+| Threads | Shafts side by side that meet at a few floors | A bundle of pipes up the wall |
+| Waiting on others (async) | No shape of its own | A lift on the outside wall |
+| Classes and objects | A cluster of houses, one for each class, up to four | Oriel windows |
+| Data models | A filing cabinet | Three drawers at the foot of the wall |
+| Queries | A gate with bars | A small gate on the roof |
+| Databases | Round silos with dark bands | A small silo behind the building |
+| Caches | A great tank on the roof | A small tank on the roof |
+| Trees and graphs | A trunk that parts in two, and in two again | A branching mast on the roof |
+| Maps and sets | A rack of equal pigeonholes | A small rack on the wall |
+| Lists and queues | A pile of equal boxes, one pushed out | A small pile on the roof |
+| Functional code | A curved or twisting tower | A small twisted column on the roof |
+| Screens | A front laid out like a page | A screen on the wall |
+| Plain code | The usual shape for the age of its language | |
+
+Design patterns add signs:
+
+| Pattern | Sign |
+| --- | --- |
+| Observer, Factory, Strategy | A radio mast, a workshop with a sawtooth roof, three wings on one base |
+| Singleton, Builder, Decorator | A pole with a gold tip, scaffolding, gold bands |
+| Adapter, Repository, State machine, Iterator | A plug on the wall, a vault door, a clock, a ladder |
+
+- **Built from**, on the left, lists only what the code uses. The large number counts buildings with that shape, and the small one counts buildings that only have the part. Click one to fade everything else.
+- **Walkways** join two buildings whose files use each other at least 6 times, when they stand close and nothing is in the way. They get a second floor at 16 uses and a third at 40. Connections in the layers hides them.
+- **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `dist/constructs.js` and the shapes are in `dist/forms.js`.
 
 ## Languages
 
@@ -283,7 +318,7 @@ The older a language is, the older its buildings look. A banner by the door has 
 | 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick with pale stone edges | Python, R, Lua |
 | 1995 to 2003 | Plain mid-century slabs | Raw concrete ribs and fortresses | Java, JavaScript, PHP, Ruby, CSS, C# |
 | 2004 to 2013 | Glass | Iron arches and black glass | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
-| 2014 and later | Twisted and faceted glass | Thorns of glass and twisted iron | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
+| 2014 and later | Pale and faceted glass | Thorns of glass and twisted iron | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
 
 The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `dist/languages.js` and the styles are in `dist/newyork.js` and `dist/gotham.js`.
 

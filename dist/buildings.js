@@ -17,25 +17,31 @@ function weighted(entries,r){
 // Which building a file gets. The era of its language sets the types and their
 // details. The borough sets the colors and leans toward the types it favors. `crown` is the height above the measured body.
 const blend=(a,b,t)=>[16,8,0].reduce((n,s)=>n|Math.round((a>>s&255)*(1-t)+(b>>s&255)*t)<<s,0);
-function designOf(id,h,style,quarter,grand=false,era=city.plain){
+function designOf(id,h,style,quarter,grand=false,era=city.plain,made=null){
   const r=randomStream(id*2654435+97);r();
   const size=h>=city.heights.tall?'tall':h>=city.heights.middle?'middle':'low',favors=new Set(quarter[size].map(e=>e[0]));
   const names=era[size].map((e,i)=>[i,e[1]*(favors.has(e[0])?1.8:1)]),picked=era[size][weighted(names,r())];
-  const [type,,own]=grand&&h>=city.heights.middle?era.grand:picked,spec={...city.looks[type],...city.looks[own||type]},scale=clamp(h/34,.5,1.2)*(city.soar||1);
+  const [kind,,own]=grand&&h>=city.heights.middle?era.grand:picked,spec={...city.looks[kind],...city.looks[own||kind]},scale=clamp(h/34,.5,1.2)*(city.soar||1);
   const wall=blend(blend(pickOf(quarter.walls,r()),0x8d8880,.12+.26*r()),pickOf(spec.walls,r()),era.tone);
   const look={...spec,mat:MAT[spec.mat],wall,trim:era.trim?blend(quarter.trim,era.trim,.6):quarter.trim,roof:pickOf(quarter.roofs,r())};
+  // What the code is built from gives the body. The era gives its material.
+  const form=city.forms[made?.main],type=form?pickOf(form,chance('form'+id)):city.spare[kind]||kind;
   let top='flat';
   if(style==='Observer')top='bare';
   else if(city.crowned)top=weighted(Object.entries(era.crowns||city.crowns),r());
-  else if(type==='setback'||type==='palazzo'||type==='gothic')top=weighted(Object.entries(era.crowns||city.crowns),r());
-  else if(type==='brick'||type==='loft')top=r()<.6?'tank':'garden';
-  else if(type==='walkup')top=r()<.3?'tank':'flat';
-  else if(type==='glass')top=h>36&&r()<.5?'needle':r()<.5?'slope':'flat';
-  else if(type==='framed')top=h>36&&r()<.5?'needle':'flat';
+  else if(kind==='setback'||kind==='palazzo'||kind==='gothic')top=weighted(Object.entries(era.crowns||city.crowns),r());
+  else if(kind==='brick'||kind==='loft')top=r()<.6?'flat':'garden';
+  else if(kind==='walkup')top='flat';
+  else if(kind==='glass')top=h>36&&r()<.5?'needle':r()<.5&&type==='glass'?'slope':'flat';
+  else if(kind==='framed')top=h>36&&r()<.5?'needle':'flat';
   else if(r()<.3)top='garden';
-  const crown=style==='Observer'?11:style==='Factory'?5:style==='Strategy'?1:
-    {pyramid:9.5*scale,dome:7.5*scale,ziggurat:8*scale,mansard:4.6*scale,spire:16*scale,tank:4.6,needle:15*scale,slope:1.5,garden:2,flat:2}[top]??city.rises[top]*scale;
-  return {type,look,top,crown,scale,seed:id*31+7}
+  if(type==='reservoir')top='bare';
+  const parts=made?.parts||[],patterns=(made?.pattern||[]).map(p=>p[0]),onRoof=[...parts,...patterns].filter(k=>roofParts[k]);
+  if(onRoof.length&&top==='slope')top='flat';
+  let crown=type==='reservoir'?4:style==='Observer'?11:style==='Factory'?5:style==='Strategy'?1:
+    {pyramid:9.5*scale,dome:7.5*scale,ziggurat:8*scale,mansard:4.6*scale,spire:16*scale,needle:15*scale,slope:1.5,garden:2,flat:2}[top]??city.rises[top]*scale;
+  if(onRoof.length)crown=Math.max(crown,4);
+  return {type,look,top,crown,scale,seed:id*31+7,parts,patterns,onRoof,units:made?.units||0}
 }
 // Any upright form: walls between two outlines, then a flat or sloped roof.
 function prism(m,pts,y,h,look,{top=pts,lift=null,ground=false,roof=look.roof}={}){
@@ -112,6 +118,7 @@ function roofGarden(m,x,y,z,w,d,r){
 // More crowns, added by a city that needs them.
 const crowns={};
 function roofTop(m,design,x,y,z,w,d,r,rich){
+  const need=design.onRoof?.length-(m.spots?.length||0);if(need>0){terrace(m,design,need,x,y,z,w,d,r);return}
   m.summit=[x,z,Math.min(w,d)];m.deck={x,y,z,w,d};
   const {top,scale:s,look}=design,tint=pickOf(city.copper,r());
   if(crowns[top]){crowns[top](m,design,x,y,z,w,d,tint);return}
@@ -139,7 +146,6 @@ function roofTop(m,design,x,y,z,w,d,r,rich){
   }else{
     parapet(m,x,y,z,w,d,look.trim);if(look.corner)corners[look.corner](m,x,y,z,w,d,look,top);
     if(top==='garden')roofGarden(m,x,y,z,w,d,r);else if(top!=='bare')plant(m,x,y,z,w,d,r,rich);
-    if(top==='tank')towerTank(m,x+(r()<.5?-1:1)*w*.24,y,z-d*.2,clamp(w/9,.72,1.1));
     if(top==='needle'){m.drum(x,y,z,w*.2,1.6,0x8f999d,w*.17,9);m.drum(x,y+1.6,z,.42,8*design.scale,city.pole??0xc8c8c0,.14,7);m.box(x,y+1.6+8*design.scale,z,.14,4.6*design.scale,.14,0xb2402f)}
   }
 }
@@ -202,7 +208,8 @@ const shapes={
     prism(m,pts,.3,base,{...look,mat:MAT.loft,bay:1.7},{ground:true});prism(m,inner,.3+base,h*.86-base,look);
     const back=pts.map(([x,z])=>[x*.74-side*.5,z*.78]);prism(m,back,.3+h*.86,h*.14,look);
     for(const f of [.45,.86])prism(m,inner.map(([x,z])=>[x*1.02,z*1.02]),.3+h*f-.3,.34,{...look,mat:0,wall:look.trim},{roof:look.trim});
-    m.summit=[-side*1.6,0,5];m.deck={x:-side*1.4,y:.3+h,z:.05,w:5.2,d:6.4,pts:back};if(design.top!=='bare')m.drum(-side*1.6,.3+h,0,2.1,1.5,0x77787a,2.1,10);if(design.top==='garden')roofGarden(m,-side*1.4,.3+h,.2,4.6,5.5,r);
+    m.summit=[-side*1.6,0,5];m.deck={x:-side*1.4,y:.3+h,z:.05,w:5.2,d:6.4,pts:back};if(design.onRoof.length)m.spots.push(...design.onRoof.map((_,i,all)=>({x:-side*(1.3-(i%2?1.25:-1.25)*(all.length>1)),y:.3+h,z:all.length>2?(i<2?-1.7:1.7):0,k:all.length>1?.85:1.4})));
+    else if(design.top!=='bare')m.drum(-side*1.6,.3+h,0,2.1,1.5,0x77787a,2.1,10);if(design.top==='garden'&&!design.onRoof.length)roofGarden(m,-side*1.4,.3+h,.2,4.6,5.5,r);
     return {x:-side*2,z:5.03,h:base}
   },
   // Boxes set on one another, each pushed its own way.
@@ -312,7 +319,7 @@ function addBuilding(m,lot,coverage,cut,rich){
   if(cut){interior(m,0,0);return}
   const r=randomStream(design.seed),{look}=design,awning=pickOf(city.awnings,r());
   m.cover=coverage?{tested:lot.cover,top:h}:null;
-  let front={x:0,z:5.05,h};m.deck=null;
+  let front={x:0,z:5.05,h};m.deck=m.paint=null;m.spots=[];const start=m.n;
   if(file.retired){
     const old={...look,mat:MAT.punched,bay:1.6,floor:1.7,wall:0x857b70,roof:0x5a5652,dark:true};
     block(m,0,.3,.1,10.6,h,9.9,old,{ground:true});parapet(m,0,.3+h,.1,10.6,9.9,0x6d655c);
@@ -338,6 +345,7 @@ function addBuilding(m,lot,coverage,cut,rich){
     for(let i=0;i<3;i++)m.box(2.1+i*1.08,.28,5.4,.98,1,.8,0xa9743f)
   }else front=shapes[design.type](m,h,design,r,rich);
   if(file.style==='Observer'&&!file.retired)mast(m,...m.summit,h);
+  addParts(m,lot,front,start);
   extras[city.extra]?.(m,lot,front);
   m.cover=null;if(!file.retired){serviceRoof(m,lot);if(lot.title)roofSign(m,lot.title)}
   const door=front.x-(h>20?0:1.2);
@@ -355,7 +363,7 @@ function addBuilding(m,lot,coverage,cut,rich){
   }
   if(file.branches){
     // Stairs start above a shop.
-    const foot=lot.shop&&front.h>7?4.6:1,n=Math.min(file.branches,11),rise=clamp((front.h-foot-.1)/n,.55,2.3),x=front.x+(Math.abs(front.x)>2.4?0:2.2);
+    const foot=lot.shop&&front.h>7?4.6:1,n=Math.min(file.branches,11,Math.max(1,Math.floor((front.h-foot)/.5))),rise=clamp((front.h-foot-.1)/n,.55,2.3),x=front.x+(Math.abs(front.x)>2.4?0:2.2);
     for(let j=0;j<n;j++){
       const side=j%2?-1:1,y=foot+j*rise;
       m.box(x,y,front.z+.42,2.9,.13,.84,0x2c2f31);m.box(x,y+.42,front.z+.82,2.9,.07,.07,0x2c2f31);

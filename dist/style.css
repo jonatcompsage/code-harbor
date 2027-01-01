@@ -130,3 +130,14 @@ dialog{width:min(540px,94vw);max-height:85dvh;padding:0;border:0;border-radius:4
 @media(max-height:500px){:root{--head:48px;--space:7px}#hint{display:none}#layerBody{max-height:43vh;overflow-y:auto}aside{top:5px;bottom:5px;height:auto}.nav{display:none}}
 /* Second line on a label, and the islands of model providers that nothing calls. */
 .marker small{display:block;margin-top:1px;font-size:.68rem;line-height:1.15;font-weight:550;opacity:.78;letter-spacing:0}
+/* What the code is built from */
+#formTitle{background:var(--sign);color:var(--sign-ink);position:relative;width:100%;padding:8px 12px;justify-content:start;border-radius:0;flex:none;font:700 .95rem/1.3 var(--title)}#formTitle:hover{background:color-mix(in srgb,var(--sign),white 13%)}
+#formTitle[aria-expanded=true]::after{content:'';position:absolute;left:0;right:0;top:100%;height:var(--band-h);background:var(--band) 0 0/auto 100%;pointer-events:none;z-index:2}
+#formTitle i:first-child{color:var(--gold)}#formTitle i:last-child{margin-left:auto}#formTitle[aria-expanded=true] i:last-child{transform:rotate(180deg)}#formTitle em{font-style:normal;font-weight:500;color:var(--sign-soft);font-size:.8rem}
+/* The two long lists share what is left of the column, and scroll inside it. */
+#side>#forms{width:100%;flex:0 1 auto;min-height:158px;display:flex;flex-direction:column}#side>#forms:has(#formBody[hidden]){width:auto;min-height:0;flex:none}#side>#forms[hidden]{display:none}#side>#boroughs:not(:has(#areaBody[hidden])){min-height:128px}
+#formBody{padding:calc(var(--band-h) + 4px) 5px 4px;min-height:0;display:flex;flex-direction:column}#formBody[hidden]{display:none}#formList{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+#formList button{width:100%;justify-content:flex-start;text-align:left;gap:8px;padding:3px 8px;font-size:.8rem;font-weight:500}#formList span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#formList i{width:11px;height:11px;border-radius:2px;flex:none;box-shadow:inset 0 0 0 1px var(--line,#0004)}#formList em{font-style:normal;color:var(--soft);font-size:.75rem;font-variant-numeric:tabular-nums}#formList small{font-size:.68rem;margin-left:4px;opacity:.8}
+#formList .on,#formList .on em{background:var(--gold);color:var(--gold-ink)}#formList h4{margin:5px 8px 2px;font-size:.72rem;font-weight:600;color:var(--soft)}
+.marker.pick::after{height:var(--stem,9px)}

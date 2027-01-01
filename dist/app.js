@@ -37,14 +37,17 @@ const webOf=f=>f.web??=connect(f.files,grid.apps?.length?grid.apps:undefined);
 const linksOf=f=>grid.solo?null:webOf(f);
 // Past commits carry no compose file, so they show the latest one.
 const composeOf=f=>f.compose??frames.at(-1).compose??[];
-const places=()=>[...fix.spans,...fix.docks,...fix.models,...fix.trunks,...areaPlaces(),...stackPlaces(),...servicePlaces(),...languagePlaces()];
-// Picking a service or a language fades every other building.
-const fades=p=>p?.service||p?.lang;
+const places=()=>[...fix.spans,...fix.docks,...fix.models,...fix.trunks,...areaPlaces(),...stackPlaces(),...servicePlaces(),...languagePlaces(),...formPlaces()];
+// Places without a spot of their own. Picking one fades every other building, as
+// picking a service does.
+const spread=p=>p?.lang||p?.form;
+//
+const fades=p=>p?.service||spread(p);
 function toast(text,ms=3600){
   clearTimeout(noticeTimer);$('notice').textContent=text;$('notice').hidden=false;
   noticeTimer=setTimeout(()=>$('notice').hidden=true,ms)
 }
-function layerOptions(){return {coverage:$('coverage').checked,changes:$('changes').checked,ghost:$('ghost').checked,cut:cutaway?focusLot():null,pick:focusLot(),names:$('names').checked,night:$('night').checked,fixtures:fix,ports:sites.ports,sheds:sites.sheds,only:place?.service?new Set([...place.service.opens.keys(),...place.service.uses.keys()]):place?.lang?new Set(place.files):null}}
+function layerOptions(){return {coverage:$('coverage').checked,changes:$('changes').checked,ghost:$('ghost').checked,cut:cutaway?focusLot():null,pick:focusLot(),names:$('names').checked,night:$('night').checked,fixtures:fix,ports:sites.ports,sheds:sites.sheds,only:place?.service?new Set([...place.service.opens.keys(),...place.service.uses.keys()]):spread(place)?new Set(place.files):null,walks:$('names').checked?walksOf(lots,web):[]}}
 function prior(path){
   for(let i=index-1;i>=0;i--){let p=frames[i].files.get(path);if(p)return p}
 }
@@ -65,7 +68,7 @@ function makeLots(moving=false){
 function reroute(){
   if(!$('flow').checked){routes=[];return}
   const l=focusLot();
-  routes=l&&(!l.file||l.file.retired)?[]:routesFor(grid,lots,fix,{counts:active().requests,focus:selected||null,place:place?.lang?null:place,demo:source==='demo',stores:[...sites.ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sites.sheds].map(p=>({...p,here:p.here.filter(s=>holds.has(s.key))}))})
+  routes=l&&(!l.file||l.file.retired)?[]:routesFor(grid,lots,fix,{counts:active().requests,focus:selected||null,place:spread(place)?null:place,demo:source==='demo',stores:[...sites.ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sites.sheds].map(p=>({...p,here:p.here.filter(s=>holds.has(s.key))}))})
 }
 // What hangs in the air of a city that has any: smoke, steam and the signal.
 let weather=null;
@@ -107,7 +110,7 @@ function drawOn(now){
 }
 function resetHighlight(){
   view.drop(highlight);highlight=null;const chosen=lots.find(l=>l.path===(hovered||selected)),spot=!hovered&&place||places().find(p=>p.key===hovering);
-  if(!chosen&&spot&&!((spot.area||spot.service)&&spot!==place)){const m=new Mesh();m.as(MAT.glow,()=>spot.area?areaOverlay(m,spot):spot.stack?stackOverlay(m,spot):spot.service?serviceOverlay(m,spot):spot.lang?0:overlay(m,spot));highlight=m.done()}
+  if(!chosen&&spot&&!((spot.area||spot.service)&&spot!==place)){const m=new Mesh();m.as(MAT.glow,()=>spot.area?areaOverlay(m,spot):spot.stack?stackOverlay(m,spot):spot.service?serviceOverlay(m,spot):spread(spot)?0:overlay(m,spot));highlight=m.done()}
   if(chosen){
     const m=new Mesh(),h=cutaway&&chosen===focusLot()?3:chosen.height;
     onLot(m,chosen,()=>m.as(MAT.glow,()=>{
@@ -122,18 +125,21 @@ function resetHighlight(){
   reroute();dirty=true;
 }
 function pins(){
-  const el=$('markers');el.replaceChildren();markers=[];markArea();listServices();listLanguages();
+  const el=$('markers');el.replaceChildren();markers=[];markArea();listServices();listLanguages();listForms();
   const primary=lots.filter(l=>l.path===selected||l.path===hovered);
+  // The buildings of a construct carry their names while it is picked.
+  const own=place?.form&&new Set((place.main.length?place.main:place.also).map(q=>q[0]));
+  if(own)primary.push(...lots.filter(l=>l.file&&own.has(l.path)&&!primary.includes(l)).sort((a,b)=>b.height-a.height).slice(0,28));
   // A building with a sign needs no floating name.
   let rest=lots.filter(l=>!primary.includes(l)&&!cutaway&&!l.title&&!l.stack);
   const weight=l=>($('changes').checked&&stateColors[l.status]?50:0)+(l.file?.style?20:0)+l.height;
   rest.sort((a,b)=>weight(b)-weight(a));
-  for(let lot of [...primary,...rest.slice(0,16)]){
+  for(let lot of [...primary,...own?[]:rest.slice(0,16)]){
     const elmt=document.createElement('button');elmt.className='marker';
     elmt.innerHTML='<span>'+esc(short(lot.path))+'</span>';elmt.title=lot.path;
     elmt.style.setProperty('--mark',colorHex(($('changes').checked&&stateColors[lot.status])||0x0d8379));
     elmt.classList.toggle('focus',lot.path===selected);elmt.onclick=()=>openFile(lot.path,true);
-    elmt.hidden=true;el.append(elmt);markers.push({lot,el:elmt});
+    elmt.classList.toggle('pick',!!own);elmt.hidden=true;el.append(elmt);markers.push({lot,el:elmt,stem:!!own});
   }
   if(!cutaway)placePins(el);
   dirty=true
@@ -164,12 +170,13 @@ function placePins(el){
   out.push(...parts.filter(p=>p.area&&!p.big));
   if(named)for(const d of [...fix.docks].sort((a,b)=>b.api.endpoints.length-a.api.endpoints.length))out.push(make(d.api.key+' · '+d.api.endpoints.length,'api '+d.kind,d.api.key+' API. No call to it was found.',placeAt(d),()=>openPlace(d.key)));
   out.push(...ports.filter(p=>p.hood),...parts.filter(p=>p.hood));
+  if(place?.form){markers=[...markers,...out.filter(p=>p.sign)];return}
   markers=[...out.filter(p=>p.first),...markers.filter(p=>p.lot.path===selected||p.lot.path===hovered),...out.filter(p=>!p.first),...markers.filter(p=>p.lot.path!==selected&&p.lot.path!==hovered)]
 }
 const farEnd=(p,n)=>p.b||[p.a[0]+p.out[0]*n,p.a[1]+p.out[1]*n];
-const placeName=p=>p.area?p.area.name:p.stack?p.stack.name:p.service?p.service.name:p.lang?p.lang.name:p.model?p.model.name:p.bed?providerOf(p.bed.key).name:p.api.key;
+const placeName=p=>p.area?p.area.name:p.stack?p.stack.name:p.service?p.service.name:p.lang?p.lang.name:p.form?p.form.name:p.model?p.model.name:p.bed?providerOf(p.bed.key).name:p.api.key;
 function placeAt(p){
-  if(p.lang)return [0,-999,0];
+  if(spread(p))return [0,-999,0];
   if(p.service&&!p.port&&p.shed)return [p.shed.x,p.shed.height+3,p.shed.z];
   if(p.service)return p.port?[p.port.x,p.port.height+3,p.port.z]:p.service.at&&grid.beds.has(p.service.at)?bedPoint(grid.beds.get(p.service.at),30):[0,-999,0];
   if(p.stack){const [l]=stackLots(p.stack);return l?[l.x,stackTop(p.stack)+($('titles').checked?5:3),l.z]:[0,-999,0]}
@@ -182,7 +189,7 @@ function placeAt(p){
 function movePins(){
   let files=0,places=0,apis=0;
   const used=[],panel=!$('panel').hidden,narrow=mobile(),margin=panel&&!narrow?$('panel').offsetWidth+85:65,side=$('side');
-  const far=cam.dist/Math.max(1,grid.span),max=panel?1:narrow?2:far>.62&&!grid.solo?0:Math.min(6,Math.max(3,Math.round(520/cam.dist))),most=far>.62?narrow?1:7:99;
+  const far=cam.dist/Math.max(1,grid.span),max=place?.form?narrow?5:28:panel?1:narrow?2:far>.62&&!grid.solo?0:Math.min(6,Math.max(3,Math.round(520/cam.dist))),most=far>.62?narrow?1:7:99;
   // Look for a free place above the point first, on a longer stem.
   const tries=[0,-27,-54,-81,-108],boxes=[];
   if(side.offsetWidth)for(const box of side.children)if(!box.hidden)boxes.push([side.offsetLeft+box.offsetWidth+14,side.offsetTop+box.offsetTop+box.offsetHeight+34]);
@@ -197,10 +204,10 @@ function movePins(){
       (lot?!chosen&&files>=max:pin.api&&!pin.first&&apis>=(panel?4:most));
     const taken=v=>v<37||barred&&v<barred[2]&&Math.abs(x-barred[0])<(w+barred[1])/2+8||boxes.some(([r,b])=>x<r+w/2&&v<b)||used.some(([a,b,c,low,tall])=>Math.abs(x-a)<(w+c)/2+(lot?8:4)&&Math.abs(v-b)<(lot||!low?49:pin.sign?34:27)+(v>b?pin.tall||0:tall));
     let bad=out;
-    if(!out){const spot=(pin.area?tries:[0]).find(t=>!taken(u+t));if(spot===undefined)bad=true;else{lift=-spot;u+=spot}}
+    if(!out){const spot=(pin.area||pin.stem?tries:[0]).find(t=>!taken(u+t));if(spot===undefined)bad=true;else{lift=-spot;u+=spot}}
     el.hidden=!!bad;
     if(!bad){
-      el.style.left=x+'px';el.style.top=u+'px';if(pin.area)el.style.setProperty('--stem',lift+9+'px');
+      el.style.left=x+'px';el.style.top=u+'px';if(pin.area||pin.stem)el.style.setProperty('--stem',lift+9+'px');
       used.push([x,u,w,!lot,pin.tall||0]);if(lot){if(!chosen)files++}else{places++;if(pin.api)apis++}
     }
   }
@@ -258,6 +265,7 @@ function focusBuilding(framed=false){
   fly({target:[l.x,h*.45,l.z],el:cutaway?1.08:framed?.91:.84,dist:cutaway?(mobile()?60:32):Math.max(42,h*1.85+25)*(mobile()?1.32:1)})
 }
 function focusPlace(p){
+  if(p.form){const own=new Set((p.main.length?p.main:p.also).map(q=>q[0])),all=lots.filter(l=>own.has(l.path)&&l.file);if(all.length){const view=frameBoxes(all.map(l=>[l.x-8,l.x+8,l.z-8,l.z+8,l.height]),cam.az,.66);fly({...view,dist:Math.max(70,view.dist*1.06)})}return}
   if(p.lang){home();return}
   if(p.service&&p.shed&&!p.port){fly({target:[p.shed.x,3,p.shed.z],el:.55,dist:105});return}
   if(p.service){const all=frameBoxes([grid.islands[0],...(p.port?[[p.port.x-20,p.port.x+20,p.port.z-20,p.port.z+20,20]]:[])],cam.az,.66);fly({...all,dist:all.dist*1.12});return}
@@ -386,7 +394,7 @@ function showFile(){
   const extra=(file.retired?' · retired':'')+(l.made?' · written by '+esc(l.made):'')+'</span><span id="requestCount"'+(requests!=null?'>'+requests+' requests':' hidden>');
   panel('file','<small>'+esc(dir(l.path))+'</small><h2>'+esc(short(l.path))+'</h2>',l.borough?.quarter?.color);
   const content=$('content');
-  content.innerHTML='<div class="pad facts">'+statusPill(l.status==='absent'?'deleted':l.status)+'<span>'+file.count+' lines'+extra+'</span>'+(l.code&&l.file?'<span>'+(l.weight?.users?'used by '+count(l.weight.users,'file'):'no file imports it')+'</span>':'')+(l.stack?'':'<span>~'+file.branches+' decisions</span>')+(l.lang?'<span title="The year the language was first released, not the age of this file">'+l.lang.name+' · language from '+l.lang.year+'</span>':'')+(l.shop?'<span title="A guess from its name, what it uses and who calls it">'+l.shop.name+' · '+l.shop.means+'</span>':'')+(cov!=null?'<span>'+cov+'% '+(source==='demo'?'sample ':'')+'coverage</span>':'')+(style&&!l.stack?'<span>'+style+(source==='demo'?'':' · inferred')+'</span>':'')+'</div>'+
+  content.innerHTML='<div class="pad facts">'+statusPill(l.status==='absent'?'deleted':l.status)+'<span>'+file.count+' lines'+extra+'</span>'+(l.code&&l.file?'<span>'+(l.weight?.users?'used by '+count(l.weight.users,'file'):'no file imports it')+'</span>':'')+(l.stack?'':'<span>~'+file.branches+' decisions</span>')+(l.code&&!file.retired&&madeOf(l.path,file)?'<span title="A guess from the words in the code">'+esc(madeOf(l.path,file))+'</span>':'')+(l.lang?'<span title="The year the language was first released, not the age of this file">'+l.lang.name+' · language from '+l.lang.year+'</span>':'')+(l.shop?'<span title="A guess from its name, what it uses and who calls it">'+l.shop.name+' · '+l.shop.means+'</span>':'')+(cov!=null?'<span>'+cov+'% '+(source==='demo'?'sample ':'')+'coverage</span>':'')+(style&&!l.stack?'<span>'+style+(source==='demo'?'':' · inferred')+'</span>':'')+'</div>'+
     '<div class="pad facts"><button class="focusBtn" id="focus">'+icon('aim')+' Focus</button>'+(l.file&&!l.stack?'<button class="focusBtn" id="inside">'+icon('cube')+(cutaway?'Restore roof':'Cutaway')+'</button>':'')+(l.file&&origin?.link?'<a class="focusBtn" href="'+esc(origin.link(l.path))+'" target="_blank" rel="noreferrer">'+icon('code')+' GitHub</a>':'')+'</div>'+
     '<div class="tabs"><button data-tab="code">'+(l.file?'Source':'Last source')+'</button><button data-tab="diff">Changes</button><button data-tab="past">History</button></div><section id="read"></section>';
   $('focus').onclick=()=>focusBuilding(true);
@@ -469,6 +477,7 @@ function tiesOf(l){
   }
   for(const p of fix.models)if(p.model.callers.has(l.path)||p.model.uses.some(u=>u.role&&u.path===l.path))out.push(['Uses '+p.model.name,go(p.key)]);
   for(const a of links.llms)if(a.gateways.includes(l.path))out.push(['Calls '+a.provider,go('provider:'+a.key)]);
+  if($('names').checked)for(const w of walksOf(lots,web))if(w.a===l.path||w.b===l.path){const q=w.a===l.path?w.b:w.a;out.push(['Walkway to '+short(q)+' · '+count(w.n,'use'),()=>openFile(q)])}
   for(const q of l.twins||[])if(q!==l.path)out.push(['Same code as '+q,()=>openFile(q)]);
   if(l.copy)out.push(['Modeled again from another island',()=>openFile(l.path)]);
   return out.length>9?[...out.slice(0,8),[(out.length-8)+' more connections',()=>searchFiles()]]:out
@@ -488,6 +497,7 @@ function showPlace(){
   else if(p.stack)({top,name,facts,note}=showStack(p,add));
   else if(p.service)({top,name,facts,note}=showService(p,add));
   else if(p.lang)({top,name,facts,note}=showLanguage(p,add));
+  else if(p.form)({top,name,facts,note}=showForm(p,add));
   else if(p.model){
     const m=p.model,mentions=m.uses.filter(u=>!u.role);
     top=providerOf(m.at).name;name=m.name;
@@ -516,7 +526,7 @@ function showPlace(){
     add('Called from',(p.callers||[]).map(([q,l])=>[short(q)+' · '+count(l.length,'call'),q,l[0]]));
     add('Served by',[...a.servers].sort((x,y)=>y[1]-x[1]).map(([q,n])=>[short(q)+' · '+count(n,'endpoint'),q]))
   }
-  panel('place','<small>'+esc(top)+'</small><h2>'+esc(name)+'</h2>',p.area?.quarter?.color??p.service?.color??p.lang?.color??(p.model?providerOf(p.model.at):p.bed?providerOf(p.bed.key):null)?.color);
+  panel('place','<small>'+esc(top)+'</small><h2>'+esc(name)+'</h2>',p.area?.quarter?.color??p.service?.color??p.lang?.color??p.form?.color??(p.form?patternColor:p.model?providerOf(p.model.at):p.bed?providerOf(p.bed.key):null)?.color);
   $('content').innerHTML='<div class="pad facts">'+facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div><p class="sub">'+esc(note)+'</p><div class="list" id="ties"></div>';
   for(const [title,rows] of box){
     const h=document.createElement('h3');h.textContent=title;$('ties').append(h);
@@ -563,7 +573,7 @@ function searchFiles(){
     const word=input.value.toLowerCase();
     for(const p of places())if(word&&((placeName(p)+' '+(p.bed&&providerOf(p.bed.key).title||'')).toLowerCase().includes(word)||p.api?.endpoints.some(e=>e.url.toLowerCase().includes(word)))){
       const row=document.createElement('button');
-      row.innerHTML=icon('link')+'<div class="grow">'+esc(placeName(p))+'<small>'+esc(p.service?'Service · '+count(p.service.opens.size+p.service.uses.size,'file'):p.lang?'Language · '+count(p.files.length,'file'):p.stack?'Building · '+count(p.stack.files.length,'HTML page'):p.area?'Borough · '+count(p.area.count,'file')+' · '+areaPath(p.isle,p.area):p.model?'Model':p.bed?'Model provider'+(p.idle?' · not used':''):'API · '+count(p.api.endpoints.length,'endpoint'))+'</small></div>';
+      row.innerHTML=icon('link')+'<div class="grow">'+esc(placeName(p))+'<small>'+esc(p.service?'Service · '+count(p.service.opens.size+p.service.uses.size,'file'):p.lang?'Language · '+count(p.files.length,'file'):p.form?(p.pattern?'Design pattern · ':'Built from · ')+count(p.files.length,'file'):p.stack?'Building · '+count(p.stack.files.length,'HTML page'):p.area?'Borough · '+count(p.area.count,'file')+' · '+areaPath(p.isle,p.area):p.model?'Model':p.bed?'Model provider'+(p.idle?' · not used':''):'API · '+count(p.api.endpoints.length,'endpoint'))+'</small></div>';
       row.onclick=()=>{$('dialog').close();openPlace(p.key)};rows.append(row)
     }
     for(const l of matches)rows.append(fileButton(l.path,l.file?l.status:'deleted',()=>{$('dialog').close();openFile(l.path)}));
@@ -648,8 +658,10 @@ function help(){
     part('Move around','Drag to orbit. Shift-drag, right-drag or use W A S D to pan. Scroll or pinch to zoom. Press H to return to the skyline.')+
     part('Inspect a file','Click a building or use Ctrl/⌘ K. Open Cutaway for the office floor. Choose Changes for a line comparison or History to revisit the file.')+
     part('Boroughs','A borough is a folder. It is one connected area, sized by its files, with its own colors. Smaller names on zoom are its subfolders. Files loose in a large folder are grouped by name and use. Those groups carry a ~ and are not folders. Click a name to outline a borough and see what it imports and what imports it.')+
-    part('Read the skyline','Size comes from two things: how long a file is, and how much depends on it. That second part counts the files that import it, tests aside, then the endpoints it serves, the connections it opens and whether it is a way in. So a short file that everything needs is broad and tall with columns at the door, and a long file nothing needs is slim. The biggest in each borough carry their name on the roof. HTML is about how things look, so its pages are stacked in one or two wide white buildings, a pane for each. Click the building for the list, then a pane for its page. Code is always the tallest. Styles, pages, terminals, landmarks and scenery stay under the typical code building. Exterior stairs suggest decision points, capped at 11 flights. A radio mast, workshop and connected wings suggest Observer, Factory and Strategy. These are visual estimates. Low houses, parks, boats at sea and the far shore are scenery.')+
+    part('Read the skyline','Size comes from two things: how long a file is, and how much depends on it. That second part counts the files that import it, tests aside, then the endpoints it serves, the connections it opens and whether it is a way in. So a short file that everything needs is broad and tall with columns at the door, and a long file nothing needs is slim. The biggest in each borough carry their name on the roof. HTML is about how things look, so its pages are stacked in one or two wide white buildings, a pane for each. Click the building for the list, then a pane for its page. Code is always the tallest. Styles, pages, terminals, landmarks and scenery stay under the typical code building. Exterior stairs suggest decision points, capped at 11 flights and by the height of the front. These are visual estimates. Low houses, parks, boats at sea and the far shore are scenery.')+
     part('City','Choose New York or Gotham at the top of the page. They share one plan and one set of rules, so each building keeps its place, its size and its meaning. Only the style and the light differ.'+(city.signal?' The signal on the cloud is bright while the snapshot has changes, and its beam rises from the borough with the most changed files. With no changes it is dim. The gargoyles, the wheel windows, the works in the harbor, the smoke and the steam are scenery.':''))+
+    part('Built from','The shape of a building shows what its code is mostly made of. '+constructs.filter(c=>c.body).map(c=>c.name+': '+c.body).join('. ')+'. A file with some of another construct gets a part for it, such as a small tank on the roof for a cache or pipes up the wall for parallel work. Design patterns add signs of their own, such as scaffolding for a Builder or a radio mast for an Observer. Pick one in the list to fade everything else. All of it is a guess from the words in the code.')+
+    part('Walkways','Two buildings are joined when their files use each other a lot, stand close, and have nothing between them. More uses give the walkway more floors. Connections in Layers hides them.')+
     part('Languages','The older a language is, the older its buildings look. '+city.ages+' A banner by the door has the exact language and the year it was first released. The year is not the age of the file. Pick a language in the list to fade everything else.')+
     part('Services','A colored roof means the file opens a connection to that service. A colored edge means it works through a connection opened elsewhere. Pick a service in the list to fade everything else. In the port, each ship is a container from a compose file, and a longer ship with more crates has more configuration. Six lie along the quay and the rest wait at anchor. Amazon services have their own quay.')+
     part('Warehouses','A warehouse is a store the code keeps data in, with its name on the wall and its roof in the color of the service. Databases and Amazon stores are on the water. Browser storage and local files are on the island whose code uses them.')+
@@ -676,6 +688,7 @@ function toggleAreas(expand){
   $('areaBody').hidden=!expand;$('areaTitle').setAttribute('aria-expanded',String(expand));dirty=true
 }
 $('serviceTitle').onclick=()=>{const b=$('serviceBody');b.hidden=!b.hidden;$('serviceTitle').setAttribute('aria-expanded',String(!b.hidden));dirty=true};
+$('formTitle').onclick=()=>{const b=$('formBody');b.hidden=!b.hidden;$('formTitle').setAttribute('aria-expanded',String(!b.hidden));dirty=true};
 $('tongueTitle').onclick=()=>{const b=$('tongueBody');b.hidden=!b.hidden;$('tongueTitle').setAttribute('aria-expanded',String(!b.hidden));dirty=true};
 $('areaTitle').onclick=()=>toggleAreas($('areaBody').hidden);
 // Another city in the same plan: every lot, size and view stays where it is.
@@ -715,7 +728,7 @@ function pickAt(x,y){
   if(hit)return hit.model||hit.port||hit.shed||hit.bed?{place:hit.key}:{lot:hit};
   // Compare on screen, where roads rise and curve. The nearer deck wins.
   let best=null;
-  for(const p of places())if(p.a&&!p.model&&!p.area&&!p.stack&&!p.service&&!p.lang)for(const up of [0,p.rise*.35]){
+  for(const p of places())if(p.a&&!p.model&&!p.area&&!p.stack&&!p.service&&!spread(p))for(const up of [0,p.rise*.35]){
     const line=(p.style?spanLine(p,10):[[...p.a,.5],[...farEnd(p,14),.5]]).map(q=>view.project([q[0],q[2]+.3+up,q[1]]));
     for(let i=1;i<line.length;i++){
       const a=line[i-1],b=line[i];if(a[2]<1||b[2]<1)continue;
@@ -771,5 +784,6 @@ window.addEventListener('resize',()=>{resize();if(!mode&&frames.length)home(true
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();toast('Graphics paused. Waiting for the display to reconnect.')});
 canvas.addEventListener('webglcontextrestored',()=>{Object.assign(view,new HarborRenderer(canvas));resize();rebuild()});
 try{setCity(sessionStorage.getItem('city'))}catch(err){}
-resize();if(mobile()||innerHeight<800)for(const k of ['service','tongue'])$(k+'Title').onclick();
+resize();if(mobile()||innerHeight<800)for(const k of ['service','tongue','form'])$(k+'Title').onclick();
+else if(innerHeight<1080)$('tongueTitle').onclick();
 toggleLayers(!mobile()&&innerHeight>=1100);toggleAreas(!mobile()&&innerHeight>540);if(innerHeight>=1100&&!mobile())toggleLayers(true);

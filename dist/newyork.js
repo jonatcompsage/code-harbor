@@ -32,7 +32,7 @@ cities['new-york']={
       tall:[['palazzo',72],['loft',28,'palazzo']],middle:[['palazzo',66],['loft',34,'palazzo']],low:[['palazzo',65],['walkup',35,'palazzo']]},
     {until:1989,name:'Art Deco',about:'Art Deco towers, with tall piers, setbacks and stepped crowns',tone:.3,grand:['setback'],crowns:{spire:45,ziggurat:55},
       tall:[['setback',75],['brick',25,'setback']],middle:[['setback',65],['brick',35,'setback']],low:[['setback',60],['loft',40,'setback']]},
-    {until:1994,name:'Brick',about:'masonry towers that step back, courtyard blocks, lofts and walk-ups with water tanks',tone:.22,grand:['setback',0,'brick'],crowns:{tank:44,pyramid:18,mansard:16,garden:12,dome:10},
+    {until:1994,name:'Brick',about:'masonry towers that step back, courtyard blocks, lofts and walk-ups',tone:.22,grand:['setback',0,'brick'],crowns:{flat:22,pyramid:18,mansard:16,garden:34,dome:10},
       tall:[['setback',45,'brick'],['brick',38],['loft',17]],middle:[['brick',42],['setback',33,'brick'],['loft',25]],low:[['walkup',60],['loft',40]]},
     {until:2003,name:'Mid-century',about:'mid-century slabs and stepped office blocks, with long bands of windows and flat roofs',tone:.3,grand:['setback',0,'ribbon'],crowns:{flat:70,garden:30},
       tall:[['slab',36],['ribbon',30],['setback',20,'ribbon'],['brick',14,'ribbon']],middle:[['ribbon',34],['slab',28],['setback',20,'ribbon'],['brick',18,'ribbon']],low:[['ribbon',50],['slab',25],['walkup',25,'ribbon']]},
@@ -41,7 +41,7 @@ cities['new-york']={
     {until:9999,name:'Twisted glass',about:'the newest glass, twisted or cut in facets',tone:.72,trim:0xe3ebee,grand:['twist'],
       tall:[['twist',45],['facet',38],['stacked',17,'facet']],middle:[['twist',42],['facet',40],['stacked',18,'facet']],low:[['facet',60],['glass',40]]}
   ],
-  ages:'Languages from the 1970s are carved stone, the 1980s are Art Deco, the early 1990s are brick, 1995 to 2003 are plain mid-century slabs, up to 2013 is glass, and anything newer is twisted or faceted glass.',
+  ages:'Languages from the 1970s are carved stone, the 1980s are Art Deco, the early 1990s are brick, 1995 to 2003 are plain mid-century slabs, up to 2013 is glass, and anything newer is pale or faceted glass.',
   plain:{name:'Plain',tone:.1,grand:['loft'],tall:[['loft',100]],middle:[['loft',100]],low:[['loft',60],['walkup',40]]},
   // One look for each borough: wall colors, trim, roofs, and the building types it
   // favors by height, as [type, share]. `suits` lists what the borough is for, best
@@ -87,7 +87,11 @@ cities['new-york']={
     facet:{mat:'curtain',walls:[0x7ba3b8,0x92b2bf,0x688fa8],trim:0xc9d2d4,bay:.9,floor:1.02},
     walkup:{mat:'punched',walls:[0x7a4334,0x683a30,0x94644a,0xa38c70,0x875142,0x746455,0xaea28b],trim:0xb0a38b,bay:1.1,floor:1.2}
   },
-  crowns:{pyramid:22,dome:10,ziggurat:20,mansard:12,tank:24,spire:12},
+  // The bodies that stand for what code is built from. Files of plain functions
+  // keep the shapes of their language's age, with `spare` for shapes that mean something.
+  forms:{threads:['strands'],objects:['wings'],functional:['curved','twist'],map:['rack'],list:['piles'],tree:['forks'],models:['cabinet'],queries:['gate'],database:['silos'],cache:['reservoir'],screens:['layout']},
+  spare:{curved:'ribbon',twist:'facet',stacked:'glass'},
+  crowns:{pyramid:22,dome:10,ziggurat:20,mansard:12,garden:12,flat:12,spire:12},
   copper:[0x4d7a6f,0x446e64,0x5d8376,0x6e4a3b,0x454e54],
   // The low city across the river.
   farRows:[0x7d584a,0x877361,0x75736f,0x94866f,0x664e43,0x807d78],

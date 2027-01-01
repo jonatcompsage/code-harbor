@@ -277,6 +277,10 @@ function sceneMesh(lots,world,settings,put=null){
     for(const p of plan.parcels)if(!p.shed&&!(taken.has(p)&&isle.live.has(p.path)))put('free '+isle.app+' '+p.cell.i+' '+p.cell.j,[p.seed,p.x,p.z,plan.mark,boroughAt(p.cell).quarter.color],m=>freeLot(m,isle,p,rich),{at:{x:isle.dx,z:isle.dz,turn:0}});
     for(const lot of own)put('lot '+isle.app+' '+lot.path,[lot,settings.ghost&&lot.old?.body,lot===settings.cut,lot===settings.pick,!!settings.only&&(!!lot.stack||!settings.only.has(lot.path)),settings.coverage,settings.changes,settings.names,settings.ghost],m=>lotMesh(m,lot,settings,rich),{lot})
   }
+  for(const w of settings.walks||[]){
+    const off=!!settings.only&&!(settings.only.has(w.a)&&settings.only.has(w.b));
+    put('walk '+w.key,[w.long,w.open,w.y,w.floors,w.wall,w.trim,off],m=>{const from=m.n;walkMesh(m,w);if(off)fade(m,from)},{at:{x:w.x,z:w.z,turn:w.turn},built:w})
+  }
   for(const s of fix.spans)put('span '+s.key,[s.a,s.b,s.width,s.rise,s.style,s.paint,s.light,s.curve,s.lift,s.kind,s.app,s.api.llm,s.api.kind],m=>spanMesh(m,s),{built:s});
   // An elevated line over each bridge whose calls push live updates.
   for(const s of fix.spans)if(s.api.load?.train)put('rail '+s.key,[s.a,s.b,s.width,s.curve,s.lift,s.ax,s.bx,coachesOf(s.api.load)],m=>railMesh(m,s,s.api.load,carWay(world,s)),{built:s});
