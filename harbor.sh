@@ -1,10 +1,10 @@
 #!/bin/sh
 # Open a project in Code Harbor with Docker. Node.js isn't needed.
-#   ./harbor.sh /path/to/your/project [--history 5] [--max-files 1500]
+#   ./harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--max-files 1500]
 #   PORT=8000 ./harbor.sh /path/to/your/project     use another port
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-if [ $# -lt 1 ] || [ ! -d "$1" ]; then echo "Usage: ./harbor.sh /path/to/your/project [--history 5] [--max-files 1500]" >&2; exit 1; fi
+if [ $# -lt 1 ] || [ ! -d "$1" ]; then echo "Usage: ./harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--snapshot] [--max-files 1500]" >&2; exit 1; fi
 docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker and try again." >&2; exit 1; }
 
 folder=$(cd "$1" && pwd -P); shift

@@ -1,13 +1,13 @@
 {
   "name": "code-harbor",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "An interactive 3D city for exploring saved source changes.",
   "type": "commonjs",
   "bin": { "code-harbor": "start.cjs" },
   "scripts": {
     "start": "node start.cjs",
-    "test": "node monitor-test.cjs && node links-test.cjs && node local-test.cjs && node scene-test.cjs && node scene-test.cjs gotham"
+    "test": "node monitor-test.cjs && node links-test.cjs && node local-test.cjs && node live-test.cjs && node scene-test.cjs && node scene-test.cjs gotham"
   },
   "engines": { "node": ">=18.17" }
 }

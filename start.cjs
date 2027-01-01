@@ -6,8 +6,10 @@ const http = require('node:http');
 const { randomBytes } = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
 const { skipFolder, allowedSource, snapshotLimits, readBatch } = require('./dist/project.js');
+const { difference, follow, liveFeed } = require('./live.cjs');
+const { playback } = require('./playback.cjs');
 
-const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--no-open]';
+const usage = 'node start.cjs "/path/to/project" [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] | --snapshot] [--no-open]';
 const maxFilesAllowed = 3000;
 
 // Every other budget grows in step with the file limit.
@@ -26,6 +28,8 @@ const siteFiles = {
   'mark.svg': 'image/svg+xml',
   'city.js': 'text/javascript',
   'island.js': 'text/javascript',
+  'live.js': 'text/javascript',
+  'traffic.js': 'text/javascript',
   'plan.js': 'text/javascript',
   'project.js': 'text/javascript',
   'links.js': 'text/javascript',
@@ -179,9 +183,9 @@ function activityData(filename, batch) {
   return { requests: counts, retired: retired.filter(key => batch.files.has(key)) };
 }
 
-function packFrame(batch, title, activity) {
+function packFrame(batch, about) {
   return {
-    title, ...activity, skipped: batch.skipped, compose: batch.compose,
+    ...about,
     files: [...batch.files].map(([key, f]) => [key, f.text, f.cov ? [...f.cov] : null])
   };
 }
@@ -236,6 +240,22 @@ async function history(root, limit, limits) {
   return result;
 }
 
+// When each file first came into the project, as the number of its commit.
+function firstCommits(project) {
+  const born = new Map();
+  if (!project.tracked) return born;
+  try {
+    let commit = 0;
+    for (const line of git(project.root, ['log', '--reverse', '--no-renames', '--diff-filter=A', '--relative',
+      '--name-only', '-z', '--format=%x01', '--', '.']).toString().split('\0')) {
+      if (line.includes('\x01')) commit++;
+      const name = line.replace(/[\x01\n]/g, '');
+      if (name && !born.has(name)) born.set(name, commit);
+    }
+  } catch { /* A checkout without commits has no order of its own. */ }
+  return born;
+}
+
 async function monitor(folder, count = 0, activityPath = null, maxFiles = snapshotLimits.files) {
   const root = fs.realpathSync(folder);
   if (!fs.statSync(root).isDirectory()) throw Error('Choose a directory.');
@@ -247,33 +267,32 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   const tracked = isCheckout(root);
   if (count && !tracked) throw Error('No Git checkout here. Omit --history for folder monitoring.');
   let previous = await workingTree(root, tracked, limits);
-  if (!previous.files.size) throw Error('No supported source files found. Try a source subdirectory.');
   const past = await history(root, count, limits);
-  let revision = 1;
-  let frame = packFrame(previous, 'Working tree', activityData(activityPath, previous));
-  let serialized = JSON.stringify(frame);
-  async function scan() {
-    const batch = await workingTree(root, tracked, limits, previous);
-    const next = packFrame(batch, 'Working tree', activityData(activityPath, batch));
-    const value = JSON.stringify(next);
-    if (value !== serialized) {
-      revision++;
-      frame = next;
-      serialized = value;
-    }
-    previous = batch;
-    return revision;
-  }
-  return {
-    root, tracked, past, scan,
-    over: previous.over,
-    snapshot(initial) {
-      return { name: path.basename(root), revision, limits, current: frame, history: initial ? past : [] };
-    }
+  const describe = batch => ({ title: 'Working tree', ...activityData(activityPath, batch), skipped: batch.skipped, compose: batch.compose });
+  const listeners = new Set();
+  let revision = 1, about = describe(previous), noted = JSON.stringify(about);
+  const project = {
+    root, tracked, past, limits, listeners, name: path.basename(root), over: previous.over,
+    get revision() { return revision; },
+    files: () => previous.files,
+    about: () => about,
+    async scan() {
+      const batch = await workingTree(root, tracked, limits, previous);
+      const now = describe(batch), text = JSON.stringify(now), change = difference(previous.files, batch.files);
+      previous = batch;
+      if (change.files.length || change.gone.length || text !== noted) {
+        about = now; noted = text; revision++;
+        for (const tell of listeners) tell({ from: revision - 1, revision, ...about, ...change });
+      }
+      return revision;
+    },
+    follow: look => follow(root, look),
+    snapshot: initial => ({ name: project.name, revision, limits, current: packFrame(previous, about), history: initial ? past : [] })
   };
+  return project;
 }
 
-function createServer(project) {
+function createServer(project, still = false) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map();
   for (const [name, type] of Object.entries(siteFiles)) {
@@ -282,6 +301,10 @@ function createServer(project) {
     assets.set(name, { type, body });
   }
   let scanning;
+  // Requests and the live updates share one scan at a time.
+  // A snapshot stays as it was when the reader started.
+  const scan = () => still ? Promise.resolve(project.revision) : scanning ||= project.scan().finally(() => { scanning = null; });
+  const feed = liveFeed(project, scan);
   const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -302,13 +325,16 @@ function createServer(project) {
     const route = req.url.slice(prefix.length) || 'index.html';
     const file = assets.get(route);
     if (file) return reply(200, file.body, file.type);
+    const listen = /^events(?:\?since=(\d+))?$/.exec(route);
+    if (listen && !still) { if (!feed.add(req, res, listen[1])) reply(503, 'Too many open pages.'); return; }
+    const order = /^playback\?do=(hold|play|again)$/.exec(route);
+    if (order && project.control) { project.control(order[1]); return reply(204, ''); }
     const match = /^snapshot(?:\?since=(\d+))?$/.exec(route);
     if (!match) return reply(404, 'Not found');
     try {
-      if (!scanning) scanning = project.scan().finally(() => { scanning = null; });
-      const version = await scanning;
+      const version = await scan();
       if (Number(match[1]) === version) return reply(204, '');
-      reply(200, JSON.stringify(project.snapshot(!match[1])), 'application/json');
+      reply(200, JSON.stringify({ ...project.snapshot(!match[1]), still }), 'application/json');
     } catch {
       reply(503, 'Unable to refresh the project. Retry the scan.');
     }
@@ -331,10 +357,16 @@ async function main(args) {
   if (!args.length || args[0].startsWith('--')) throw Error(usage);
   // The Docker image sets both. Elsewhere only this computer can open the map.
   const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';
-  let count = 0, activity = null, maxFiles, open = !process.env.CODE_HARBOR_HOST;
+  let count = 0, activity = null, maxFiles, play = false, still = false, minutes, open = !process.env.CODE_HARBOR_HOST;
   let port = Number(process.env.CODE_HARBOR_PORT || 0);
   for (let i = 1; i < args.length; i++) {
     if (args[i] === '--no-open') { open = false; continue; }
+    if (args[i] === '--snapshot') { still = true; continue; }
+    if (args[i] === '--timelapse' || args[i] === '--playback') {
+      play = true;
+      if (/^(\d+(\.\d+)?|\.\d+)$/.test(args[i + 1])) minutes = Number(args[++i]);
+      continue;
+    }
     const name = args[i], arg = args[++i];
     if (name === '--history' && /^\d+$/.test(arg)) count = Number(arg);
     else if (name === '--max-files' && /^\d+$/.test(arg)) maxFiles = Number(arg);
@@ -343,18 +375,23 @@ async function main(args) {
     else throw Error(usage);
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('The port must be 0 to 65535.');
-  const project = await monitor(args[0], count, activity, maxFiles);
-  const { server, prefix } = createServer(project);
+  if (play && still) throw Error('Choose --timelapse or --snapshot, not both.');
+  if (minutes !== undefined && (minutes < .1 || minutes > 10)) throw Error('A timelapse takes up to 10 minutes, for example --timelapse 5.');
+  const project = await monitor(args[0], play ? 0 : count, activity, maxFiles);
+  const { server, prefix } = createServer(play ? playback(project, { seconds: minutes * 60, born: firstCommits(project) }) : project, still);
   const { current, history } = project.snapshot(true);
   console.log(current.files.length + ' source files, ' + current.skipped + ' skipped, ' +
     history.length + ' Git revisions. ' + (project.tracked ? 'Git working tree.' : 'Plain directory.'));
+  if (play) console.log('Timelapse: the city is built from nothing when the page opens, then follows your edits.');
+  else if (still) console.log('Snapshot: the city as it is now. Later edits are not shown.');
+  else if (!current.files.length) console.log('No supported source files here yet. The city grows as they are saved.');
   if (project.over) {
     const all = current.files.length + project.over;
     console.log(project.over + ' files are over the limit and not on the map. ' + (all > maxFilesAllowed
       ? 'Choose a subfolder, or add --max-files ' + maxFilesAllowed + '.'
       : 'Add --max-files ' + all + ' to include them.'));
   }
-  if (project.tracked && !count) console.log('Add --history 5 to put recent commits on the timeline.');
+  if (project.tracked && !count && !play) console.log('Add --history 5 to put recent commits on the timeline.');
   server.on('error', error => {
     console.error(error.code === 'EADDRINUSE' ? 'Port ' + port + ' is in use. Choose another with --port.' : error.message);
     process.exitCode = 1;
@@ -373,4 +410,4 @@ if (require.main === module) main(process.argv.slice(2)).catch(error => {
   console.error('Code Harbor — ' + error.message);
   process.exitCode = 1;
 });
-module.exports = { monitor, createServer, wanted };
+module.exports = { monitor, createServer, wanted, firstCommits };

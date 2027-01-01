@@ -24,7 +24,7 @@ const canvas=$('city'),view=new HarborRenderer(canvas),motion=matchMedia('(prefe
 const short=p=>p.split('/').pop(),dir=p=>p.split('/').slice(0,-1).join('/')||'Project root';
 const mobile=()=>innerWidth<=720;
 let frames=[],index=0,slots=[],grid={},lots=[],mesh,highlight,selected='',hovered='',cutaway=false,mode='',tab='code',projectName='',source='demo',sourceHandle=null;
-let timer,epoch=0,lastScan='',skipped=0,paused=false,noticeTimer,dirty=true,transition=null,markers=[],sim=0,last=0;
+let timer,feed=null,building=null,following=true,epoch=0,lastScan='',skipped=0,paused=false,noticeTimer,dirty=true,transition=null,markers=[],sim=0,last=0;
 const localReader=document.querySelector('meta[name="code-harbor-local"]')?{}:null;
 let revision=0,limits=snapshotLimits;
 // Connections in the selected snapshot, what they look like, and the picked one.
@@ -49,8 +49,10 @@ function layerOptions(){return {coverage:$('coverage').checked,changes:$('change
 function prior(path){
   for(let i=index-1;i>=0;i--){let p=frames[i].files.get(path);if(p)return p}
 }
-function makeLots(){
-  web=webOf(active());links=linksOf(active());weigh(grid,active().files,web);setLimits(grid,active().files,source==='demo');fix=fixtures(grid,links);
+function makeLots(moving=false){
+  web=webOf(active());links=linksOf(active());weigh(grid,active().files,web);setLimits(grid,active().files,source==='demo');
+  if(moving&&!(Math.abs(grid.low/grid.steady-1)<.25))grid.steady=grid.low;
+  fix=fixtures(grid,links);
   const shown=$('services').checked,list=outside(web,composeOf(active()));placePorts(grid,list);placeSheds(grid,list);
   sites={list,ports:shown?portsFor(grid,list):[],sheds:shown?shedsFor(grid,list):[]};
   lots=buildLots(grid,frames,index,source==='demo',links,shown?web.services.of:null);
@@ -84,8 +86,25 @@ function skyAt(){
   const eye=add(target,mul(back,dist)),far=Math.min(1.3,(eye[1]-10)/(dist*Math.max(.01,.1-ray[1]))),p=add(eye,mul(ray,dist*far)),r=dist*far*.083;
   return {p,r,foot:add(p,mul(up,-r*1.25))}
 }
-function rebuild(){
-  view.drop(mesh);mesh=sceneMesh(lots,grid,layerOptions());readAir();resetHighlight();pins();dirty=true;
+// A change to the files is drawn over a few pictures, while the city as it was
+// stays in view and keeps moving. Everything else is drawn at once.
+let drawing=null;
+function rebuild(moving){
+  const settings=layerOptions(),old=mesh,late=drawing;
+  if(grid.steady)settings.detail=grid.detail??=lots.length<=170;
+  const calm=!old?.pieces||motion.matches;drawing=null;
+  if(moving&&!calm){drawing={settings,draft:late?.draft||new Map()};dirty=true;return}
+  if(view.gl){
+    mesh=cityPieces(old,lots,grid,settings,late?.draft);
+    if(!calm&&moving===undefined&&(late||old.moves.size))stir(old,mesh,performance.now());else settleDown(mesh)
+  }else mesh=sceneMesh(lots,grid,settings);
+  redrawn()
+}
+function redrawn(){readAir();resetHighlight();pins();dirty=true}
+function drawOn(now){
+  const old=mesh;
+  try{mesh=cityPieces(old,lots,grid,drawing.settings,drawing.draft,now+9)}catch(err){if(err!==later)throw err;return}
+  drawing=null;stir(old,mesh,performance.now());redrawn()
 }
 function resetHighlight(){
   view.drop(highlight);highlight=null;const chosen=lots.find(l=>l.path===(hovered||selected)),spot=!hovered&&place||places().find(p=>p.key===hovering);
@@ -168,6 +187,7 @@ function movePins(){
   // Look for a free place above the point first, on a longer stem.
   const tries=[0,-27,-54,-81,-108],boxes=[];
   if(side.offsetWidth)for(const box of side.children)if(!box.hidden)boxes.push([side.offsetLeft+box.offsetWidth+14,side.offsetTop+box.offsetTop+box.offsetHeight+34]);
+  const bar=$('build'),barred=bar.hidden||!bar.offsetWidth?null:[view.w/2,bar.offsetWidth,bar.offsetTop+bar.offsetHeight+34];
   for(const pin of markers){
     const {el,lot}=pin,chosen=lot&&(lot.path===selected||lot.path===hovered);
     let h=lot&&((cutaway&&lot.path===selected)?3.7:lot.height);
@@ -176,7 +196,7 @@ function movePins(){
     const out=d<1||x<w/2+10||x>view.w-margin-w/2||u>view.h*(panel&&narrow?.41:1)-(panel&&narrow?3:105)||
       (pin.hood?wide<w*1.15||wide>view.w*1.6:pin.area&&narrow&&wide<w*.8)||
       (lot?!chosen&&files>=max:pin.api&&!pin.first&&apis>=(panel?4:most));
-    const taken=v=>v<37||boxes.some(([r,b])=>x<r+w/2&&v<b)||used.some(([a,b,c,low])=>Math.abs(x-a)<(w+c)/2+(lot?8:4)&&Math.abs(v-b)<(lot||!low?49:pin.sign?34:27));
+    const taken=v=>v<37||barred&&v<barred[2]&&Math.abs(x-barred[0])<(w+barred[1])/2+8||boxes.some(([r,b])=>x<r+w/2&&v<b)||used.some(([a,b,c,low])=>Math.abs(x-a)<(w+c)/2+(lot?8:4)&&Math.abs(v-b)<(lot||!low?49:pin.sign?34:27));
     let bad=out;
     if(!out){const spot=(pin.area?tries:[0]).find(t=>!taken(u+t));if(spot===undefined)bad=true;else{lift=-spot;u+=spot}}
     el.hidden=!!bad;
@@ -225,6 +245,7 @@ function openingView(){
   return dest
 }
 function home(immediate=false){
+  following=true;
   const dest=openingView();
   if(immediate){transition=null;Object.assign(cam,dest);dirty=true}else fly(dest)
 }
@@ -245,10 +266,12 @@ function focusPlace(p){
   fly({target:[(p.a[0]+b[0])/2,p.rise*.3,(p.a[1]+b[1])/2],az:p.llm?.35:.95,el:.52,dist:Math.max(62,L*(p.llm?1.5:1.35)+p.rise)})
 }
 function zoom(factor){
+  following=false;
   const dist=clamp((transition?.to.dist||cam.dist)*factor,12,Math.max(320,grid.span*5,grid.depth*8));
   fly({...(transition?.to||{}),dist},160)
 }
 function pan(x,y){
+  following=false;
   const dx=x*cam.dist/view.f,dz=y*cam.dist/view.f/Math.max(.28,Math.sin(cam.el));
   cam.target[0]=clamp(cam.target[0]-dx*Math.cos(cam.az)-dz*Math.sin(cam.az),grid.minX-40,grid.maxX+68);
   cam.target[2]=clamp(cam.target[2]+dx*Math.sin(cam.az)-dz*Math.cos(cam.az),grid.minZ-55,grid.maxZ+110);
@@ -268,8 +291,12 @@ function tick(now){
     const speed=clamp((now-last)/16,0,3)*5;
     pan((keys.has('a')-keys.has('d'))*speed,(keys.has('w')-keys.has('s'))*speed)
   }
-  const data=$('flow').checked;
-  if(!dirty&&(!data||motion.matches||now-last<(view.gl?32:75)))return;
+  if(drawing)drawOn(performance.now());
+  if(mesh?.pieces){const was=mesh.stirring;mesh.stirring=moveOn(mesh,now);if(mesh.stirring||was)dirty=true}
+  // The water and the boats keep moving, at about 30 pictures a second.
+  const data=$('flow').checked,calm=!view.gl||motion.matches;
+  if(!dirty&&(motion.matches||!data&&calm||now-last<(view.gl?31:75)))return;
+  if(!calm&&mesh?.pieces){view.clock=now/1000;sailOn(mesh,view.clock)}
   if(data&&!motion.matches)sim+=Math.min(.12,(now-last)/1000);
   last=now;
   let dx=$('panel').hidden?sideWidth()*.5:0,dy=-Math.min(view.h*.07,48);
@@ -279,7 +306,8 @@ function tick(now){
   }
   view.camera(cam,dx,dy);
   const flow=data?trafficMesh(routes,sim,!!active().requests):null,air=city.signal&&view.gl&&frames.length?airMesh(view,weather):null;
-  view.draw([mesh,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
+  const cars=mesh?.pieces&&!data?carsMesh(mesh,fix,calm?0:now/1000,$('night').checked||!!city.signal):null;
+  view.draw([mesh,cars,mesh?.pieces&&!motion.matches?siteMesh(mesh,now,isLatest()?building?.sites:[]):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
   if(dirty)movePins();
   dirty=false;
 }
@@ -295,9 +323,9 @@ function showLayerKey(){
   if($('coverage').checked)hints.push(source==='demo'?'Sample coverage · gold is tested':lots.some(l=>l.cover!=null)?'Gold shows LCOV line coverage.':'No lcov.info in this snapshot.');
   $('layerKey').textContent=hints.join('  ·  ');$('layerKey').hidden=!hints.length;
 }
-function updateScene(){
-  makeLots();for(const l of lots)l.cover=coverageOf(l.file);
-  rebuild();showLayerKey();listAreas();listServices();
+function updateScene(moving=false){
+  makeLots(moving);for(const l of lots)l.cover=coverageOf(l.file);
+  rebuild(moving);showLayerKey();listAreas();listServices();
   $('when').textContent=(source==='demo'?'v1.'+index+' · ':'')+active().title;
   $('time').max=Math.max(1,frames.length-1);$('time').disabled=frames.length<2;$('time').value=index;$('time').setAttribute('aria-valuetext',active().title);
   $('prev').disabled=!index;$('next').disabled=isLatest();$('latest').disabled=isLatest();$('latest').textContent=source==='watch'&&!paused?'Live':'Latest';
@@ -315,7 +343,7 @@ function projectUI(){
   $('connect').setAttribute('aria-label',source==='demo'?'Watch folder':'Project options');
 }
 function demo(){
-  epoch++;clearInterval(timer);sourceHandle=null;source='demo';paused=false;limits=snapshotLimits;skipped=0;projectName='Storefront';
+  epoch++;hush();building=null;showBuild();sourceHandle=null;source='demo';paused=false;limits=snapshotLimits;skipped=0;projectName='Storefront';
   const demo=storefront();frames=demo.frames;slots=demo.paths;index=4;grid=cityPlan(slots,active().files);
   selected=hovered='';place=null;cutaway=false;hidePanel();projectUI();updateScene();home(true)
 }
@@ -505,7 +533,7 @@ function activity(){
   const faded=fades(place);selected='';hovered='';place=null;if(cutaway||faded){cutaway=false;rebuild()}
   resetHighlight();pins();
   panel('activity','<small>'+esc(projectName)+' · '+active().files.size+' files</small><h2>Development activity</h2>');
-  const all=$('content');all.innerHTML='<div class="pad muted">'+esc(source==='demo'?active().detail:source==='watch'?(paused?'Monitoring paused.':'Last scan '+lastScan+' · every 5 seconds'):'Folder snapshot · reselect to compare')+'</div><div class="list" id="events"></div>';
+  const all=$('content');all.innerHTML='<div class="pad muted">'+esc(source==='demo'?active().detail:source==='watch'?(paused?'Monitoring paused.':scanLine()):'Folder snapshot · reselect to compare')+'</div><div class="list" id="events"></div>';
   const list=$('events');
   for(let i=index;i>=0;i--){
     const h=document.createElement('h3');h.textContent=frames[i].title+(i===index?' · Selected':'');list.append(h);
@@ -544,12 +572,12 @@ function projectDialog(){
   const connected=localReader && localReader===sourceHandle;
   const name=esc(projectName);
   dialog('Project', '<p><strong>'+name+'</strong> · '+active().files.size+' files · '+frames.length+' snapshots'+(source==='demo'?' · Sample project':'')+'</p>'+
-    (source==='watch'?'<p>'+(paused?'Monitoring paused.':'Watching the local folder every 5 seconds while this page is open. Last scan '+esc(lastScan)+'.')+'</p>':'')+
+    (source==='watch'?'<p>'+(paused?'Monitoring paused.':(feed?'Watching the local folder. A saved file shows here at once. Last update ':'Watching the local folder every 5 seconds while this page is open. Last scan ')+esc(lastScan)+'.')+'</p>':'')+
     (source==='snapshot'?'<p>Choose the same folder again to compare it with your last snapshot.</p>':'')+
     ((active().skipped??skipped)?'<p>'+(active().skipped??skipped)+' source files skipped by the size or file limits.'+(connected?' Restart the command with a larger --max-files to map more.':'')+'</p>':'')+
     (connected?'<p>The local reader watches the folder you passed to Node. Reload to reconnect or restart the command to refresh Git history.</p>':'<p>'+(watch?'Choose a local source folder to monitor saved changes.':'Folder watching is unavailable in this browser. Open in a desktop browser with directory access for automatic scans, or load a snapshot here.')+'</p>')+
     '<p>Source stays on this device. Reloading clears live edits from the timeline. Only choose a project folder you intend to inspect.</p>'+
-    '<details><summary>What gets mapped</summary><p>Up to '+limits.files+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB total. Hidden directories, dependencies and common build outputs are skipped. Include lcov.info to show line coverage. The timeline holds the latest 24 snapshots in memory. Routes are illustrative. An optional activity JSON file supplies per-file request counts and retirement flags through the local reader.</p></details>'+
+    '<details><summary>What gets mapped</summary><p>Up to '+limits.files+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB total. Hidden directories, dependencies and common build outputs are skipped. Include lcov.info to show line coverage. The timeline holds the latest snapshots in memory, 24 of a folder opened in the browser and 400 of the local reader. Routes are illustrative. An optional activity JSON file supplies per-file request counts and retirement flags through the local reader.</p></details>'+
     '<div class="choices">'+(localReader&&!connected?'<button id="local" class="primary">Connect to local reader</button>':'')+(watch?'<button id="watchNow" class="primary">Watch folder</button>':'')+
     '<button id="snap" class="'+(watch?'':'primary')+'">Load snapshot</button>'+
     (source==='watch'?'<button id="pause">'+(paused?'Resume':'Pause')+' monitoring</button>':'')+
@@ -567,11 +595,29 @@ function projectDialog(){
   $('snap').onclick=()=>{$('dialog').close();$('folder').click()};
   if($('demo'))$('demo').onclick=()=>{$('dialog').close();demo()};
   if($('pause'))$('pause').onclick=()=>{
-    $('dialog').close();paused=!paused;epoch++;clearInterval(timer);projectUI();updateScene();
+    $('dialog').close();paused=!paused;epoch++;hush();projectUI();updateScene();
     if(!paused)watchLoop(epoch,true)
   }
 }
+// Stop hearing about changes, however they arrive.
+function hush(){clearInterval(timer);feed?.close();feed=null}
+const scanLine=()=>feed?'Live · last update '+lastScan:'Last scan '+lastScan+' · every 5 seconds';
 function clock(){return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+// A plan is made for the files it starts with, and later ones find free lots. A
+// project that has outgrown its plan, or has a new island, is laid out again.
+const streetsOf=web=>JSON.stringify((web.apis.length?web.apps:[]).map(a=>a.roots))+!(web.apis.length||web.llm);
+function outgrown(next,web){
+  if(grid.planned===undefined)return false;
+  // At the end of a playback the city settles into the plan it would open with.
+  if(building?.over&&grid.planned<next.size)return true;
+  if(next.size>grid.planned&&(!grid.planned||next.size>=Math.max(grid.planned*1.7,grid.planned+2)))return true;
+  return streetsOf(web)!==grid.streets&&performance.now()-grid.since>5000
+}
+function layOut(files,web=connect(files)){
+  const all=new Map();for(const f of [...frames,{files}])for(const [path,item] of f.files)all.set(path,item);
+  slots=[...all.keys()];grid=cityPlan(slots,all,all.size===files.size?web:connect(all));
+  grid.planned=slots.length;grid.streets=streetsOf(web);grid.since=performance.now()
+}
 function applyBatch(batch,same,history=[]){
   const time=clock();lastScan=time;skipped=batch.skipped;
   const prev=frames.at(-1),next=batch.files;
@@ -591,34 +637,45 @@ function applyBatch(batch,same,history=[]){
       }
     }
     const status=$('content').querySelector('.muted');
-    if(mode==='activity'&&source==='watch'&&status)status.textContent='Last scan '+lastScan+' · every 5 seconds';
+    if(mode==='activity'&&source==='watch'&&status)status.textContent=scanLine();
     if(source==='snapshot')toast('No saved changes detected.');
     return;
   }
-  const follow=isLatest();
+  const follow=isLatest(),keep=localReader&&sourceHandle===localReader?400:24;let moved=false;
   if(!same){
     frames=history;
     const all=new Map();
     for(const f of [...frames,batch])for(const [path,item] of f.files)all.set(path,item);
     slots=[...all.keys()];
-    grid=cityPlan(slots,all,connect(all));
+    layOut(all);
     selected=hovered='';place=null;cutaway=false;hidePanel();
   }else{
-    for(let path of next.keys())if(!slots.includes(path))slots.push(path);
-    growCity(grid,slots,grid.solo?null:connect(next,grid.apps));
+    const found=connect(next);
+    if(outgrown(next,found)){layOut(next,found);batch.web=found;moved=true}
+    else{
+      const known=new Set(slots),blocks=grid.islands.reduce((n,i)=>n+i.plan.blocks.length,0);
+      for(const path of next.keys())if(!known.has(path))slots.push(path);
+      batch.web=grid.apps?.length&&streetsOf(found)!==grid.streets?connect(next,grid.apps):found;
+      growCity(grid,slots,grid.solo?null:batch.web);
+      moved=grid.islands.reduce((n,i)=>n+i.plan.blocks.length,0)!==blocks
+    }
   }
-  frames.push({title:!same&&localReader&&sourceHandle===localReader?'Working tree':time,files:next,detail:'Local changes',requests:batch.requests,compose:batch.compose,skipped});
-  if(frames.length>24){frames.shift();index=Math.max(0,index-1)}
+  frames.push({title:!same&&localReader&&sourceHandle===localReader?'Working tree':time,files:next,detail:'Local changes',requests:batch.requests,compose:batch.compose,skipped,web:batch.web});
+  // What a file connects to can be worked out again for an older moment.
+  if(frames.length>3)frames.at(-4).web=undefined;
+  if(frames.length>keep){frames.shift();index=Math.max(0,index-1)}
   if(!same||follow)index=frames.length-1;
-  projectUI();updateScene();
-  if(!same){home(true);toast(next.size+' files mapped'+(skipped?' · '+skipped+' skipped':'')+(source==='watch'?' · Watching for edits':' · Snapshot loaded'),5000)}
+  projectUI();updateScene(same&&follow);
+  if(same&&follow&&moved&&following&&!selected&&!place)fly(openingView(),1700);
+  if(building&&(!same||!building.over)){if(!same){home(true);$('notice').hidden=true}}
+  else if(!same){home(true);toast(!next.size?'No source files yet. The city grows as you save them.':next.size+' files mapped'+(skipped?' · '+skipped+' skipped':'')+(source==='watch'?' · Watching for edits':' · Snapshot loaded'),5000)}
   else{
     const n=changesAt(frames,frames.length-1).length;
     toast((n?n+' file'+(n===1?'':'s')+' changed':'Coverage updated')+(follow?'':' · Select Latest to see updates'));
   }
 }
 async function loadLocal(handle,entries,name,same){
-  const job=++epoch;clearInterval(timer);
+  const job=++epoch;hush();
   toast('Reading '+name+'…',60000);
   try{
     const batch=await readBatch(handle?await collect(handle):entries,same&&handle?frames.at(-1):null);
@@ -656,7 +713,7 @@ async function fetchSnapshot(since=0){
 }
 async function connectReader(){
   const job=++epoch;
-  clearInterval(timer);
+  hush();
   toast('Connecting to local reader…',60000);
   try{
     const result=await fetchSnapshot();
@@ -665,16 +722,67 @@ async function connectReader(){
     for(const raw of result.history)history.push(unpackFrame(raw,history.at(-1)));
     const batch=unpackFrame(result.current,history.at(-1));
     limits=result.limits||snapshotLimits;
-    projectName=result.name;source='watch';sourceHandle=localReader;
-    revision=result.revision;paused=false;
-    applyBatch(batch,false,history);
-    watchLoop(job)
+    projectName=result.name;source=result.still?'snapshot':'watch';sourceHandle=result.still?null:localReader;
+    revision=result.revision;paused=false;building=result.current.build||null;
+    applyBatch(batch,false,history);showBuild();
+    if(!result.still)watchLoop(job)
   }catch(err){
     if(job!==epoch)return;
     demo();toast('Local reader unavailable. Showing demo. Check the terminal and reload.',10000)
   }
 }
+// Put what changed on top of the files that are already here.
+function applyDelta(d,files){
+  files=new Map(files);const retired=new Set(d.retired||[]);
+  for(const path of d.gone)files.delete(path);
+  for(const [path,text,coverage] of d.files){
+    const was=files.get(path),file=was&&was.text===text?was:sourceFile(path,text);
+    files.set(path,coverage||file.cov?{...file,cov:coverage?new Map(coverage):undefined}:file)
+  }
+  for(const [path,file] of files)if(retired.has(path)!==!!file.retired)files.set(path,{...file,retired:retired.has(path)});
+  return {files,title:d.title,skipped:d.skipped,requests:d.requests?new Map(d.requests):null,compose:d.compose}
+}
+// The local reader pushes each change. A page that has missed some asks for
+// everything once, then goes on from there.
+function listen(job){
+  hush();
+  const here=feed=new EventSource('events?since='+revision),mine=()=>job===epoch&&here===feed,waiting=[];
+  let busy=false,lost=null;
+  const stop=()=>{if(!mine())return;hush();paused=true;projectUI();toast('Monitoring paused. Check the folder or local reader, then resume in Project.',7000)};
+  const work=async()=>{
+    if(busy)return;busy=true;
+    try{
+      while(waiting.length&&mine()){
+        if(waiting[0].from===revision){
+          let files=frames.at(-1).files,d,batch;
+          while(waiting[0]?.from===revision){d=waiting.shift();batch=applyDelta(d,files);files=batch.files;revision=d.revision;building=d.build||null}
+          applyBatch(batch,true);showBuild()
+        }else{
+          waiting.length=0;const data=await fetchSnapshot(revision);if(!mine())return;
+          if(data){building=data.current.build||null;revision=data.revision;applyBatch(unpackFrame(data.current,frames.at(-1)),true);showBuild()}
+        }
+        // The next change waits until this one has been drawn.
+        do await new Promise(done=>setTimeout(done,document.hidden?250:8));while(drawing&&mine())
+      }
+    }catch(err){console.error(err);stop()}finally{busy=false}
+  };
+  const hear=e=>{const d=JSON.parse(e.data);if(d.revision&&d.revision<=revision)return;waiting.push(d);work()};
+  here.addEventListener('change',hear);here.addEventListener('stale',hear);
+  here.addEventListener('restart',()=>{if(mine()){following=true;connectReader()}});
+  here.addEventListener('trouble',stop);
+  here.onopen=()=>{clearTimeout(lost);lost=null};
+  here.onerror=()=>{if(here.readyState===2)stop();else lost??=setTimeout(stop,9000)};
+}
+// Progress of a playback, with a button to hold it or to see it again.
+function showBuild(){
+  $('build').hidden=!building;if(!building)return;
+  const {files,of,part,over,held}=building;
+  $('buildText').textContent=over?'Built · '+of+' files · following your edits':(held?'Paused · ':'Building · ')+files+' of '+of+' files';
+  $('buildBar').style.setProperty('--part',over?1:part);$('buildStop').textContent=over?'Play again':held?'Play':'Pause'
+}
+$('buildStop').onclick=()=>fetch('playback?do='+(building.over?'again':building.held?'play':'hold')).catch(()=>{});
 function watchLoop(job,now=false){
+  if(localReader&&sourceHandle===localReader&&typeof EventSource!=='undefined'){if(now)fetchSnapshot(revision).catch(()=>{});listen(job);return}
   let busy=false;
   const scan=async()=>{
     if(busy||job!==epoch||paused)return;
@@ -686,7 +794,7 @@ function watchLoop(job,now=false){
         if(!data){
           lastScan=clock();
           const line=$('content').querySelector('.muted');
-          if(mode==='activity'&&line)line.textContent='Last scan '+lastScan+' · every 5 seconds';
+          if(mode==='activity'&&line)line.textContent=scanLine();
           return
         }
         applyBatch(unpackFrame(data.current,frames.at(-1)),true);
@@ -698,7 +806,7 @@ function watchLoop(job,now=false){
     }catch(err){
       if(job!==epoch)return;
       if(err.name==='NotFoundError')return;
-      clearInterval(timer);paused=true;projectUI();toast('Monitoring paused. Check the folder or local reader, then resume in Project.',7000)
+      hush();paused=true;projectUI();toast('Monitoring paused. Check the folder or local reader, then resume in Project.',7000)
     }finally{busy=false}
   };
   timer=setInterval(scan,5000);if(now)scan()
@@ -792,7 +900,7 @@ function pickAt(x,y){
 }
 canvas.onpointerdown=e=>{
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-  const p=cursor(e);pointers.set(e.pointerId,p);transition=null;
+  const p=cursor(e);pointers.set(e.pointerId,p);transition=null;following=false;
   startPoint=p;drag=pointers.size>1||e.button!==0;hover('');canvas.style.cursor='grabbing'
 };
 canvas.onpointermove=e=>{

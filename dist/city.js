@@ -10,7 +10,7 @@ const STRIDE=8;// x y z, red with the surface kind above it, green, blue, and a 
 class Mesh{
   // Without WebGL there is no light, so shading is painted into the colors.
   static baked=true;
-  constructor(){this.raw=new Float32Array(1<<15);this.n=0;this.mat=0;this.cover=null}
+  constructor(raw){this.raw=raw||new Float32Array(1<<15);this.n=0;this.mat=0;this.cover=null}
   tri(a,b,c,col,k=1,uv=null){
     if(this.n+24>this.raw.length){const next=new Float32Array(this.raw.length*2);next.set(this.raw);this.raw=next}
     const [r,g,v]=rgb(col,Mesh.baked?k:1),R=r+256*this.mat,o=this.raw;
@@ -53,16 +53,23 @@ class Mesh{
   turn(start,x,z,angle=0,sx=1,sz=1){const c=Math.cos(angle),s=Math.sin(angle);this.bend(start,(u,v)=>[x+u*sx*c-v*sz*s,z+u*sx*s+v*sz*c])}
   done(){this.buffer=this.raw.slice(0,this.n);this.raw=null;return this}
 }
+// A piece in motion turns about its own spot, shifts, stretches and sways.
+const poseSource=`
+uniform vec4 spot,shift;uniform vec2 sway;
+vec3 posed(vec3 p){
+  vec2 q=p.xz-spot.xy;q=vec2(q.x*spot.z-q.y*spot.w,q.x*spot.w+q.y*spot.z)+spot.xy+shift.xy;
+  float y=p.y*shift.z+shift.w;return vec3(q.x+sway.x*y,y,q.y+sway.y*y);
+}`;
 const vertexSource=`#version 300 es
 precision highp float;
 in vec3 position,color;in vec2 cell;
 uniform vec3 eye,rightAxis,upAxis,back;uniform vec4 lens;uniform float near;
-out vec3 world;out vec2 grid;flat out vec3 tint;flat out float kind;out float dist;
+out vec3 world;out vec2 grid;flat out vec3 tint;flat out float kind;out float dist;${poseSource}
 void main(){
-  vec3 rel=position-eye;float d=-dot(rel,back);
+  vec3 at=posed(position),rel=at-eye;float d=-dot(rel,back);
   gl_Position=vec4(dot(rightAxis,rel)*lens.x+d*lens.z,dot(upAxis,rel)*lens.y+d*lens.w,1.00002*d-2.*near,d);
   kind=floor(color.r/256.+.0005);tint=pow(vec3(color.r-kind*256.,color.gb)/255.,vec3(2.2));
-  world=position;grid=cell;dist=d;
+  world=at;grid=cell;dist=d;
 }`;
 const skySource=`
 uniform vec3 sun,sunTone,zenith,horizon,glow,strip,grade,air;uniform float night;
@@ -82,7 +89,7 @@ vec3 film(vec3 c){c*=.86;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,.93);c=(c*(2.51*c
 const surfaceSource=`#version 300 es
 precision highp float;precision highp sampler2DShadow;
 in vec3 world;in vec2 grid;flat in vec3 tint;flat in float kind;in float dist;out vec4 pixel;
-uniform vec3 eye,skyFill,groundFill,deep,arch;uniform float range;uniform mat4 lightView;uniform sampler2DShadow shade;
+uniform vec3 eye,skyFill,groundFill,deep,arch;uniform float range,clock,wash;uniform mat4 lightView;uniform sampler2DShadow shade;
 ${skySource}
 float sunlit(vec3 n){
   vec3 s=(lightView*vec4(world+n*.45,1.)).xyz*.5+.5;
@@ -119,13 +126,13 @@ void main(){
   float lit=sunlit(n)*(1.-night*.9),facing=max(dot(n,sun),0.);
   vec3 c;
   if(m==8||m==12||m==15){
-    // Fine wind ripples that settle into a sheen with distance.
-    vec2 p=world.xz;float near=exp(-dist/260.),mid=exp(-dist/900.);
-    vec2 wave=(vec2(noise(p*vec2(.62,.9)),noise(p*vec2(.8,.66)+31.))-.5)*.2*mid+(vec2(noise(p*vec2(1.9,2.7)+9.),noise(p*vec2(2.4,2.)+57.))-.5)*.24*near+(vec2(fbm(p*.035),fbm(p*.035+80.))-.5)*.05;
+    // Fine wind ripples that settle into a sheen with distance, and drift.
+    vec2 p=world.xz;float t=clock;float near=exp(-dist/260.),mid=exp(-dist/900.);
+    vec2 wave=(vec2(noise(p*vec2(.62,.9)+t*vec2(.42,.27)),noise(p*vec2(.8,.66)+31.+t*vec2(-.3,.38)))-.5)*.2*mid+(vec2(noise(p*vec2(1.9,2.7)+9.+t*vec2(.85,-.5)),noise(p*vec2(2.4,2.)+57.+t*vec2(-.55,-.9)))-.5)*.24*near+(vec2(fbm(p*.035+t*.03),fbm(p*.035+80.-t*.024))-.5)*.05;
     vec3 w=normalize(vec3(wave.x,1.,wave.y)),r=reflect(-to,w);r.y=abs(r.y);
     float edge=.025+.8*pow(1.-max(dot(w,to),0.),5.);
     c=deep*(.8+.45*fbm(p*.011))*(.66+.34*lit)+sky(r)*edge*.85+sunTone*pow(max(dot(r,sun),0.),160.)*lit*.5;
-    if(m==12)c=mix(c,vec3(.75,.8,.82)*(.45+.55*lit)*(1.-night*.85),smoothstep(.36,.7,fbm(p*vec2(.9,1.3)))*clamp(1.-grid.x,0.,1.)*.9);
+    if(m==12)c=mix(c,vec3(.75,.8,.82)*(.45+.55*lit)*(1.-night*.85),smoothstep(.36,.7,fbm(p*vec2(.9,1.3)+t*vec2(.3,-.2)))*clamp(1.-grid.x,0.,1.)*.9*wash);
     if(m==15)c+=tint*lamps*.15*pow(clamp(1.-grid.x,0.,1.),2.)*(.45+.9*smoothstep(.25,.8,fbm(p*.6+3.)));
   }else{
     vec3 wall=tint;float crowd=smoothstep(-3.,17.,world.y),shadeIn=n.y>.6?mix(.8,1.,crowd):mix(.5,1.,crowd);
@@ -203,7 +210,8 @@ void main(){
   pixel=vec4(film(c),1.);
 }`];
 const castSource=[`#version 300 es
-in vec3 position;uniform mat4 lightView;void main(){gl_Position=lightView*vec4(position,1.);}`,`#version 300 es
+in vec3 position;uniform mat4 lightView;${poseSource}
+void main(){gl_Position=lightView*vec4(posed(position),1.);}`,`#version 300 es
 precision mediump float;void main(){}`];
 class HarborRenderer{
   constructor(canvas){
@@ -276,6 +284,48 @@ class HarborRenderer{
       gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,STRIDE*4,at)
     })
   }
+  // A city in pieces is kept in a few large pages on the graphics card. A page
+  // is used again once nothing on it is left standing, and one that is mostly
+  // empty is cleared by moving what remains.
+  stock(scene){
+    if(scene===this.stocked&&!scene.stirring&&!this.restless)return;
+    this.stocked=scene;this.restless=scene.stirring;
+    const gl=this.gl,pages=this.pages??=[],all=[...scene.pieces.values(),...[...scene.ghosts.values()].map(g=>g.piece)].filter(p=>p.buffer.length);
+    for(const page of pages)page.held=0;
+    for(const p of all)if(p.page&&!pages.includes(p.page))p.page=null;
+    for(const p of all)if(p.page)p.page.held+=p.buffer.length;
+    for(const page of pages)if(!page.held)page.end=0;
+    const thin=pages.find(p=>p.end>p.room*.8&&p.held<p.room*.35);
+    if(thin){for(const p of all)if(p.page===thin)p.page=null;thin.held=0;thin.closed=true}
+    for(const p of all)if(!p.page){
+      const size=p.buffer.length;let page=pages.find(q=>!q.closed&&q.room-q.end>=size);
+      if(!page){page={gpu:gl.createBuffer(),room:Math.max(size,3<<20),end:0,held:0};pages.push(page);gl.bindBuffer(gl.ARRAY_BUFFER,page.gpu);gl.bufferData(gl.ARRAY_BUFFER,page.room*4,gl.STATIC_DRAW)}
+      gl.bindBuffer(gl.ARRAY_BUFFER,page.gpu);gl.bufferSubData(gl.ARRAY_BUFFER,page.end*4,p.buffer);
+      p.page=page;p.first=page.end;page.end+=size
+    }
+    if(thin){thin.closed=false;thin.end=0}
+    // Pieces at rest that lie side by side are drawn together.
+    for(const page of pages){page.runs=[];page.posed=[]}
+    for(const p of all.sort((a,b)=>a.first-b.first)){
+      if(p.pose){p.page.posed.push(p);continue}
+      const {runs}=p.page,last=runs.at(-1);if(last&&last[1]===p.first)last[1]+=p.buffer.length;else runs.push([p.first,p.first+p.buffer.length])
+    }
+  }
+  paint(m,at,all=true){
+    const gl=this.gl,set=p=>{
+      gl.uniform4f(at.spot,p?p.x:0,p?p.z:0,p?Math.cos(p.turn):1,p?Math.sin(p.turn):0);
+      gl.uniform4f(at.shift,p?p.dx:0,p?p.dz:0,p?p.up:1,p?.dy||0);gl.uniform2f(at.sway,p?p.sway[0]:0,p?p.sway[1]:0);if(at.wash)gl.uniform1f(at.wash,p?.wash??1)
+    };
+    set(null);
+    if(!m.pieces){this.bind(m,all);gl.drawArrays(gl.TRIANGLES,0,m.buffer.length/STRIDE);return}
+    for(const page of this.pages)if(page.runs.length+page.posed.length){
+      this.bind(page,all);
+      for(const [from,to] of page.runs)gl.drawArrays(gl.TRIANGLES,from/STRIDE,(to-from)/STRIDE);
+      // A boat leaves its shadow out, because shadows are drawn only when the city changes.
+      for(const p of page.posed)if(all||!p.sail){set(p.pose);gl.drawArrays(gl.TRIANGLES,p.first/STRIDE,p.buffer.length/STRIDE)}
+      set(null)
+    }
+  }
   castShadows(mesh,sun){
     const gl=this.gl,[x1,x2,z1,z2,top]=mesh.bounds,right=norm(cross([0,1,0],sun)),up=cross(sun,right),axes=[right,up,mul(sun,-1)];
     const spans=axes.map(a=>{let lo=Infinity,hi=-Infinity;for(const x of [x1,x2])for(const y of [-3,top])for(const z of [z1,z2]){const v=dot(a,[x,y,z]);lo=Math.min(lo,v);hi=Math.max(hi,v)}return [lo,hi]});
@@ -285,14 +335,15 @@ class HarborRenderer{
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.6,3);
     gl.useProgram(this.caster.p);gl.uniformMatrix4fv(this.caster.at.lightView,false,view);
-    this.bind(mesh,false);gl.drawArrays(gl.TRIANGLES,0,mesh.buffer.length/STRIDE);
+    this.paint(mesh,this.caster.at,false);
     gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.cast=mesh
   }
   draw(meshes,night,light){
     let gl=this.gl;
     if(!gl){this.software(meshes.filter(m=>!m?.blend),night,light);return}
     const tone=night?light.night:light.day,sun=norm(light.sun);
-    if(meshes[0]?.bounds&&meshes[0]!==this.cast)this.castShadows(meshes[0],sun);
+    if(meshes[0]?.pieces)this.stock(meshes[0]);
+    if(meshes[0]?.bounds&&(meshes[0]!==this.cast||meshes[0].stirring))this.castShadows(meshes[0],sun);
     gl.viewport(0,0,this.W,this.H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const lens=[this.f*2/this.w,this.f*2/this.h,2*this.cx/this.w-1,1-2*this.cy/this.h];
     const set=({p,at})=>{
@@ -300,16 +351,16 @@ class HarborRenderer{
       const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,strip:[0,0,0],grade:[1,1,0],air:[0,0,0],arch:[city.arches?1:0,0,0],...tone};
       for(const [name,v] of Object.entries(values))if(at[name])gl.uniform3fv(at[name],v);
       gl.uniform4fv(at.lens,lens);if(at.night)gl.uniform1f(at.night,night?1:0);
-      if(at.range)gl.uniform1f(at.range,this.range);if(at.near)gl.uniform1f(at.near,clamp(this.range*.02,.36,36))
+      if(at.range)gl.uniform1f(at.range,this.range);if(at.clock)gl.uniform1f(at.clock,this.clock||0);if(at.near)gl.uniform1f(at.near,clamp(this.range*.02,.36,36))
     };
     set(this.backdrop);gl.disable(gl.DEPTH_TEST);for(let i=0;i<3;i++)gl.disableVertexAttribArray(i);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);set(this.surface);
     if(this.lightView)gl.uniformMatrix4fv(this.surface.at.lightView,false,this.lightView);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shade);gl.uniform1i(this.surface.at.shade,0);
     for(const m of meshes){
-      if(!m?.buffer.length)continue;
+      if(!m?.pieces&&!m?.buffer.length)continue;
       if(m.blend){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}
-      this.bind(m);gl.drawArrays(gl.TRIANGLES,0,m.buffer.length/STRIDE);
+      this.paint(m,this.surface.at);
       if(m.blend){gl.disable(gl.BLEND);gl.depthMask(true)}
     }
   }

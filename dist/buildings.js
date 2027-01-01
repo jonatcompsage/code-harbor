@@ -6,6 +6,8 @@ const box4=(x,z,w,d)=>[[x-w/2,z-d/2],[x-w/2,z+d/2],[x+w/2,z+d/2],[x+w/2,z-d/2]];
 function randomStream(seed){
   return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
 }
+// The same stream with a place that can be saved and set again.
+const dice=seed=>{const roll=()=>(roll.seed=(Math.imul(1664525,roll.seed)+1013904223)>>>0)/4294967296;roll.seed=seed;return roll};
 const pickOf=(list,r)=>list[Math.min(list.length-1,Math.floor(r*list.length))];
 function weighted(entries,r){
   let at=r*entries.reduce((n,e)=>n+e[1],0);

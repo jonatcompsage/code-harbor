@@ -97,7 +97,7 @@ function portsFor(world,list){
   for(const port of (world.ports||new Map()).values()){
     const here=port.key==='aws'?list.filter(s=>amazon.has(s.key)):list.filter(s=>s.key===port.key);
     if(!here.length)continue;
-    out.push({port,here,x:port.x,z:port.z,turn:port.turn,sx:port.long/12,sz:port.reach*2/11.8,height:Math.min(port.key==='docker'||port.key==='aws'?14:11,world.low),isle:world.islands[0],lane:port.key==='docker'||port.key==='aws'?0:10,key:'service:'+here[0].key})
+    out.push({port,here,x:port.x,z:port.z,turn:port.turn,sx:port.long/12,sz:port.reach*2/11.8,height:Math.min(port.key==='docker'||port.key==='aws'?14:11,lowOf(world)),isle:world.islands[0],lane:port.key==='docker'||port.key==='aws'?0:10,key:'service:'+here[0].key})
   }
   return out
 }

@@ -75,7 +75,8 @@ function serviceMap(files,facts,targets,llm){
   // Named settings are the closest thing to a service's configuration in code.
   for(const e of found.values())if(e.config){
     const pattern=e.config,names=new Set();
-    for(const [path,f] of files)if(!quiet(path)&&f.text.length<400000)for(const m of codeOnly(path,f.text).match(pattern)||[])names.add(m.toLowerCase());
+    // Kept with the file's other facts, since this runs again at every saved change.
+    for(const [path,f] of files)if(!quiet(path)&&f.text.length<400000)for(const m of (facts.get(path).named??={})[e.key]??=[...new Set((codeOnly(path,f.text).match(pattern)||[]).map(n=>n.toLowerCase()))])names.add(m);
     e.config=names
   }
   if(llm){
