@@ -23,16 +23,21 @@ function signOf(about,all=false){
 let pool=null;
 // Builds the scene from `old`, drawing only the pieces that differ. A piece that
 // stands somewhere else now keeps its shape and is moved there when it is drawn.
-function cityPieces(old,lots,world,settings){
+// With a `draft`, work stops at the time `until` by throwing `later`. The next
+// call goes through the pieces again and finds those already drawn in the draft.
+const later=Symbol('later');
+function cityPieces(old,lots,world,settings,draft=null,until=Infinity){
   const pieces=new Map(),spots=new Map(),common=[city.name,settings.detail??lots.length<=170,Mesh.baked].join();
-  let drawn=0;
+  let drawn=0,fresh=0;
   const scene=sceneMesh(lots,world,settings,(key,about,draw,{rand,lot,at=lot,built,sail}={})=>{
     const sign=common+(rand?rand.seed:'')+signOf(about,!at);
     let piece=old?.pieces?.get(key);
+    if(piece?.sign!==sign){piece=draft?.get(key);drawn++}
     if(piece?.sign===sign){if(rand)rand.seed=piece.after}
     else{
+      if(draft&&fresh++&&performance.now()>until)throw later;
       piece=new Mesh(pool);piece.out=draw(piece);pool=piece.raw;piece.done();
-      Object.assign(piece,{key,sign,after:rand?.seed,home:at&&{x:at.x,z:at.z,turn:at.turn||0},built:!!built});drawn++
+      Object.assign(piece,{key,sign,after:rand?.seed,home:at&&{x:at.x,z:at.z,turn:at.turn||0},built:!!built});draft?.set(key,piece)
     }
     if(at)spots.set(key,{x:at.x,z:at.z,turn:at.turn||0,...lot&&{lot:true,body:lot.body,height:lot.height,sx:lot.sx,sz:lot.sz,path:lot.path,text:lot.file?.text,stack:!!lot.stack}});
     if(sail){piece.sail=sail;piece.pose||=sailing(sail,0)}

@@ -86,14 +86,25 @@ function skyAt(){
   const eye=add(target,mul(back,dist)),far=Math.min(1.3,(eye[1]-10)/(dist*Math.max(.01,.1-ray[1]))),p=add(eye,mul(ray,dist*far)),r=dist*far*.083;
   return {p,r,foot:add(p,mul(up,-r*1.25))}
 }
-function rebuild(moving=false){
-  const settings=layerOptions();
+// A change to the files is drawn over a few pictures, while the city as it was
+// stays in view and keeps moving. Everything else is drawn at once.
+let drawing=null;
+function rebuild(moving){
+  const settings=layerOptions(),old=mesh,late=drawing;
   if(grid.steady)settings.detail=grid.detail??=lots.length<=170;
+  const calm=!old?.pieces||motion.matches;drawing=null;
+  if(moving&&!calm){drawing={settings,draft:late?.draft||new Map()};dirty=true;return}
   if(view.gl){
-    const old=mesh;mesh=cityPieces(old,lots,grid,settings);
-    if(moving&&old&&!motion.matches)stir(old,mesh,performance.now());else settleDown(mesh)
+    mesh=cityPieces(old,lots,grid,settings,late?.draft);
+    if(!calm&&moving===undefined&&(late||old.moves.size))stir(old,mesh,performance.now());else settleDown(mesh)
   }else mesh=sceneMesh(lots,grid,settings);
-  readAir();resetHighlight();pins();dirty=true;
+  redrawn()
+}
+function redrawn(){readAir();resetHighlight();pins();dirty=true}
+function drawOn(now){
+  const old=mesh;
+  try{mesh=cityPieces(old,lots,grid,drawing.settings,drawing.draft,now+9)}catch(err){if(err!==later)throw err;return}
+  drawing=null;stir(old,mesh,performance.now());redrawn()
 }
 function resetHighlight(){
   view.drop(highlight);highlight=null;const chosen=lots.find(l=>l.path===(hovered||selected)),spot=!hovered&&place||places().find(p=>p.key===hovering);
@@ -279,6 +290,7 @@ function tick(now){
     const speed=clamp((now-last)/16,0,3)*5;
     pan((keys.has('a')-keys.has('d'))*speed,(keys.has('w')-keys.has('s'))*speed)
   }
+  if(drawing)drawOn(performance.now());
   if(mesh?.pieces){const was=mesh.stirring;mesh.stirring=moveOn(mesh,now);if(mesh.stirring||was)dirty=true}
   // The water and the boats keep moving, at about 30 pictures a second.
   const data=$('flow').checked,calm=!view.gl||motion.matches;
@@ -747,7 +759,8 @@ function listen(job){
           waiting.length=0;const data=await fetchSnapshot(revision);if(!mine())return;
           if(data){building=data.current.build||null;revision=data.revision;applyBatch(unpackFrame(data.current,frames.at(-1)),true);showBuild()}
         }
-        await new Promise(done=>setTimeout(done))
+        // The next change waits until this one has been drawn.
+        do await new Promise(done=>setTimeout(done,document.hidden?250:8));while(drawing&&mine())
       }
     }catch(err){console.error(err);stop()}finally{busy=false}
   };

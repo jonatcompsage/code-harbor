@@ -282,6 +282,7 @@ class HarborRenderer{
     this.stocked=scene;this.restless=scene.stirring;
     const gl=this.gl,pages=this.pages??=[],all=[...scene.pieces.values(),...[...scene.ghosts.values()].map(g=>g.piece)].filter(p=>p.buffer.length);
     for(const page of pages)page.held=0;
+    for(const p of all)if(p.page&&!pages.includes(p.page))p.page=null;
     for(const p of all)if(p.page)p.page.held+=p.buffer.length;
     for(const page of pages)if(!page.held)page.end=0;
     const thin=pages.find(p=>p.end>p.room*.8&&p.held<p.room*.35);
