@@ -408,6 +408,13 @@ if (require.main === module) {
     assert.deepEqual(pattern('class OrderRepository:\n    pass'), ['repository']);
     assert.deepEqual(pattern('def rows():\n    yield 1'), ['iterator']);
     assert.deepEqual(pattern('total = 1'), []);
+    // What a file is for. Tests always show as tests, and the others when nothing else stands out.
+    const quiet = 'total = 1\n'.repeat(30);
+    for (const p of ['tests/a.py', 'src/test_a.py', 'web/cart.test.ts', 'server/a_test.go', 'src/CartTests.swift', 'links-test.cjs']) { assert.equal(main(p, quiet), 'tests', p); assert.equal(main(p, many(py.objects, 12)), 'tests', p); }
+    assert(made('tests/a.py', many(py.objects, 12)).parts.includes('objects'));
+    for (const p of ['src/latest.py', 'src/contest.js', 'src/testimony.ts', 'src/inspect.py']) assert.equal(main(p, quiet), 'plain', p);
+    for (const [p, text, kind] of [['src/routes/cart.ts', quiet, 'routes'], ['a.js', "app.get('/cart', show)\n", 'routes'], ['a.py', "@router.post('/cart')\n", 'routes'], ['scripts/seed.py', quiet, 'commands'], ['run.sh', quiet, 'commands'], ['a.py', 'import argparse\n', 'commands'], ['vite.config.ts', quiet, 'setup'], ['src/settings.py', quiet, 'setup']]) assert.equal(main(p, text), kind, p);
+    assert.equal(main('src/routes/cart.py', many(py.objects, 12)), 'objects');
     // Files that use each other, counted without the import itself.
     const files = new Map(Object.entries({ 'a/one.py': 'from .two import help\n\nhelp()\nhelp()\n# help\n', 'a/two.py': 'def help():\n    return 1\n', 'a/three.py': 'from .two import help\n' }).map(([p, t]) => [p, sourceFile(p, t)]));
     assert.deepEqual(connect(files).talk, [{ a: 'a/one.py', b: 'a/two.py', n: 2, both: false }]);

@@ -183,6 +183,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `server/window.go` | Its windows, as in `window.cjs` |
 | `embed.go`, `go.mod` | What the executable carries inside it |
 | `build.cjs`, `Makefile` | Make one executable for each system, the release archives and the Electron app |
+| `web/families.js` | More building shapes for each kind of code, and for tests, routes, commands and setup files |
 | `web/steampunk.js`, `web/cyberpunk.js` | Two more cities: their tables, shapes, roofs and scenery |
 | `web/xcode.js` | The targets of an Xcode project and the files in each |
 | `web/motion.js` | Turning wheels and flying craft |

@@ -46,6 +46,7 @@ const siteFiles = {
   'providers.js': 'text/javascript',
   'constructs.js': 'text/javascript',
   'forms.js': 'text/javascript',
+  'families.js': 'text/javascript',
   'library.js': 'text/javascript',
   'newyork.js': 'text/javascript',
   'boroughs.js': 'text/javascript',

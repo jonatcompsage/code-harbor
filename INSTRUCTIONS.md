@@ -279,23 +279,34 @@ Docs, tests, tools and examples in their own top-level folders get an island of 
 
 ## What the code is built from
 
-The construct a file has most of gives its building a shape. Up to four others add a part to it. The language still sets the material, and both cities use the same shapes in their own style.
+The construct a file has most of gives its building a shape, from a small family of related ones. Up to four others add a part to it. The language still sets the material, and every city uses the same shapes in its own style.
 
 | Construct | Mostly this | Some of it |
 | --- | --- | --- |
-| Threads | Shafts side by side that meet at a few floors | A bundle of pipes up the wall |
+| Threads | Shafts side by side that meet: three to five of them, two towers with bridges, or a bundle of nine | A bundle of pipes up the wall |
 | Waiting on others (async) | No shape of its own | A lift on the outside wall |
-| Classes and objects | A cluster of houses, one for each class, up to four | Oriel windows |
-| Data models | A filing cabinet | Three drawers at the foot of the wall |
-| Queries | A gate with bars | A small gate on the roof |
-| Databases | Round silos with dark bands | A small silo behind the building |
-| Caches | A great tank on the roof | A small tank on the roof |
-| Trees and graphs | A trunk that parts in two, and in two again | A branching mast on the roof |
-| Maps and sets | A rack of equal pigeonholes | A small rack on the wall |
-| Lists and queues | A pile of equal boxes, one pushed out | A small pile on the roof |
-| Functional code | A curved or twisting tower | A small twisted column on the roof |
-| Screens | A front laid out like a page | A screen on the wall |
+| Classes and objects | Houses that belong together, one for each class, up to four: a cluster, a row, or a main house with wings | Oriel windows |
+| Data models | Records in order: a filing cabinet, a bookcase, or cards in a file | Three drawers at the foot of the wall |
+| Queries | Something that lets only some things through: a gate with bars, a funnel, or sluice gates | A small gate on the roof |
+| Databases | Round, with dark bands: silos, thick platters, or a round hall | A small silo behind the building |
+| Caches | A great tank on the roof: a drum, a bulb on a stem, or two globes | A small tank on the roof |
+| Trees and graphs | A trunk with branches: it parts in two and in two again, holds out rooms, or carries the top floors | A branching mast on the roof |
+| Maps and sets | Equal places, some of them taken: pigeonholes, glass rooms, or a honeycomb | A small rack on the wall |
+| Lists and queues | Equal parts in a pile, one pushed out: boxes, open floors, or crates | A small pile on the roof |
+| Functional code | A tower that changes on the way up: it curves, twists, slopes, sways, climbs in steps, or turns block by block | A small twisted column on the roof |
+| Screens | A front to look at: laid out like a page, a picture house, or windows over each other | A screen on the wall |
 | Plain code | The usual shape for the age of its language | |
+
+Some buildings show what a file is for. Tests always do, whatever they are built from. The others do when no construct stands out.
+
+| Kind of file | Building | Found by |
+| --- | --- | --- |
+| Tests | A school with a bell tower, a tower in a test rig, or a laboratory | Its name or folder |
+| Web routes | A railway station, or a tower where four ways meet | Its name or folder, or a route in the code |
+| Commands and scripts | A fire station, or a windmill | Its name or folder, a shell script, or reading its arguments |
+| Setup and settings | A works with a crane, or a depot | Its name or folder |
+
+Each city has more than 50 types of building. Two buildings of one type still differ in windows, shade, spacing, doors and roofs, and in Gotham in their gargoyles too: horned beasts, hounds, raptors, imps, serpents and hooded watchers. These details only add variety. They follow from the building's place on the map, so a building keeps its look.
 
 Design patterns add signs:
 
@@ -307,7 +318,7 @@ Design patterns add signs:
 
 - **Built from**, on the left, lists only what the code uses. The large number counts buildings with that shape, and the small one counts buildings that only have the part. Click one to fade everything else.
 - **Walkways** join two buildings whose files use each other at least 6 times, when they stand close and nothing is in the way. They get a second floor at 16 uses and a third at 40. Connections in the layers hides them.
-- **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `web/constructs.js` and the shapes are in `web/forms.js`.
+- **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `web/constructs.js` and the shapes are in `web/forms.js` and `web/families.js`.
 
 ## The public library
 
@@ -460,7 +471,7 @@ The brick works in Gotham's harbor, the smoke and the steam are scenery. So is t
 
 The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so a city looks the same each time you open the same files. Material and shape are only style, unless the tables above give them a meaning.
 
-`web/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `web/gotham.js`, `web/steampunk.js` and `web/cyberpunk.js` start from that table and replace the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `web/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
+`web/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `web/gotham.js`, `web/steampunk.js` and `web/cyberpunk.js` start from that table and replace the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `web/buildings.js`, `web/forms.js` and `web/families.js` hold the building shapes that any city can use. `npm test` checks that every city follows the same rules, has at least 25 types of building, and that each type fits its lot.
 
 ## Bring coverage and activity
 

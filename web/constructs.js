@@ -13,44 +13,54 @@
 //          docstrings too, which is where SQL in a long string would be lost.
 // A chat has threads too, so that word alone is no sign of parallel work.
 const constructs=[
-  {key:'threads',name:'Threads',short:'threads',per:.42,least:2,color:0xff5a4e,body:'shafts that rise side by side and meet at a few floors',part:'a bundle of pipes up the wall',words:[
+  {key:'threads',name:'Threads',short:'threads',per:.42,least:2,color:0xff5a4e,body:'shafts that rise side by side and meet: three to five of them, two towers with bridges, or a bundle of nine',part:'a bundle of pipes up the wall',words:[
     [/\b(?:threading|multiprocessing|concurrent\.futures|ThreadPool\w*|ProcessPool\w*|Semaphore|TaskGroup|celery)\b|\basyncio\.(?:gather|create_task|wait|as_completed|to_thread|Queue|Lock|Event|run_coroutine_threadsafe)\b|\brun_in_(?:executor|threadpool)\b/g,1.5,'p'],
     [/\bPromise\.(?:all|race|any|allSettled)\b|\bnew (?:Worker|SharedWorker)\(|\b(?:SharedArrayBuffer|worker_threads|Atomics)\b/g,1.5,'j'],
     [/\b(?:ExecutorService|CompletableFuture|CountDownLatch|Runnable|WaitGroup|RWMutex|Mutex|Semaphore|Atomic\w+|synchronized|mpsc|rayon|par_iter|pthread_\w+|DispatchQueue|TaskGroup|GlobalScope|coroutineScope|chan)\b|\b(?:thread::(?:spawn|scope)|tokio::(?:spawn|join|select)|std::(?:thread|async|mutex|atomic)|Task\.(?:Run|WhenAll|WhenAny)|Parallel\.\w+)\b|\bgo (?:func\b|\w+(?:\.\w+)?\()|<-|\bselect \{|\bnew Thread\(/g,1.5,'o'],
     [/\b(?:Thread|Lock|RLock|Process|Barrier)\((?=\s*(?:\)|target|args|daemon|name|group))|\.(?:acquire|release|submit)\(|\b(?:workers?|executor|semaphore|mutex|lock)\b/g,.35]]},
   {key:'async',name:'Waiting on others',short:'waits',per:2.2,least:3,color:0xffa24d,extra:true,part:'a lift on the outside wall',words:[[/\b(?:await|async|setTimeout|setInterval|suspend fun)\b|\.then\(/g,1]]},
-  {key:'objects',name:'Classes and objects',short:'classes',per:.8,least:2,color:0xd58a5c,body:'a cluster of houses, one for each class, up to four',part:'oriel windows on the wall',words:[
+  {key:'objects',name:'Classes and objects',short:'classes',per:.8,least:2,color:0xd58a5c,body:'houses that belong together, one for each class, up to four: a cluster, a row, or a main house with wings',part:'oriel windows on the wall',words:[
     [/^[ \t]*(?:(?:export|default|public|private|internal|final|static|open|sealed|partial|abstract)\s+)*class\s+[A-Z_]\w*/gm,2],[/^func \(\w+ \*?\w+(?:\[\w+\])?\) |^\s*impl(?:<[^>]*>)?\s+\w/gm,1.4,'o'],
     [/\b(?:self|this)\.\w/g,.16],[/\b(?:super\(|super\.|constructor\(|__init__)|@(?:override|property|classmethod|staticmethod|abstractmethod)\b/gi,.5]]},
-  {key:'models',name:'Data models',short:'data models',per:.75,least:2,color:0x6fa8ff,body:'a filing cabinet, with its drawers in the walls',part:'three drawers at the foot of the wall',words:[
+  {key:'models',name:'Data models',short:'data models',per:.75,least:2,color:0x6fa8ff,body:'records kept in order: a filing cabinet, a bookcase, or cards in a file',part:'three drawers at the foot of the wall',words:[
     [/^class\s+\w+\((?:[\w.]*(?:BaseModel|TypedDict|NamedTuple|SQLModel|Schema|DeclarativeBase|Enum|BaseSettings)|(?:db|models)\.Model|Base)\b|@dataclass\b/gm,2.4,'p'],[/\b(?:mapped_column|Column|relationship|Field)\(|\bMapped\[/g,.5,'p'],
     [/^[ \t]*(?:export\s+)?(?:declare\s+)?(?:interface\s+\w|type\s+\w+(?:<[^=]*>)?\s*=\s*(?:\{|[\w.]+\s*&))/gm,1.5,'j'],[/\bz\.(?:object|string|number|enum)\(|\bnew (?:mongoose\.)?Schema\(/g,.5,'j'],
     [/^type\s+\w+\s+struct\b|^\s*(?:pub )?(?:struct|enum)\s+\w+|\b(?:data|case) class\b|\brecord \w+\(|@(?:Entity|Table)\b/gm,1.6,'o'],[/`(?:json|db|yaml):"/g,.3,'o'],[/\bCREATE\s+TABLE\b/gi,1.4,'pjost'],[/^[ \t]{2,}\w+\??:\s*(?:[\w.\[\]<>|"' ]+);?$/gm,.1]]},
-  {key:'queries',name:'Queries',short:'queries',per:.5,least:2,color:0x4fd0b0,body:'a gate with bars, which lets some things through',part:'a small gate on the roof',words:[
+  {key:'queries',name:'Queries',short:'queries',per:.5,least:2,color:0x4fd0b0,body:'something that lets only some things through: a gate with bars, a funnel, or raised sluice gates',part:'a small gate on the roof',words:[
     [/\bSELECT\b[^;"']{1,400}?\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+[\w."]+\s+SET\b|\bDELETE\s+FROM\b|\bWITH\s+(?:RECURSIVE\s+)?\w+\s+AS\s*\(/g,1.6,'pjost'],[/\b(?:LEFT|INNER|OUTER|CROSS)\s+JOIN\b|\b(?:GROUP|ORDER)\s+BY\b/g,.4,'pjost'],
     [/\b(?:select|sa\.select|insert|update|delete)\(\s*[A-Z]\w*|\bsession\.(?:scalars?|execute|query|get|exec)\(|\.(?:filter_by|order_by|group_by|scalar_one\w*|scalars|outerjoin|where|createQueryBuilder|find(?:One|Many|Unique|First|ById|All)|aggregate|executemany|fetch(?:all|one|many)|query)\(|\.objects\.\w+\(|\buse(?:Infinite|Suspense)?Query\(|\bgql`|\bcursor\.execute\(/g,.8]]},
-  {key:'database',name:'Databases',short:'a database',per:.38,least:1.5,color:0x3f86d8,body:'round silos with dark bands',part:'a small silo behind the building',words:[
+  {key:'database',name:'Databases',short:'a database',per:.38,least:1.5,color:0x3f86d8,body:'round, with dark bands: silos, thick platters, or a round hall',part:'a small silo behind the building',words:[
     [/\b(?:create_engine|create_async_engine|sessionmaker|async_sessionmaker|psycopg\d?|asyncpg|sqlite3|MongoClient|PrismaClient|DriverManager|knex|Sequelize|alembic|pymongo|aiosqlite|gorm|sqlx)\b|\bsql\.Open\(|\bmongoose\.connect\(|\bnew (?:Pool|Redis|Database)\(/g,1.5],
     [/\bop\.(?:(?:create|drop)_\w+|(?:add|alter)_column|execute|f)\(/g,1,'p'],[/\b(?:CREATE|ALTER|DROP)\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|TYPE|EXTENSION|VIEW|MATERIALIZED|TRIGGER|SCHEMA)\b/gi,1,'pjost'],[/\.(?:commit|rollback|begin|begin_nested)\(\)/g,.5]]},
-  {key:'cache',name:'Caches',short:'a cache',per:.42,least:2,color:0xb78bff,body:'a great tank on the roof',part:'a small tank on the roof',words:[
+  {key:'cache',name:'Caches',short:'a cache',per:.42,least:2,color:0xb78bff,body:'a great tank on the roof: a drum, a bulb on a stem, or two globes',part:'a small tank on the roof',words:[
     [/\b(?:lru_cache|cached_property|cachetools|TTLCache|LRUCache|diskcache|WeakMap)\b|@cache\b|@Cacheable\b|\b[Mm]emoiz\w*|\bReact\.memo\b|\bmemo\(|\bsync\.Pool\b/g,1.6],[/\b(?:useMemo|useCallback)\(/g,.5,'j'],
     [/cache/gi,.45],[/\b(?:Cache-Control|ETag|max-age|If-None-Match|stale-while-revalidate)\b/g,1],[/\b(?:ttl|TTL|expires?|invalidate\w*|evict\w*|staleTime|gcTime)\b/g,.5]]},
-  {key:'tree',name:'Trees and graphs',short:'trees and graphs',per:.6,least:5,color:0x7ecb57,body:'one trunk that parts in two, and in two again',part:'a branching mast on the roof',words:[
+  {key:'tree',name:'Trees and graphs',short:'trees and graphs',per:.6,least:5,color:0x7ecb57,body:'one trunk with branches: it parts in two and in two again, holds out rooms, or carries the top floors',part:'a branching mast on the roof',words:[
     [/\b(?:networkx|nx|d3\.(?:tree|hierarchy|force\w*)|petgraph|BinaryTree|TreeNode|Trie|KDTree|DiGraph|topological\w*|toposort|dijkstra|adjacency\w*|bfs|dfs)\b/g,1.6],
     [/(?:\b|_)(?:graph|node|edge|vertex|vertices|neighbou?r|ancestor|descendant|subtree|leaf|leaves)s?\b/g,.22],[/\b(?:parent(?:_id|Id)?|depth|root)\b/g,.14],[/\b(?:left|right)\s*[:=]\s*(?:null|None|nil|Option|\*)/g,.8]]},
-  {key:'map',name:'Maps and sets',short:'maps and sets',per:.95,least:2,color:0x58c7d9,body:'a rack of equal pigeonholes, some of them filled',part:'a small rack on the wall',words:[
+  {key:'map',name:'Maps and sets',short:'maps and sets',per:.95,least:2,color:0x58c7d9,body:'equal places, some of them taken: pigeonholes, glass rooms, or a honeycomb',part:'a small rack on the wall',words:[
     [/\bnew (?:Map|Set|WeakSet)\b/g,1,'j'],[/\b(?:defaultdict|Counter|OrderedDict|ChainMap|frozenset)\b|\b(?:set|dict)\(/g,1,'p'],[/\b(?:HashMap|HashSet|BTreeMap|BTreeSet|TreeMap|TreeSet|LinkedHashMap|ConcurrentHashMap|MutableMap|mutableMapOf|unordered_map|unordered_set)\b|\bDictionary<|\bstd::(?:map|set)\b|\bmap\[\w+\]/g,1,'o'],
     [/\b(?:Record|ReadonlyMap|ReadonlySet|Map|Set)<|\b(?:[Dd]ict|[Ss]et|Mapping)\[|\.(?:setdefault|items|has|entries|keys|values)\(/g,.35]]},
-  {key:'list',name:'Lists and queues',short:'lists and queues',per:1.25,least:3,color:0xe7c34f,body:'a pile of equal boxes with one pushed out',part:'a small pile of boxes on the roof',words:[
+  {key:'list',name:'Lists and queues',short:'lists and queues',per:1.25,least:3,color:0xe7c34f,body:'equal parts in a pile, with one pushed out: boxes, open floors, or crates',part:'a small pile of boxes on the roof',words:[
     [/\b(?:deque|heapq|np\.(?:array|zeros|ones|stack|concatenate))\b/g,1.2,'p'],[/\b(?:PriorityQueue|ArrayDeque|LinkedList|VecDeque|BinaryHeap|ArrayList|Stack<|Queue<|List<|Vec<|std::(?:vector|deque|queue|stack|list|array)|container\/(?:list|heap))/g,1.2,'o'],
     [/\.(?:append|appendleft|popleft|extend|push|push_back|pop|shift|unshift|enqueue|dequeue|splice|slice|sort|concat)\(|\b(?:sorted|enumerate|append|len)\(|\.length\b/g,.32],[/\b(?:queue|stack|heap|buffer|backlog)\b/g,.4],[/\b(?:[Ll]ist|Sequence|tuple)\[|\w\[\](?=[\s,;)=])/g,.3]]},
-  {key:'functional',name:'Functional code',short:'functional steps',per:1.05,least:3,color:0xf07ab8,body:'a curved or twisting tower, each floor turned from the last',part:'a small twisted column on the roof',words:[
+  {key:'functional',name:'Functional code',short:'functional steps',per:1.05,least:3,color:0xf07ab8,body:'a tower that changes on the way up: it curves, twists, slopes, sways, climbs in steps, or turns block by block',part:'a small twisted column on the roof',words:[
     [/\.(?:map|filter|reduce|flatMap|fold|foldl|collect|some|every|find|forEach|zip|chain|takeWhile|mapNotNull|groupBy)\(/g,.55,'jo'],[/=>\s*[^{\s]/g,.3,'jo'],[/\b(?:functools\.(?:reduce|partial|wraps)|itertools|toolz)\b/g,1.2,'p'],[/\blambda\b|\bfor [\w, ()*]+ in [^:\n]{1,160}[\])}]/g,.7,'p'],
     [/\b(?:compose|curry|pipe|Object\.freeze|immer|ramda|lodash\/fp)\b/g,1.2,'j'],[/\|>|\(fn \[|\(defn |\.stream\(\)|\.iter\(\)/g,.8,'o']]},
-  {key:'screens',name:'Screens',short:'screens',per:1.05,least:3,color:0xff9db0,body:'a front laid out like a page, with a bar, a column and cards',part:'a screen on the wall',words:[
+  {key:'screens',name:'Screens',short:'screens',per:1.05,least:3,color:0xff9db0,body:'a front to look at: laid out like a page, a picture house, or windows over each other',part:'a screen on the wall',words:[
     [/<\/?[A-Z][\w.]*[\s>\/]|<\/(?:div|span|button|section|p|ul|li|a|svg|g|label|form|table|h\d)>/g,.4],[/\buse(?:State|Effect|Ref|Reducer|Context|LayoutEffect)\(/g,.6],[/\bclassName=|\bon(?:Click|Change|Submit|KeyDown)=/g,.25],[/<template>|<script setup|\$state\(|\bsetState\(|\bStatelessWidget\b|\bcreateElement\(/g,1.5]]}
 ];
-const constructOf=key=>constructs.find(c=>c.key===key);
+// What a file is for, from its name or from words that say so. Tests are always
+// shown as tests. The others count only when no construct stands out. `in` is a
+// pattern for the path, and `words` one for the text.
+const roles=[
+  {key:'tests',name:'Tests',short:'tests',color:0x8fd0a0,body:'a place to learn and to try things: a school, a test rig, or a laboratory',always:true,in:/(?:^|\/)(?:tests?|__tests__|specs?|e2e|cypress)\/|(?:^|\/)(?:test_[^/]*|conftest|tests?)\.\w+$|[._-](?:test|tests|spec|e2e)\.\w+$|[a-z0-9]Tests?\.(?:java|kt|swift|cs|php|scala)$/},
+  {key:'routes',name:'Web routes',short:'web routes',color:0xe08a3c,body:'where requests come in: a railway station, or a tower where four ways meet',in:/(?:^|\/)(?:routes?|routers?|controllers?|endpoints?|handlers?|middlewares?)(?:\/|\.\w+$)|[._-](?:routes?|router|controller|handler|middleware)\.\w+$/i,words:/@\w+\.(?:route|get|post|put|patch|delete)\(|\b(?:app|router|server|mux|r)\.(?:get|post|put|patch|delete|HandleFunc|Handle)\(\s*['"`]|@(?:Get|Post|Put|Patch|Delete|Request)Mapping\b|\bhttp\.HandleFunc\(/},
+  {key:'commands',name:'Commands and scripts',short:'commands',color:0xc9605a,body:'ready to run at any time: a fire station, or a windmill',in:/(?:^|\/)(?:bin|scripts?|cmd|cli|commands?|hooks)\/|(?:^|\/)(?:cli|main|manage|run)\.\w+$|\.(?:sh|bash|zsh|fish|ps1|bat|cmd)$/,words:/^#!|\bargparse\b|\bprocess\.argv\b|\bsys\.argv\b|\bflag\.Parse\(|\bos\.Args\b|@click\.command|\bif __name__ == /},
+  {key:'setup',name:'Setup and settings',short:'settings',color:0xb0a070,body:'what gets the rest going: a works with a crane, or a depot',in:/(?:^|\/)(?:config|configs|conf|settings|setup|build|deploy|infra|migrations|env)(?:\/|\.\w+$)|[._-](?:config|conf|settings|setup|build|env)\.\w+$|(?:^|\/)(?:constants?|package|gulpfile|gruntfile|rakefile|embed)\.\w+$/i}
+];
+const roleOf=(path,code,always)=>roles.find(r=>!!r.always===always&&(r.in.test(path)||r.words?.test(code)))?.key;
+const constructOf=key=>constructs.find(c=>c.key===key)||roles.find(c=>c.key===key);
 // Design patterns. A name says more than a shape in the code, so each needs a
 // class, function or file named after it, or its usual way of being written.
 const patterns=[
@@ -88,9 +98,11 @@ function constructFacts(path,text){
   // A short file needs fewer signs than a long one.
   const need=k=>Math.max(1,constructOf(k).least*Math.min(1,.25+lines/32));
   const ranked=[...strength].sort((a,b)=>b[1].value-a[1].value),top=ranked.find(([k,s])=>!constructOf(k).extra&&s.score>=need(k));
-  if(top&&top[1].value>=.55)out.main=top[0];
+  const role=roleOf(path,code,true)||!(top&&top[1].value>=.55)&&roleOf(path,code,false);
+  if(role)out.main=role;else if(top&&top[1].value>=.55)out.main=top[0];
   out.parts=ranked.filter(([k,s])=>k!==out.main&&s.score>=need(k)&&s.value>=.2).slice(0,4).map(([k])=>k);
   out.found=ranked.filter(([k])=>k===out.main||out.parts.includes(k)).map(([k,s])=>[k,s.line,Math.max(1,s.hits),+s.value.toFixed(2)]);
+  if(role)out.found.unshift([role,1,1,1]);
   for(const p of patterns){const m=p.words.exec(code);if(m)out.pattern.push([p.key,lineAt(code,m.index)])}
   // How many classes, models or threads there are to show, and how deep classes go.
   const count=re=>(code.match(re)||[]).length;
@@ -159,7 +171,7 @@ function showForm(p,add){
   return {
     top:p.pattern?'Design pattern':'Built from',name:p.form.name,
     facts:p.pattern?[count(p.main.length,'file')]:[count(p.main.length,'file')+' mostly this',...(p.also.length?[p.also.length+' more with some']:[])],
-    note:(p.pattern?'Shown by '+p.form.part+'.':[p.form.body&&(p.form===plainForm?'Nothing in these files stands out, so they have ':'Mostly this: ')+p.form.body+'.',p.form.part&&'Some of it: '+p.form.part+'.'].filter(Boolean).join(' '))+(p.form===plainForm?'':' This is a guess from the words in the code. The line number is the first sign of it.')
+    note:(p.pattern?'Shown by '+p.form.part+'.':[p.form.body&&(p.form===plainForm?'Nothing in these files stands out, so they have ':'Mostly this: ')+p.form.body+'.',p.form.part&&'Some of it: '+p.form.part+'.'].filter(Boolean).join(' '))+(p.form===plainForm?'':roles.includes(p.form)?' This is a guess from the name of the file and the words in it.':' This is a guess from the words in the code. The line number is the first sign of it.')
   }
 }
 // What one building is made of, for its panel.
@@ -168,4 +180,4 @@ function madeOf(path,file){
   const some=names.length?names.join(', ')+' and '+last:last||'';
   return f.main==='plain'?some&&'some '+some:'mostly '+constructOf(f.main).short+(some?', with '+some:'')
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={constructs,constructFacts,patterns,talkOf};
+if(typeof module!=='undefined'&&module.exports)module.exports={constructs,roles,constructFacts,patterns,talkOf};

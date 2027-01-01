@@ -61,7 +61,7 @@ cities.cyberpunk=(base=>({
     facet:{...base.looks.facet,mat:'bronze',walls:[0x2c3e5c,0x38365c,0x2c4c60],trim:0x7c86a8}},
   plain:{name:'Plain',tone:.3,grand:['loft'],tall:[['loft',100]],middle:[['loft',100]],low:[['loft',60],['walkup',40]]},
   rises:{rigging:11,dishmast:9.5,fins:9.4,halo:5.6,pad:4.4},
-  extra:'cyberpunk',
+  sails:{frame:0x50566c,cloth:[0x39405a,0x4a5274],light:0x22d8ff},roofKit:['','skylight','solar'],extra:'cyberpunk',
   crowns:{fins:30,halo:30,pad:40},
   pole:0x7c86a8,
   dust:0x6c6e86,
@@ -134,7 +134,7 @@ function placeDisplay(lots,world){
   });
   const flat={monolith:1,hive:1,bunker:1,slab:1,brick:1,loft:1,ribbon:1,glass:1};let best=null,kept=null;
   for(const l of spots.sort((a,b)=>b.body-a.body||(a.path<b.path?-1:1)).slice(0,60)){
-    const trial=new Mesh();trial.spots=[];const front=shapes[l.design.type](trial,l.body,l.design,randomStream(l.design.seed),false),c=Math.cos(l.turn||0),s=Math.sin(l.turn||0);
+    const trial=new Mesh();trial.spots=[];trial.seed=l.design.seed;const front=shapes[l.design.type](trial,l.body,l.design,randomStream(l.design.seed),false),c=Math.cos(l.turn||0),s=Math.sin(l.turn||0);
     for(let side=0;side<4;side++){
       const d=displayOn(l,side,front);if(!d)continue;
       const facing=((d.a*c-d.b*s)*to[0]+(d.a*s+d.b*c)*to[2])/Math.hypot(to[0],to[2]);if(facing<.3)continue;
@@ -238,7 +238,7 @@ Object.assign(crowns,{
   dishmast(m,d0,x,y,z,w,d){
     const T=d0.crown,{look,seed}=d0,c=slabLook(look).wall,k=T*.14,wide=Math.min(1.7,w*.24);parapet(m,x,y,z,w,d,blend(c,grime.rust,.2),.5);block(m,x,y,z,w*.56,k,d*.56,{...look,mat:MAT.plain,wall:c});block(m,x+w*.06,y+k,z,w*.32,k*.9,d*.34,{...look,mat:MAT.plain,wall:blend(c,grime.dark,.25)});
     if(w>4)fanRow(m,x-w*.1,y+.1,z+d*.28,2,Math.min(.6,k*.7));const X=x+w*.06,b=y+k*1.9;m.drum(X,b,z,.17,T-k*1.9,grime.pipe,.09,6);
-    const plate=(a,Y,u,h,q)=>{for(const [i,t] of [[-1,.9],[0,1.05],[1,.84]]){const l=a+(i-.5)*u/3,e=l+u/3,f=v=>z+q*(.3+.16*Math.abs(v-a)/u*2);m.quad([l,Y,f(l)],[e,Y,f(e)],[e,Y+h,f(e)+q*.12],[l,Y+h,f(l)+q*.12],0x7f90b4,t);m.quad([e,Y,f(e)],[l,Y,f(l)],[l,Y+h,f(l)+q*.12],[e,Y+h,f(e)+q*.12],0x5a6484,t*.9)}};
+    const plate=(a,Y,u,h,q)=>{for(const [i,t] of [[-1,.9],[0,1.05],[1,.84]]){const l=a+(i-.5)*u/3,e=l+u/3,f=v=>z+q*(.3+.16*Math.abs(v-a)/u*2);m.quad([l,Y,f(l)],[e,Y,f(e)],[e,Y+h,f(e)+q*.12],[l,Y+h,f(l)+q*.12],0x7f90b4,t);m.quad([e,Y,f(e)-q*.06],[l,Y,f(l)-q*.06],[l,Y+h,f(l)+q*.06],[e,Y+h,f(e)+q*.06],0x5a6484,t*.9)}};
     for(let i=0;i<3;i++){const Y=b+T*(.12+.16*i);m.box(X,Y+T*.03,z,wide*2.1,.1,.1,grime.pipe);for(const s of [-1,1])for(const q of [-1,1])plate(X+s*wide*.62,Y,wide,T*.085,q)}
     for(let i=0;i<3;i++)plate(X+(i%2?.14:-.14),b+T*(.59+.065*i),wide*.5,T*.045,1);tube(m,X,y+T-.12,z,.14,.14,.14,seed%2?neon[0]:neon[1])
   },

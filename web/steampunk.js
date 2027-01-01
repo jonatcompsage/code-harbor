@@ -64,7 +64,7 @@ cities.steampunk=(base=>({
     facet:{...base.looks.facet,walls:[0x9a7a58,0x7f9a8c,0xa88658],trim:0xb98a45}},
   plain:{name:'Plain',tone:.24,grand:['loft'],tall:[['loft',100]],middle:[['loft',100]],low:[['loft',60],['walkup',40]]},
   rises:{lookout:10.5,ribbed:12.5,glazed:11.5,greatwheel:11,spires:13,steep:10.5,slate:14,lid:7.5,drumroof:9,canvas:8,flues:12,cone:12,greatcog:8.5,clock:12.4,stacks:6.4,orrery:8.2,tiles:7,vessel:8.4,vault:7,engine:8.4,retort:10.6,minarets:10.4,cupola:10.6,belfry:14},
-  extra:'steampunk',
+  extra:'steampunk',roofKit:['','skylight','chimney'],windowKin:{punched:['piers','loft'],piers:['punched'],curtain:['bronze'],ribbon:['punched','loft'],loft:['punched']},
   crowns:{cupola:34,tiles:18,belfry:16,vault:16,engine:16},
   pole:0xb98a45,
   dust:0xa08c70,
@@ -322,7 +322,7 @@ function peaked(m,x,y,z,w,h,tint){
 // A long orange pennant on a pole. It streams along x.
 function pennant(m,x,y,z,h,long,way){
   m.box(x,y,z,.13,h,.13,brass.iron);let was=[x,y+h-.1,0];
-  for(let i=1;i<=4;i++){const now=[x+way*long*i/4,y+h-.1+(i%2?.2:-.06),(i%2?.16:-.1)],a=.8-.15*(i-1),b=.8-.15*i;m.quad([was[0],was[1]-a,z+was[2]],[now[0],now[1]-b,z+now[2]],[now[0],now[1],z+now[2]],[was[0],was[1],z+was[2]],i%2?0xc8642c:0xa94f24);m.quad([now[0],now[1]-b,z+now[2]],[was[0],was[1]-a,z+was[2]],[was[0],was[1],z+was[2]],[now[0],now[1],z+now[2]],0xb4582a,.8);was=now}
+  for(let i=1;i<=4;i++){const now=[x+way*long*i/4,y+h-.1+(i%2?.2:-.06),(i%2?.16:-.1)],a=.8-.15*(i-1),b=.8-.15*i;m.quad([was[0],was[1]-a,z+was[2]],[now[0],now[1]-b,z+now[2]],[now[0],now[1],z+now[2]],[was[0],was[1],z+was[2]],i%2?0xc8642c:0xa94f24);m.quad([now[0],now[1]-b,z+now[2]-.03],[was[0],was[1]-a,z+was[2]-.03],[was[0],was[1],z+was[2]-.03],[now[0],now[1],z+now[2]-.03],0xb4582a,.8);was=now}
 }
 // A beam over the street with something on its rope.
 function hoist(m,x,y,z,way,out,drop,lamp){

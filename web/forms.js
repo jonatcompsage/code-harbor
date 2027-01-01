@@ -69,7 +69,7 @@ Object.assign(shapes,{
     for(let i=0;i<=rows;i++)m.box(0,.3+i*step-(i?.28:0),0,w,.28,d,pale);
     for(const s of [-1,1]){for(let i=0;i<=cols;i++)m.box(-w/2+.15+i*(w-.3)/cols,.3,s*(d/2-.23),.3,h,.46,pale);for(let i=1;i<cols;i++)m.box(s*(w/2-.23),.3,-d/2+i*d/cols,.46,h,.3,pale)}
     // Filled ones stand out a little.
-    for(let i=Math.min(18,Math.round(rows*cols*.3));i>0;i--){const a=Math.floor(r()*cols),b=Math.floor(r()*(rows-1))+(rows>3?1:0),c=r();m.box(-w/2+.15+(a+.5)*(w-.3)/cols,.3+b*step+.08,c<.7?d/2-.12:-d/2+.12,(w-.3)/cols-.5,step*.72,.5,blend(look.trim,[look.wall,0xd9cdb4,0x6f8794][i%3],.6))}
+    const taken=new Set();for(let i=Math.min(18,Math.round(rows*cols*.3));i>0;i--){const a=Math.floor(r()*cols),b=Math.floor(r()*(rows-1))+(rows>3?1:0),c=r(),place=[a,b,c<.7].join();if(taken.has(place))continue;taken.add(place);m.box(-w/2+.15+(a+.5)*(w-.3)/cols,.3+b*step+.08,c<.7?d/2-.12:-d/2+.12,(w-.3)/cols-.5,step*.72,.5,blend(look.trim,[look.wall,0xd9cdb4,0x6f8794][i%3],.6))}
     ledge(m,design,0,.3+h,0,w,d);roofTop(m,design,0,.4+h,0,w,d,r,rich);return {x:0,z:d/2,h}
   },
   // Lists, stacks and queues: equal boxes one on another, the next one pushed out.

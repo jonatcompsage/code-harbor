@@ -341,6 +341,34 @@ async function check() {
   }`);
   console.log('PASS ' + process.argv[2] + ': every added shape fits its lot at every height');
   }
+  // Every city has many types, and each fits its lot at any size, with parts on its roof or none.
+  run(`{
+    const keep=Mesh.baked;Mesh.baked=false;const family=Object.values(city.forms).flat(),own=[...new Set(city.eras.flatMap(e=>[...e.tall,...e.middle,...e.low,e.grand]).map(t=>city.spare[t[0]]||t[0]))],types=[...new Set([...family,...own])],trouble=[];
+    assert(types.length>=25,'only '+types.length+' types');for(const [k,list] of Object.entries(city.forms))assert(list.length>=2,k+' has one body');
+    const shape=m=>Buffer.from(m.raw.buffer,0,m.n*4).toString('latin1'),file=sourceFile('a.js','x\\n'),at=(m,k)=>m.raw[k].toFixed(3)+','+m.raw[k+1].toFixed(3)+','+m.raw[k+2].toFixed(3),
+      // Two faces in one place with different colors flicker. Walls are left out, as they may meet inside a building.
+      flickers=m=>{const seen=new Map(),six=STRIDE*6;let n=0;for(let k=0;k+six<=m.n;k+=STRIDE*3){if(at(m,k)!==at(m,k+STRIDE*5)||at(m,k+STRIDE*2)!==at(m,k+STRIDE*3))continue;let wall=false;for(let i=k+6;i<k+six;i+=STRIDE)wall||=m.raw[i]!==0||m.raw[i+1]!==0;if(!wall){const q=[0,1,2,4].map(i=>at(m,k+i*STRIDE)).sort().join(' '),hue=m.raw.slice(k+3,k+6).join();if(seen.has(q)&&seen.get(q)!==hue)n++;seen.set(q,hue)}k+=STRIDE*3}return n},
+      lotOf=(type,h,id,parts=[])=>{
+      const main=Object.keys(city.forms).find(k=>city.forms[k].includes(type))||'plain';let design;do design=designOf(id++,h,'',city.quarters[id%city.quarters.length],false,city.eras[id%6],{main,parts,pattern:[],units:2+id%4});while(main!=='plain'&&design.type!==type);
+      design.type=type;return {file,body:h,design,path:'a.js',lang:languageOf('a.js'),sx:1,sz:1}
+    },draw=(l,rich=true)=>{const m=new Mesh();addBuilding(m,l,false,false,rich);assert.equal(m.seed,null);return m};
+    for(const type of types)for(const [i,h] of [3.7,7,12,24,62].entries())for(const parts of [[],['cache','list','tree','queries']]){
+      const l=lotOf(type,h,i*31+type.length,parts),m=draw(l,i%2===0);let high=0,wide=0,deep=0,front=0,sound=true;
+      for(let k=0;k<m.n;k+=STRIDE){const x=m.raw[k],y=m.raw[k+1],z=m.raw[k+2];sound&&=Number.isFinite(x+y+z+m.raw[k+3]);high=Math.max(high,y);wide=Math.max(wide,Math.abs(x));deep=Math.max(deep,-z);front=Math.max(front,z)}
+      if(!sound||wide>=6.95||deep>=6.8||front>=7.3||high>h+l.design.crown+2.5||!m.deck||m.spots.length<l.design.onRoof.length||m.n/STRIDE/3>9000)trouble.push([type,h,parts.length,l.design.top,'wide '+wide.toFixed(2),'deep '+deep.toFixed(2),'front '+front.toFixed(2),'over '+(high-h-l.design.crown).toFixed(2),Math.round(m.n/STRIDE/3)+' triangles'].join(' '))
+    }
+    assert(!trouble.length,trouble.length+' do not fit:\\n'+trouble.slice(0,40).join('\\n'));
+    // Two of a type differ, and one alone never changes.
+    for(const type of types){const a=lotOf(type,18,3),drawn=[3,40,77,500].map(id=>draw(lotOf(type,18,id))),looks=new Set(drawn.map(shape));for(const m of drawn)assert.equal(flickers(m),0,type+' has faces that flicker');assert.equal(shape(draw(a)),shape(draw(a)),type+' changes by itself');assert.equal(looks.size,4,type+' has copies')}
+    Mesh.baked=keep
+  }`);
+  if (where === 'gotham') run(`{
+    // Every kind of beast and pinnacle is used, each with two eyes, and a building keeps to two kinds at most.
+    const m=new Mesh(),beasts=new Set(),points=new Set();assert(beastKinds.length>=6);
+    for(let seed=0;seed<400;seed++){m.seed=seed;beasts.add(variantOf(m,beastKinds.length,22));points.add(variantOf(m,4,21))}assert.equal(beasts.size,beastKinds.length);assert.equal(points.size,4);
+    for(let i=0;i<beastKinds.length;i++){const b=new Mesh();gargoyle(b,0,0,0,0,1,0x85877f,true,i);let eyes=0,out=0;for(let k=0;k<b.n;k+=STRIDE){if(Math.floor(b.raw[k+3]/256)===MAT.glow)eyes++;out=Math.max(out,b.raw[k])}assert.equal(eyes,60,beastKinds[i].name+' has no two eyes');assert(out>1&&out<1.9,beastKinds[i].name+' reaches '+out)}
+  }`);
+  console.log('PASS variety: many types, every one fits, no two alike, and none changes by itself');
   // App clips and widgets have an island, and other targets stay with the app, with or without a server, and keeps it as files come.
   run(`{
     const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),kinds={App:'application',Clip:'application.on-demand-install-capable',Widget:'app-extension',Kit:'framework',AppTests:'bundle.unit-test',AppUITests:'bundle.ui-testing'},apart=['Clip','Widget'];
@@ -430,7 +458,7 @@ async function check() {
   }`);
   console.log('PASS sounds: one for each kind of change, and none for the timeline');
   console.log('PASS photo: centered, islands can be left out, and the screen stays as it was');
-  // An older language stands in an older style, whatever borough it is in.
+  // An older language stands in an older style, whatever borough it is in. A shell script is a command, in that style.
   run(`{
     for(const e of 'js mjs cjs jsx ts tsx mts py rs go java c h cc cpp hpp cs rb php kt kts swift scala lua ex exs dart css scss vue svelte sql sh r pl gd m mm clj fs zig astro'.split(' ')){
       assert(allowedSource('a.'+e)&&languageOf('src/a.'+e),'no language for .'+e);assert.equal(languages.filter(l=>l.ends.test('a.'+e)).length,1,'two languages for .'+e)
@@ -441,7 +469,7 @@ async function check() {
     for(const [i,e] of ['sh','cpp','py','js','ts','rs'].entries())for(let k=0;k<30;k++)files.set('src/part'+k%5+'/f'+k+'.'+e,sourceFile('f.'+e,'x = 1\\n'.repeat(12+k*k)));
     const lots=buildLots(cityPlan([...files.keys()],files),[{files}],0);
     for(const l of lots){
-      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>city.spare[t[0]]||t[0]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
+      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>city.spare[t[0]]||t[0]).concat(l.lang.ends.test('a.sh')?city.forms.commands:[]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
       if(!kinds.has(era))kinds.set(era,new Set());kinds.get(era).add(l.design.type);
       // Nothing leans over the street, turned floors included.
       const m=new Mesh();addBuilding(m,l,false,false,true);const wall=[];for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]));wall.push(Math.abs(m.raw[i]))}
@@ -688,10 +716,10 @@ function forms() {
       for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]),name+' has a bad point');wide=Math.max(wide,Math.abs(m.raw[i]));top=Math.max(top,m.raw[i+1])}
       assert(wide<6.95,name+' leans '+wide+' over the street');assert(top<=l.height+5.5,name+' is '+(top-l.height)+' over its height');return m
     };
-    // Every construct has a body of its own, in every size and for every age of language.
-    const bodies=constructs.filter(c=>!c.extra);assert.equal(new Set(bodies.flatMap(c=>city.forms[c.key])).size,bodies.flatMap(c=>city.forms[c.key]).length,'two constructs share a body');
+    // Every construct, and everything a file can be for, has a body of its own, in every size and for every age of language.
+    const bodies=[...constructs.filter(c=>!c.extra),...roles];assert.equal(new Set(bodies.flatMap(c=>city.forms[c.key])).size,bodies.flatMap(c=>city.forms[c.key]).length,'two constructs share a body');
     const plain=new Set(city.eras.flatMap(e=>[...e.tall,...e.middle,...e.low,e.grand]).map(t=>city.spare[t[0]]||t[0]));
-    for(const c of bodies){assert(c.body&&c.part);for(const t of city.forms[c.key]){assert(shapes[t],'no body '+t);assert(!plain.has(t),t+' also stands for nothing')}}
+    for(const c of bodies){assert(c.body&&(c.part||roles.includes(c)));for(const t of city.forms[c.key]){assert(shapes[t],'no body '+t);assert(!plain.has(t),t+' also stands for nothing')}}
     for(const c of bodies)for(const lines of [3,30,120,500,2500])for(const era of city.eras)for(const id of [1,2,3]){
       const l=lotOf(shape(c.key),lines,'',era,id);assert(city.forms[c.key].includes(l.design.type));check(l,c.key+' '+lines)
     }

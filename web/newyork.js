@@ -30,17 +30,17 @@ cities['new-york']={
   // that much of the code depends on. Files in no known language are plain.
   eras:[
     {until:1979,name:'Carved stone',about:'carved stone, with arches at the street, deep cornices and mansard roofs',tone:.5,grand:['palazzo'],crowns:{mansard:55,dome:25,flat:20},
-      tall:[['palazzo',72],['loft',28,'palazzo']],middle:[['palazzo',66],['loft',34,'palazzo']],low:[['palazzo',65],['walkup',35,'palazzo']]},
+      tall:[['palazzo',50],['flatiron',30,'palazzo'],['loft',20,'palazzo']],middle:[['palazzo',44],['flatiron',24,'palazzo'],['loft',20,'palazzo'],['gablehouse',22,'palazzo']],low:[['palazzo',45],['gablehouse',35,'palazzo'],['walkup',25,'palazzo']]},
     {until:1989,name:'Art Deco',about:'Art Deco towers, with tall piers, setbacks and stepped crowns',tone:.3,grand:['setback'],crowns:{spire:45,ziggurat:55},
-      tall:[['setback',75],['brick',25,'setback']],middle:[['setback',65],['brick',35,'setback']],low:[['setback',60],['loft',40,'setback']]},
+      tall:[['setback',52],['capstone',24,'setback'],['brick',16,'setback'],['flatiron',16,'setback']],middle:[['setback',44],['capstone',24,'setback'],['brick',20,'setback'],['flatiron',18,'setback']],low:[['setback',40],['capstone',24,'setback'],['loft',26,'setback'],['palazzo',16,'setback']]},
     {until:1994,name:'Brick',about:'masonry towers that step back, courtyard blocks, lofts and walk-ups',tone:.22,grand:['setback',0,'brick'],crowns:{flat:22,pyramid:18,mansard:16,garden:34,dome:10},
-      tall:[['setback',45,'brick'],['brick',38],['loft',17]],middle:[['brick',42],['setback',33,'brick'],['loft',25]],low:[['walkup',60],['loft',40]]},
+      tall:[['setback',36,'brick'],['brick',32],['flatiron',22,'brick'],['loft',14]],middle:[['brick',32],['setback',24,'brick'],['flatiron',18,'brick'],['loft',18],['gablehouse',20,'brick']],low:[['walkup',38],['gablehouse',36,'brick'],['loft',28],['palazzo',14,'brick']]},
     {until:2003,name:'Mid-century',about:'mid-century slabs and stepped office blocks, with long bands of windows and flat roofs',tone:.3,grand:['setback',0,'ribbon'],crowns:{flat:70,garden:30},
-      tall:[['slab',36],['ribbon',30],['setback',20,'ribbon'],['brick',14,'ribbon']],middle:[['ribbon',34],['slab',28],['setback',20,'ribbon'],['brick',18,'ribbon']],low:[['ribbon',50],['slab',25],['walkup',25,'ribbon']]},
+      tall:[['slab',26],['ribbon',22],['braced',24,'slab'],['frameup',20,'ribbon'],['setback',14,'ribbon'],['brick',10,'ribbon']],middle:[['ribbon',24],['slab',20],['braced',18,'slab'],['frameup',20,'ribbon'],['setback',14,'ribbon'],['brick',12,'ribbon']],low:[['ribbon',34],['slab',20],['frameup',20,'ribbon'],['capstone',14,'ribbon'],['walkup',18,'ribbon']]},
     {until:2013,name:'Glass',about:'glass towers, some sloped, some curved and some built of shifted boxes',tone:.68,trim:0xd3dde1,grand:['stacked'],
-      tall:[['glass',42],['stacked',30],['curved',28,'stacked']],middle:[['glass',42],['stacked',33],['curved',25,'stacked']],low:[['glass',50],['stacked',50]]},
+      tall:[['glass',46],['blades',26,'glass'],['frameup',20,'stacked'],['braced',16,'glass'],['curved',12,'stacked']],middle:[['glass',46],['blades',24,'glass'],['frameup',20,'stacked'],['capstone',16,'glass'],['curved',12,'stacked']],low:[['glass',50],['frameup',24,'stacked'],['capstone',22,'glass'],['blades',20,'glass']]},
     {until:9999,name:'Twisted glass',about:'the newest glass, twisted or cut in facets',tone:.72,trim:0xe3ebee,grand:['twist'],
-      tall:[['twist',45],['facet',38],['stacked',17,'facet']],middle:[['twist',42],['facet',40],['stacked',18,'facet']],low:[['facet',60],['glass',40]]}
+      tall:[['twist',38],['blades',26,'facet'],['braced',22,'facet'],['stacked',16,'facet']],middle:[['twist',36],['blades',26,'facet'],['braced',18,'facet'],['stacked',18,'facet']],low:[['facet',44],['glass',26],['blades',22,'facet'],['capstone',16,'facet']]}
   ],
   ages:'Languages from the 1970s are carved stone, the 1980s are Art Deco, the early 1990s are brick, 1995 to 2003 are plain mid-century slabs, up to 2013 is glass, and anything newer is pale or faceted glass.',
   plain:{name:'Plain',tone:.1,grand:['loft'],tall:[['loft',100]],middle:[['loft',100]],low:[['loft',60],['walkup',40]]},
@@ -88,9 +88,14 @@ cities['new-york']={
     facet:{mat:'curtain',walls:[0x7ba3b8,0x92b2bf,0x688fa8],trim:0xc9d2d4,bay:.9,floor:1.02},
     walkup:{mat:'punched',walls:[0x7a4334,0x683a30,0x94644a,0xa38c70,0x875142,0x746455,0xaea28b],trim:0xb0a38b,bay:1.1,floor:1.2}
   },
-  // The bodies that stand for what code is built from. Files of plain functions
+  // The bodies that stand for what code is built from or is for, a family for
+  // each. See forms.js and families.js. Files of plain functions
   // keep the shapes of their language's age, with `spare` for shapes that mean something.
-  forms:{threads:['strands'],objects:['wings'],functional:['curved','twist'],map:['rack'],list:['piles'],tree:['forks'],models:['cabinet'],queries:['gate'],database:['silos'],cache:['reservoir'],screens:['layout']},
+  forms:{threads:['strands','twins','bundle'],objects:['wings','rowhouses','campus'],functional:['curved','twist','wedge','sway','stair','turned'],map:['rack','pods','comb'],list:['piles','decks','crates'],tree:['forks','boughs','canopy'],
+    models:['cabinet','bookcase','cards'],queries:['gate','funnel','sluice'],database:['silos','platters','rotunda'],cache:['reservoir','cistern','orbs'],screens:['layout','marquee','panes'],
+    tests:['school','testrig','lab'],setup:['craneworks','depot'],commands:['firehouse','windmill'],routes:['station','junction']},
+  // Roofs that go with one type, and how far they rise.
+  tops:{capstone:'hat',gablehouse:'gables'},rises:{hat:6.6,gables:7},
   spare:{curved:'ribbon',twist:'facet',stacked:'glass'},
   crowns:{pyramid:22,dome:10,ziggurat:20,mansard:12,garden:12,flat:12,spire:12},
   copper:[0x4d7a6f,0x446e64,0x5d8376,0x6e4a3b,0x454e54],
@@ -105,4 +110,6 @@ cities['new-york']={
   cabs:[0xe0a12a,0xe0a12a,0x9da1a4,0x2a2f35,0x74302a,0xc4c1ba],
   awnings:[0x1f6f63,0x355f96,0xb3492f,0x8f2f35]
 };
+// The material of the types that always borrow one.
+for(const [shape,look] of Object.entries({braced:'slab',flatiron:'palazzo',capstone:'setback',blades:'glass',gablehouse:'brick',frameup:'ribbon'}))cities['new-york'].looks[shape]=cities['new-york'].looks[look];
 let city=cities['new-york'];
