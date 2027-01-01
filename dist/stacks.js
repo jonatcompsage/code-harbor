@@ -53,6 +53,7 @@ function addFloor(m,lot,settings){
     for(let f=0;f<lot.floors;f++)m.box((r('x',f)-.5)*.8,lobby+.3+f*step,(r('z',f)-.5)*.7,10.7,step*.9,9.7,0x4c5357,0xaaa9a1);
     const x=(r('x',lot.floors-1)-.5)*.8,z=(r('z',lot.floors-1)-.5)*.7,top=roof+.18;
     m.box(x,top,z,11.2,.14,10.2,0xc9c6bd,0xaaa9a1);m.box(x+3,top,z-2.4,2.6,.9,2.2,0x8f9291);
+    if(city.crowned)corners.pinnacle(m,x,top,z,11,10,{trim:0x6f7274},'flat');
     m.deck={x,y:top,z,w:11,d:10};if(lot.title)roofSign(m,lot.title)
   }
   const state=settings.changes&&stateColors[lot.status],[x1,x2,z1,z2]=room,gap=Math.min(.16,(x2-x1)*.12),x=(x1+x2)/2+dx,w=x2-x1-gap,z=(z1<0?-5:5)+dz,out=z1<0?-1:1,y=base+.3,h=body-base;

@@ -42,7 +42,7 @@ function giveTitles(lots){
     list.sort((a,b)=>score(b)-score(a)||(a.path<b.path?-1:1));
     // Keep signs apart, so neighbors do not stand in front of each other.
     const got=[];for(const l of list){if(got.length>=most)break;if(got.some(o=>Math.hypot(o.x-l.x,o.z-l.z)<21))continue;got.push(l)}
-    for(const l of got){l.title=titleOf(l.path,names.get(stemOf(l.path))>1);if(l.design.top!=='bare'){l.design={...l.design,top:'flat',crown:2}}l.height=Math.max(l.body+l.design.crown,l.body+1.6+signSize(l.title,12)*8.6*l.title.length)}
+    for(const l of got){l.title=titleOf(l.path,names.get(stemOf(l.path))>1);if(l.design.top!=='bare'&&!city.crowned){l.design={...l.design,top:'flat',crown:2}}l.height=Math.max(l.body+l.design.crown,l.body+1.6+signSize(l.title,12)*8.6*l.title.length)}
   }
 }
 const signSize=(lines,w)=>Math.min(.44,w/(Math.max(...lines.map(l=>l.length))*6+1));
@@ -50,7 +50,7 @@ const signSize=(lines,w)=>Math.min(.44,w/(Math.max(...lines.map(l=>l.length))*6+
 function roofSign(m,lines){
   const deck=m.deck;if(!deck)return;
   const w=clamp(deck.w*1.35,9,13),s=signSize(lines,w),long=Math.max(...lines.map(l=>l.length))*6*s+s*2.4,tall=lines.length*8.6*s+s*1.4;
-  const x=clamp(deck.x,-6+long/2-2.4,6-long/2+2.4),y=deck.y+1.2,z=deck.z+deck.d/2-.5,G=city.titles;
+  const x=clamp(deck.x,-6+long/2-2.4,6-long/2+2.4),y=deck.y+1.2,z=deck.z+deck.d/2+(city.crowned?.5:-.5),G=city.titles;
   for(const k of [-.38,0,.38]){m.box(x+long*k,deck.y,z-.12,.2,1.3+tall,.2,G.frame);m.beam([x+long*k,deck.y+.2,z-1.9],[x+long*k,y+tall*.7,z-.2],.16,G.frame)}
   m.box(x,y,z,long,tall,.22,G.board);
   m.as(MAT.sign,()=>{for(const k of [0,tall-.12])m.box(x,y+k,z+.03,long+.14,.13,.26,G.trim)});

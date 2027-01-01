@@ -21,11 +21,12 @@ function designOf(id,h,style,quarter,grand=false,era=city.plain){
   const r=randomStream(id*2654435+97);r();
   const size=h>=city.heights.tall?'tall':h>=city.heights.middle?'middle':'low',favors=new Set(quarter[size].map(e=>e[0]));
   const names=era[size].map((e,i)=>[i,e[1]*(favors.has(e[0])?1.8:1)]),picked=era[size][weighted(names,r())];
-  const [type,,own]=grand&&h>=city.heights.middle?era.grand:picked,spec={...city.looks[type],...city.looks[own||type]},scale=clamp(h/34,.5,1.2);
+  const [type,,own]=grand&&h>=city.heights.middle?era.grand:picked,spec={...city.looks[type],...city.looks[own||type]},scale=clamp(h/34,.5,1.2)*(city.soar||1);
   const wall=blend(blend(pickOf(quarter.walls,r()),0x8d8880,.12+.26*r()),pickOf(spec.walls,r()),era.tone);
   const look={...spec,mat:MAT[spec.mat],wall,trim:era.trim?blend(quarter.trim,era.trim,.6):quarter.trim,roof:pickOf(quarter.roofs,r())};
   let top='flat';
   if(style==='Observer')top='bare';
+  else if(city.crowned)top=weighted(Object.entries(era.crowns||city.crowns),r());
   else if(type==='setback'||type==='palazzo'||type==='gothic')top=weighted(Object.entries(era.crowns||city.crowns),r());
   else if(type==='brick'||type==='loft')top=r()<.6?'tank':'garden';
   else if(type==='walkup')top=r()<.3?'tank':'flat';
@@ -33,7 +34,7 @@ function designOf(id,h,style,quarter,grand=false,era=city.plain){
   else if(type==='framed')top=h>36&&r()<.5?'needle':'flat';
   else if(r()<.3)top='garden';
   const crown=style==='Observer'?11:style==='Factory'?5:style==='Strategy'?1:
-    {pyramid:9.5*scale,dome:7.5*scale,ziggurat:8*scale,mansard:4.6*scale,spire:16*scale,tank:4.6,needle:15*scale,steeple:14*scale,battlement:4.6*scale,slope:1.5,garden:2,flat:2}[top];
+    {pyramid:9.5*scale,dome:7.5*scale,ziggurat:8*scale,mansard:4.6*scale,spire:16*scale,tank:4.6,needle:15*scale,slope:1.5,garden:2,flat:2}[top]??city.rises[top]*scale;
   return {type,look,top,crown,scale,seed:id*31+7}
 }
 // Any upright form: walls between two outlines, then a flat or sloped roof.
@@ -136,7 +137,7 @@ function roofTop(m,design,x,y,z,w,d,r,rich){
     for(const t of [-.25,.25])m.box(x+w*t,y+.5*s,z+d*.42,w*.13,1.4*s,.9,look.trim,tint);
     m.box(x+w*.12,y+3.3*s,z,w*.16,1.2*s,w*.16,0x8b5c44)
   }else{
-    parapet(m,x,y,z,w,d,look.trim);
+    parapet(m,x,y,z,w,d,look.trim);if(look.corner)corners[look.corner](m,x,y,z,w,d,look,top);
     if(top==='garden')roofGarden(m,x,y,z,w,d,r);else if(top!=='bare')plant(m,x,y,z,w,d,r,rich);
     if(top==='tank')towerTank(m,x+(r()<.5?-1:1)*w*.24,y,z-d*.2,clamp(w/9,.72,1.1));
     if(top==='needle'){m.drum(x,y,z,w*.2,1.6,0x8f999d,w*.17,9);m.drum(x,y+1.6,z,.42,8*design.scale,city.pole??0xc8c8c0,.14,7);m.box(x,y+1.6+8*design.scale,z,.14,4.6*design.scale,.14,0xb2402f)}
@@ -146,6 +147,8 @@ function roofTop(m,design,x,y,z,w,d,r,rich){
 // the door and the fire escape: center, plane and height.
 // What stands on the corners of a ledge, if the city wants anything there.
 const corners={};
+// What a city adds to a finished building.
+const extras={};
 const shapes={
   // Stone steps back as it rises, never quite above its own center.
   setback(m,h,design,r,rich){
@@ -335,6 +338,7 @@ function addBuilding(m,lot,coverage,cut,rich){
     for(let i=0;i<3;i++)m.box(2.1+i*1.08,.28,5.4,.98,1,.8,0xa9743f)
   }else front=shapes[design.type](m,h,design,r,rich);
   if(file.style==='Observer'&&!file.retired)mast(m,...m.summit,h);
+  extras[city.extra]?.(m,lot,front);
   m.cover=null;if(!file.retired){serviceRoof(m,lot);if(lot.title)roofSign(m,lot.title)}
   const door=front.x-(h>20?0:1.2);
   m.box(door,.3,front.z+.06,2,1.9,.3,file.retired?0x6a5038:0x1f2a31);

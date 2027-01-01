@@ -3,6 +3,8 @@
 *
 !package.json
 !start.cjs
+!live.cjs
+!playback.cjs
 !dist/*.js
 !dist/*.html
 !dist/*.css
