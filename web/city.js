@@ -348,8 +348,8 @@ class HarborRenderer{
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,this.shade,0);
     gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   }
-  resize(w,h){
-    let s=this.gl?Math.min(2,window.devicePixelRatio||1,2600/w):Math.min(1,1250/w);
+  resize(w,h,sharp=0){
+    let s=sharp||(this.gl?Math.min(2,window.devicePixelRatio||1,2600/w):Math.min(1,1250/w));
     this.w=w;this.h=h;this.W=this.canvas.width=Math.round(w*s);this.H=this.canvas.height=Math.round(h*s);
     if(!this.gl){this.img=this.ctx.createImageData(this.W,this.H);this.depth=new Float32Array(this.W*this.H)}
   }
@@ -425,6 +425,7 @@ class HarborRenderer{
     // Pieces at rest that lie side by side are drawn together.
     for(const page of pages){page.runs=[];page.posed=[]}
     for(const p of all.sort((a,b)=>a.first-b.first)){
+      if(p.hidden)continue;
       if(p.pose){p.page.posed.push(p);continue}
       const {runs}=p.page,last=runs.at(-1);if(last&&last[1]===p.first)last[1]+=p.buffer.length;else runs.push([p.first,p.first+p.buffer.length])
     }
@@ -447,6 +448,7 @@ class HarborRenderer{
     if(!all||!this.spun?.size)return;
     let moved=false;
     for(const p of this.spun){
+      if(p.hidden)continue;
       const s=p.spin;if(p.pose||moved){set(p.pose);moved=!!p.pose}
       if(s.vao)gl.bindVertexArray(s.vao);else{s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);this.bind(s)}
       gl.drawArrays(gl.TRIANGLES,0,s.buffer.length/STRIDE)

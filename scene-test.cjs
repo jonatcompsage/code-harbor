@@ -16,6 +16,7 @@ function element() {
     dataset: {}, style: { setProperty() {} }, classList: { add() {}, toggle() {}, remove() {} },
     append() {}, prepend() {}, before() {}, replaceChildren() {}, setAttribute() {},
     querySelector: () => element(), querySelectorAll: () => [], addEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 700, height: 404 }),
     insertAdjacentHTML() {}, getContext: name => name === '2d' ? ctx : null
   };
 }
@@ -340,38 +341,75 @@ async function check() {
   }`);
   console.log('PASS ' + process.argv[2] + ': every added shape fits its lot at every height');
   }
-  // Each Xcode target has an island, with or without a server, and keeps it as files come.
+  // App clips and widgets have an island, and other targets stay with the app, with or without a server, and keeps it as files come.
   run(`{
-    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),kinds={App:'application',Widget:'app-extension',Kit:'framework',AppTests:'bundle.unit-test'};
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),kinds={App:'application',Clip:'application.on-demand-install-capable',Widget:'app-extension',Kit:'framework',AppTests:'bundle.unit-test',AppUITests:'bundle.ui-testing'},apart=['Clip','Widget'];
     for(const t of Object.keys(kinds))for(let i=0;i<(t==='Widget'?1:7);i++)put(t+'/'+t+i+'.swift','struct '+t+i+' { let k = Kit0() }\\n'.repeat(1)+'let x = 1\\n'.repeat(20+i*90));
     const lists=[['App.xcodeproj/project.pbxproj',JSON.stringify(Object.keys(kinds).map(name=>({name,kind:kinds[name],files:name==='AppTests'?['App/App1.swift']:[],folders:[[name,[]]]})))]];
     for(const served of [false,true]){
       if(served)for(let i=0;i<3;i++)put('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/v1/part"+i+"',(q,r)=>r.json([]));\\n");
       const web=connect(files,undefined,lists),world=cityPlan([...files.keys()],files,web),names=world.islands.map(i=>i.name);
-      assert.deepEqual([...names],served?['server','App','Widget','Kit','AppTests']:['App','Widget','Kit','AppTests']);assert(!world.solo);
+      assert.deepEqual([...names],served?['server','App','Clip','Widget']:['App','Clip','Widget']);assert(!world.solo);
       for(const [i,a] of world.islands.entries())for(const b of world.islands.slice(i+1))assert(a.box[1]<b.box[0]||b.box[1]<a.box[0]||a.box[3]<b.box[2]||b.box[3]<a.box[2],a.name+' overlaps '+b.name);
       const on=p=>world.islands.filter(i=>i.plan.address.has(p)&&!i.copies.has(p)).map(i=>i.name).join();
-      for(const t of Object.keys(kinds))assert.equal(on(t+'/'+t+'0.swift'),t);
+      for(const t of Object.keys(kinds))assert.equal(on(t+'/'+t+'0.swift'),apart.includes(t)?t:'App');
       const more=new Map(files);more.set('Widget/New.swift',sourceFile('Widget/New.swift','struct New {}\\n'));growCity(world,[...more.keys()],connect(more,world.apps,lists));assert.equal(on('Widget/New.swift'),'Widget');
       const lots=buildLots(world,[{files:more}],0,web),fix=fixtures(world,web);placePorts(world,outside(web,[]));
-      // App and Widget use a file of Kit, and the tests compile one of the app. Bridges keep to open water.
-      assert.deepEqual([...fix.shares.map(s=>s.name)].sort(),['App and AppTests','App and Kit','Widget and Kit']);
-      assert.equal(fix.shares.filter(s=>Math.abs(s.curve)>20).length,served?2:0,'with a server, two pairs have an island between them');
-      const rings=world.islands.map(i=>[i,[...coasts(i.plan,-1),...coasts(i.plan,1).reverse()].map(p=>i.at(...p))]);
-      for(const s of fix.shares)for(const [x,z] of spanLine(s,60).filter(p=>Math.hypot(p[0]-s.a[0],p[1]-s.a[1])>14&&Math.hypot(p[0]-s.b[0],p[1]-s.b[1])>14))for(const [i,ring] of rings)assert(!inside([x,z],ring),s.name+' runs over '+i.name);
-      for(const p of world.ports.values())for(const [a,b] of crossings(world))assert(toLine([p.x,p.z],a,b)>p.R,'a terminal is under a bridge');
-      // Every island is joined to the main one exactly one way: by calls, by shared files or by land.
-      for(const i of world.islands.slice(1)){const ways=[fix.spans.some(s=>s.app===i.app),fix.shares.some(s=>s.from===undefined&&s.app===i.app),fix.necks.some(n=>n.app===i.app)];assert.equal(ways.filter(Boolean).length,1,i.name+' is joined '+ways)}
-      assert(!fix.shares.some(s=>fix.spans.some(o=>o.key===s.key)));const plain=JSON.stringify(fix.shares.map(s=>[s.a,s.b]));growCity(world,[...more.keys()],web);assert.equal(JSON.stringify(fixtures(world,web).shares.map(s=>[s.a,s.b])),plain,'bridges move');
+      // An island without calls to the main one is joined by land.
+      for(const i of world.islands.slice(1))assert.equal(fix.necks.some(n=>n.app===i.app),!fix.spans.some(s=>s.app===i.app),i.name+' is joined by land or by calls');
       assert(sceneMesh(lots,world,{fixtures:fix,ports:portsFor(world,outside(web,[])),names:true}).buffer.every(Number.isFinite));trafficMesh(routesFor(world,lots,fix,{}),2);
     }
+    // With a server inside the app, docs part from it but its tests do not.
+    const own=new Map([...files].filter(([p])=>!p.startsWith('server/')));own.set('App/routes.swift',sourceFile('App/routes.swift','import Vapor\\nfunc routes(_ app: Application) throws {\\n  app.get("api", "v1", "orders") { req in "a" }\\n}\\n'));
+    for(let i=0;i<7;i++)own.set('docs/d'+i+'.js',sourceFile('docs/d'+i+'.js','let a=1;\\n'));
+    const hosted=cityPlan([...own.keys()],own,connect(own,undefined,lists));assert.deepEqual([...hosted.islands.map(i=>i.name)],['App','Clip','Widget','docs and tools']);
+    for(const t of ['AppTests','AppUITests','Kit'])assert(hosted.islands[0].plan.address.has(t+'/'+t+'0.swift'),t+' left the app');
     // In the whole page, with a file that changes target.
     for(const p of [...files.keys()])if(p.startsWith('server/'))files.delete(p);
-    applyBatch({files,title:'a',skipped:0,manifests:lists},false);assert.equal(grid.islands.length,4);assert.equal(grid.solo,false);
+    applyBatch({files,title:'a',skipped:0,manifests:lists},false);assert.equal(grid.islands.length,3);assert.equal(grid.solo,false);
     const moved=JSON.parse(lists[0][1]);moved[0].folders[0][1].push('App/App3.swift');moved[2].files.push('App/App3.swift');grid.since=-1e9;
-    applyBatch({files:new Map(files),title:'b',skipped:0,manifests:[[lists[0][0],JSON.stringify(moved)]]},true);assert.equal(grid.islands.find(i=>i.plan.address.has('App/App3.swift')&&!i.copies.has('App/App3.swift')).name,'Kit');
+    applyBatch({files:new Map(files),title:'b',skipped:0,manifests:[[lists[0][0],JSON.stringify(moved)]]},true);assert.equal(grid.islands.find(i=>i.plan.address.has('App/App3.swift')&&!i.copies.has('App/App3.swift')).name,'Widget');
   }`);
-  console.log('PASS Xcode targets: an island each, apart, steady, and with a server');
+  console.log('PASS Xcode app clips and widgets: an island each, apart, steady, and with a server');
+  // Panning: left shows what is to the left, in steps, and both ways end where they began.
+  run(`{
+    openTest();transition=null;const spot=[...cam.target],where=()=>{view.camera(cam,0,0);return view.project(spot)[0]},settle=()=>{for(const k of ['az','el','dist'])cam[k]=transition.to[k];cam.target=transition.to.target;transition=null};
+    const start=where();slide(1);assert.deepEqual([...cam.target],spot);settle();const left=where();assert(Math.abs(left-start-view.w/8)<view.w*.03,'a step is '+(left-start));
+    slide(-1);slide(-1);settle();assert(where()<start);slide(1);settle();assert(Math.abs(where()-start)<1);
+    const wheel=e=>{const was=[cam.dist,where()];canvasWheel({preventDefault(){},deltaMode:0,deltaX:0,deltaY:0,...e});return [!!transition,where()-was[1]]};
+    assert(wheel({deltaX:60,deltaY:9})[1]<-20);assert(wheel({deltaX:-60})[1]>20);assert(wheel({deltaY:50,shiftKey:true})[1]<-10);assert.equal(transition,null);assert.equal(wheel({deltaX:3,deltaY:40})[0],true);openTest()
+  }`);
+  console.log('PASS panning: steps, sideways scrolling, and zoom as before');
+  // A photo centers the city, then leaves the screen as it was.
+  let shots = 0; const pen = ctx.drawImage; ctx.drawImage = () => shots++;
+  run(`{
+    openTest();markers=[];$('panel').hidden=true;tick(performance.now()+500);const was=[view.w,view.h,view.W,view.H,view.cx,view.cy];assert.notEqual(view.cx,view.w/2);
+    const cams=[],old=view.camera;view.camera=function(...a){cams.push(a.slice(1));old.apply(this,a)};
+    const shot=takePhoto();view.camera=old;
+    assert(cams.some(([x,y])=>x===0&&y===0));assert.deepEqual([view.w,view.h,view.W,view.H,view.cx,view.cy],was);assert(shot.plain.width>=view.w*shot.size-1);assert.equal(shot.tags.length,0);
+    assert.equal(photoName('My app/é','Gotham',new Date(2027,0,2,3,4,5)),'my-app-é-gotham-2027-01-02-030405.png');assert.equal(photoName('','New York',new Date(2027,0,2,3,4,5)),'city-new-york-2027-01-02-030405.png');
+    noProject();photoDialog();assert.equal($('notice').textContent,'Open a project first, then take its photo.');assert.equal(photo,null);openTest()
+  }`);
+  assert.equal(shots, 1); ctx.drawImage = pen;
+  // An island left out takes its bridges, buildings and names along, and comes back.
+  run(`{
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t));
+    for(const [n,kind] of [['App','application'],['Widget','app-extension']])for(let i=0;i<6;i++)put(n+'/'+n+i+'.swift','struct '+n+i+' {}\\n'+'let x = 1\\n'.repeat(30));
+    for(let i=0;i<4;i++)put('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/v1/part"+i+"',(q,r)=>r.json([]));\\n");
+    put('App/Api.swift','let u = URL(string: "https://x.example/api/v1/part1")!\\n');
+    applyBatch({files,title:'a',skipped:0,manifests:[['App.xcodeproj/project.pbxproj',JSON.stringify([['App','application'],['Widget','app-extension']].map(([name,kind])=>({name,kind,files:[],folders:[[name,[]]]})))]]},false);
+    assert.deepEqual([...grid.islands.map(i=>i.name)],['server','App','Widget']);assert.equal(photoIslands().length,0,'one mesh cannot be parted');
+    const flat=mesh;mesh=cityPieces(null,lots,grid,layerOptions());const all=photoIslands(),has=(veil,k)=>[...mesh.pieces.keys()].filter(key=>veil.piece(key)&&key.startsWith(k)).length,total=k=>[...mesh.pieces.keys()].filter(key=>key.startsWith(k)).length;
+    assert.deepEqual([...all.map(i=>i.name)],['server','App','Widget']);
+    const app=veilOf([all[1]]),widget=veilOf([all[2]]),main=veilOf([all[0]]);
+    assert(total('span ')===1&&total('land:')===1);assert.equal(has(app,'span '),1);assert.equal(has(app,'land:'),0);assert.equal(has(widget,'span '),0);assert.equal(has(widget,'land:'),1);assert.equal(has(main,'span ')+has(main,'land:'),2);
+    for(const [veil,isle] of [[main,grid.islands[0]],[app,grid.islands[1]],[widget,grid.islands[2]]])for(const k of ['ground ','free ','lot ']){assert.equal(has(veil,k),total(k+isle.app+(k==='ground '?'':' ')));assert(!veil.piece('sea')&&!veil.piece('far shore'))}
+    assert.equal(app.kept.spans.length,0);assert.equal(app.kept.necks.length,1);assert(app.pin({isle:grid.islands[1]})&&!app.pin({isle:grid.islands[2]})&&app.pin({at:placeAt(fix.spans[0])})&&!app.pin({at:placeAt(fix.necks[0])}));
+    const was=[fix,routes,weather,highlight,mesh.fleet];let seen=0;
+    try{behindVeil(app,()=>{seen=[...mesh.pieces.values()].filter(p=>p.hidden).length;assert.equal(fix.spans.length,0);throw Error('stop')})}catch(err){assert.equal(err.message,'stop')}
+    assert(seen>10);assert(![...mesh.pieces.values()].some(p=>p.hidden)&&!veiled);[fix,routes,weather,highlight,mesh.fleet].forEach((v,i)=>assert.equal(v,was[i]));mesh=flat;openTest()
+  }`);
+  console.log('PASS photo: centered, islands can be left out, and the screen stays as it was');
   // An older language stands in an older style, whatever borough it is in.
   run(`{
     for(const e of 'js mjs cjs jsx ts tsx mts py rs go java c h cc cpp hpp cs rb php kt kts swift scala lua ex exs dart css scss vue svelte sql sh r pl gd m mm clj fs zig astro'.split(' ')){

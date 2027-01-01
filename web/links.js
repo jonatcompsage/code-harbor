@@ -270,12 +270,18 @@ function connect(files,known,manifests=[]){
     }
     uses.set(path,to)
   }
-  // Each Xcode target is an island. Beside a server of another kind they all are.
-  // Otherwise the first one, usually the app, is the main island.
+  // App clips and widgets are islands. Xcode calls every extension the same, so a widget
+  // is known by its name or its code. The app stands with all other targets, tests too:
+  // on the main island, or on one of its own beside a server of another kind.
   const hosts=t=>[...facts].some(([p,f])=>!f.side&&f.routes.length&&inTarget(t,p));
-  const main=members.find(hosts)||(served?null:members[0])||null;
+  const isWidget=t=>t.kind==='app-extension'&&(/widget/i.test(t.name)||[...facts].some(([p,f])=>f.swift&&/\bstruct\s+\w+\s*:[^{]*\b(?:Widget|WidgetBundle|ControlWidget)\b/.test(f.swift.code)&&inTarget(t,p)));
+  const apart=members.filter(t=>(isClip(t)||isWidget(t))&&!hosts(t)),rest=members.filter(t=>!apart.includes(t));
+  if(!rest.length&&apart.length&&!served)rest.push(apart.shift());
+  // A file of a clip or widget stays there when only tests compile it as well.
+  const body=rest.length?{name:rest[0].name,holds:p=>rest.some(t=>inTarget(t,p)&&!(isTest(t)&&apart.some(o=>inTarget(o,p))))}:null;
+  const main=!served||rest.some(hosts)?body:null;
   const untold=members.length?new Map([...facts].filter(([p])=>!members.some(t=>inTarget(t,p)))):facts;
-  const apps=known||[...members.filter(t=>t!==main&&!hosts(t)).map(t=>({name:t.name,roots:[],target:t})),...uiRoots(files,untold)];
+  const apps=known||[...[...(body&&!main?[body]:[]),...apart].map(t=>({name:t.name,roots:[],target:t})),...uiRoots(files,untold)];
   // A file in several targets stands on the main island, or else on the first.
   const homes=new Map(),find=path=>main&&inTarget(main,path)?-1:apps.findIndex(a=>a.target?inTarget(a.target,path):a.roots.some(r=>path.startsWith(r+'/')));
   const home=path=>{if(!homes.has(path))homes.set(path,find(path));return homes.get(path)};
@@ -425,20 +431,11 @@ function connect(files,known,manifests=[]){
     const at=home(path);
     if(at!==home(to)&&!copies.some(c=>c.path===to&&c.app===at))copies.push({path:to,app:at})
   }
-  // Every other target that compiles a file shows it again.
+  // Every other island whose target compiles a file shows it again.
   for(const [app,a] of apps.entries())if(a.target)for(const path of files.keys())if(home(path)!==app&&inTarget(a.target,path)&&!copies.some(c=>c.path===path&&c.app===app))copies.push({path,app});
-  // Targets that share files: the island a file stands on, and each island that shows it
-  // again. `both` is set when both targets compile it. Otherwise one uses it from the other.
-  const shares=new Map(),memberOf=(i,path)=>{const t=i<0?main:apps[i].target;return !!t&&inTarget(t,path)};
-  for(const {path,app} of copies){
-    const from=home(path),[a,b]=[Math.min(from,app),Math.max(from,app)];
-    if(!apps[b]?.target||a>=0&&!apps[a].target||/\.html?$/i.test(path))continue;
-    const key='share@'+a+'+'+b;if(!shares.has(key))shares.set(key,{key,a,b,files:[]});
-    shares.get(key).files.push({path,from,to:app,both:memberOf(from,path)&&memberOf(app,path)})
-  }
   for(const l of llms)l.load=weighModels(l,files);
   return {
-    shares:[...shares.values()],apps,main:main?.name||'',home,twins,copies,uses,talk:talkOf(files,facts,targets),llms,near:{loose,could},services:serviceMap(files,facts,targets,llms),
+    apps,main:main?.name||'',stays:p=>!!main&&inTarget(main,p),home,twins,copies,uses,talk:talkOf(files,facts,targets),llms,near:{loose,could},services:serviceMap(files,facts,targets,llms),
     apis:[...apis.values()].sort((a,b)=>b.endpoints.length-a.endpoints.length||a.key.localeCompare(b.key))
   }
 }

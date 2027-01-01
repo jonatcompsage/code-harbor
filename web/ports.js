@@ -51,7 +51,7 @@ function placePorts(world,list){
   // Points on the coast, on the map and on the straight plan.
   const ring=isle=>dense([...coasts(isle.plan,-1),...coasts(isle.plan,1).reverse()],9).map(p=>Object.assign([...isle.at(...p)],{land:p}));
   const rings=world.islands.map(ring),shore=rings[0],[tx,tz]=main.at(main.plan.maxX,0);
-  const lines=crossings(world).map(([a,b])=>[a,b,8]);
+  const lines=[...world.spans.values()].map(s=>[s.a,s.b,8]);
   for(const d of world.docks.values())lines.push([d.a,[d.a[0]+d.out[0]*28,d.a[1]+d.out[1]*28],5]);
   const beds=[...world.beds?.values()||[]],joined=beds.some(b=>b.bridged);
   for(const b of beds)if(b.bridged)lines.push([b.a,[b.x,b.z],16]);

@@ -28,7 +28,7 @@ function seaMap(world){
     }
   }
   // Nothing sails through a bridge, a landing, a terminal or the models' island.
-  for(const line of crossings(world))along(line,11,0);
+  for(const s of world.spans.values())if(s.a&&s.b)along([s.a,s.b],11,0);
   for(const d of world.docks.values())if(d.a)along([d.a,[d.a[0]+d.out[0]*30,d.a[1]+d.out[1]*30]],11,0);
   for(const g of gatesOf(world))along([g.a,g.b],11,0);
   for(const n of world.necks.values())along(Array.from({length:9},(_,i)=>landPoint(n,i/8).slice(0,2)),n.wide/2+9,0);
@@ -101,7 +101,7 @@ function pointOn(way,d){
 // look for a new way when the water around them has changed.
 function launch(scene){
   const {harbor,grid:world}=scene,fleet=harbor.fleet??=new Map();
-  const sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),crossings(world),[...world.necks.values()].map(s=>[s.a,s.b]),[...(world.ports||new Map()).values()].map(p=>[p.x,p.z,p.anchors?.length]),world.docks.size,[...world.beds?.values()||[]].map(b=>[b.x,b.z,b.length,b.bridged])]);
+  const sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),[...world.spans.values(),...world.necks.values()].map(s=>[s.a,s.b]),[...(world.ports||new Map()).values()].map(p=>[p.x,p.z,p.anchors?.length]),world.docks.size,[...world.beds?.values()||[]].map(b=>[b.x,b.z,b.length,b.bridged])]);
   if(harbor.sign!==sign){harbor.sign=sign;harbor.map=null;for(const b of fleet.values())b.way=null}
   for(const key of fleet.keys())if(!scene.pieces.has(key))fleet.delete(key);
   if(!fleet.size)harbor.map=seaMap(world);

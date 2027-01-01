@@ -57,6 +57,7 @@ const siteFiles = {
   'sources.js': 'text/javascript',
   'github.js': 'text/javascript',
   'session.js': 'text/javascript',
+  'photo.js': 'text/javascript',
   'app.js': 'text/javascript'
 };
 

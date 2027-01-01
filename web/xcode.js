@@ -71,7 +71,9 @@ function xcodeTargets(path,text,keep=()=>true){
   return [...out.values()].map(t=>({...t,files:[...t.files]})).filter(t=>t.files.length||t.folders.length)
 }
 const inFolder=(path,folder)=>!folder||path===folder||path.startsWith(folder+'/');
-const inTarget=(t,path)=>t.own.has(path)||t.folders.some(([folder,out])=>inFolder(path,folder)&&!out.some(o=>inFolder(path,o)));
+const isClip=t=>t.kind==='application.on-demand-install-capable',isTest=t=>/test/.test(t.kind);
+// `holds` is set when several targets stand together.
+const inTarget=(t,path)=>t.holds?t.holds(path):t.own.has(path)||t.folders.some(([folder,out])=>inFolder(path,folder)&&!out.some(o=>inFolder(path,o)));
 // The targets that hold Swift files on the map. An app comes before its tests,
 // so the first one is what the project is mostly about.
 const readTargets=new WeakMap();
@@ -82,7 +84,7 @@ function swiftTargets(files,manifests=[]){
     all.push(...readTargets.get(entry))
   }
   const swift=all.length?[...files.keys()].filter(p=>/\.swift$/i.test(p)):[];
-  const rank=t=>t.kind==='application'?0:/^application/.test(t.kind)?1:/test/.test(t.kind)?3:2;
+  const rank=t=>t.kind==='application'?0:/^application/.test(t.kind)?1:isTest(t)?3:2;
   return all.filter(t=>swift.some(p=>inTarget(t,p))).sort((a,b)=>rank(a)-rank(b))
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={isXcode,readPlist,xcodeTargets,inTarget,swiftTargets};
+if(typeof module!=='undefined'&&module.exports)module.exports={isXcode,readPlist,xcodeTargets,inTarget,isClip,isTest,swiftTargets};

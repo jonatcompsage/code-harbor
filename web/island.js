@@ -145,7 +145,7 @@ function lampRow(m,b,w){
     m.as(MAT.lamp,()=>m.box(x,2.05,s*1.98,.3,.26,.3,tints[count++%tints.length]))
   }
 }
-function groundMesh(m,isle,rand,rich,{ui,quiet,streets,clear,roads=[],drives=[],beat=[],paths=[]}){
+function groundMesh(m,isle,rand,rich,{ui,quiet,streets,clear,roads=[],drives=[],beat=[]}){
   const plan=isle.plan,G=city.ground,start=m.n;
   const parked=(x,z,tint)=>{if(!onBeat(beat,x,z))car(m,x,z,tint)};
   coastMesh(m,plan,rand,{land:ui?G.uiLand:G.land,quiet,roads,clear});
@@ -179,7 +179,6 @@ function groundMesh(m,isle,rand,rich,{ui,quiet,streets,clear,roads=[],drives=[],
     }
   }
   // A street runs from the avenue to every bridge and landing.
-  for(const [x1,x2] of paths)m.as(MAT.paving,()=>{const line=dense([[x1,0],[x2,0]],6);for(let i=1;i<line.length;i++)segment(m,...line[i-1],...line[i],.14,3.3,G.walk)});
   for(const [x,z] of streets)m.as(MAT.paving,()=>{for(const [a,b] of dense([[x,0],[x,z]]).map((p,i,all)=>[p,all[i+1]]))if(b)segment(m,...a,...b,.13,3.3,G.avenue)});
   for(const p of plan.parcels){
     const r=randomStream(p.seed),{x,z,w,d}=p.slab;
@@ -267,7 +266,7 @@ function sceneMesh(lots,world,settings,put=null){
   put||=(key,about,draw)=>draw(m);
   if(m)m.wheels=[];city.stage?.(lots,world);const plumes=[];
   const home=world.islands[0],main=home.plan,last=main.blocks.at(-1).right;
-  const fix=settings.fixtures||{spans:[],docks:[],models:[],trunk:null},joined=callsOver(world);
+  const fix=settings.fixtures||{spans:[],docks:[],models:[],trunk:null},joined=world.spans.size>0;
   // Reach the horizon behind the largest islands too.
   const even=evenly(world),sea=even(Math.max(9000,world.span*18),900),midZ=even((world.minZ+world.maxZ)/2),center=even(world.middle),gates=gatesOf(world),necks=fix.necks||[];
   put('sea',[center,midZ,sea],m=>m.as(MAT.water,()=>m.rect(center,-2,midZ,sea,sea,city.ground.water??C.water)));
@@ -277,21 +276,12 @@ function sceneMesh(lots,world,settings,put=null){
     const roads=roadsOf(isle,[...fix.spans,...necks],isle===home?gates:[]),busy=[...fix.spans,...necks.filter(n=>!n.avenue),...fix.docks];
     const streets=roads.filter(r=>r.street).map(r=>[r.x,shoreline(coasts(isle.plan,r.s),r.x)]);
     if(!ui)for(const d of fix.docks)streets.push([d.ax,shoreline(coasts(isle.plan,d.side),d.ax)]);
-    // Footbridges for shared files use the cross streets too. One at the end of an
-    // island has a path to the avenue.
-    const shared=(fix.shares||[]).filter(p=>p.from===undefined?!ui||p.app===isle.app:p.from===isle.app||p.app===isle.app);
-    for(const p of shared){
-      const own=p.from===isle.app?'ax':'bx';
-      if(p.from===undefined)streets.push([ui?p.bx:p.ax,shoreline(coasts(isle.plan,s),ui?p.bx:p.ax)]);
-      else if(!p.tip)streets.push([p[own],shoreline(coasts(isle.plan,1),p[own])])
-    }
-    const paths=shared.filter(p=>p.tip).map(p=>p.from===isle.app?[isle.plan.blocks.at(-1).right,isle.plan.maxX]:[isle.plan.minX+2,isle.plan.blocks[0].left]);
-    const beat=(fix.patrols||[]).filter(p=>p.isle===isle),options={ui,streets,roads,beat,paths,quiet:ui?[-1,...(shared.some(p=>p.from!==undefined&&!p.tip)?[1]:[]),...(isle.side||shared.some(p=>p.tip&&p.from===isle.app)?['tip']:[])]:[...[1,-1].filter(s=>joined&&s>0||[...busy,...shared].some(p=>(p.side||1)===s)),...(isle.side||fix.trunk?['tip']:[])],
+    const beat=(fix.patrols||[]).filter(p=>p.isle===isle),options={ui,streets,roads,beat,quiet:ui?[-1]:[...[1,-1].filter(s=>joined&&s>0||busy.some(p=>(p.side||1)===s)),...(isle.side||fix.trunk?['tip']:[])],
       // Nothing grows through the bridge to the models or on a causeway.
       drives:isle===home?drives:[],
       clear:(x,z)=>{const p=isle.at(x,z);return offRoad(roads,x,z,.9)&&(ui||!drives.some(d=>d.some((q,i)=>i&&toLine([x,z],d[i-1],q)<2.6))&&!(fix.trunks||[]).some(t=>toLine(p,t.a,t.b)<t.width/2+2.6)&&!(settings.ports||[]).some(({port})=>Math.hypot(p[0]-port.shore[0],p[1]-port.shore[1])<5))}},own=lots.filter(l=>l.isle===isle),plan=isle.plan;
     isle.live=new Set(own.map(l=>l.stack?.token||l.path));
-    put('ground '+isle.app,[plan.mark,plan.grown,streets,paths,roads,beat.map(p=>p.ring),options.quiet,drives,ui?0:[(fix.trunks||[]).map(t=>[t.a,t.b,t.width]),(settings.ports||[]).map(p=>p.port.shore)]],m=>groundMesh(m,isle,rand,rich,options),{rand,at:{x:isle.dx,z:isle.dz,turn:0}});
+    put('ground '+isle.app,[plan.mark,plan.grown,streets,roads,beat.map(p=>p.ring),options.quiet,drives,ui?0:[(fix.trunks||[]).map(t=>[t.a,t.b,t.width]),(settings.ports||[]).map(p=>p.port.shore)]],m=>groundMesh(m,isle,rand,rich,options),{rand,at:{x:isle.dx,z:isle.dz,turn:0}});
     const taken=new Set(plan.address.values());
     for(const p of plan.parcels)if(!p.shed&&!(taken.has(p)&&isle.live.has(p.path)))put('free '+isle.app+' '+p.cell.i+' '+p.cell.j,[p.seed,p.x,p.z,plan.mark,boroughAt(p.cell).quarter.color],m=>freeLot(m,isle,p,rich),{at:{x:isle.dx,z:isle.dz,turn:0}});
     for(const lot of own){const flue=put('lot '+isle.app+' '+lot.path,[lot,settings.ghost&&lot.old?.body,lot===settings.cut,lot===settings.pick,!!settings.only&&(!!lot.stack||!settings.only.has(lot.path)),settings.coverage,settings.changes,settings.names,settings.ghost],m=>{m.flue=null;lotMesh(m,lot,settings,rich);return m.flue},{lot});
@@ -303,7 +293,6 @@ function sceneMesh(lots,world,settings,put=null){
     put('walk '+w.key,[w.long,w.open,w.y,w.floors,w.wall,w.trim,off],m=>{const from=m.n;walkMesh(m,w);if(off)fade(m,from)},{at:{x:w.x,z:w.z,turn:w.turn},built:w})
   }
   for(const s of fix.spans)put('span '+s.key,[s.a,s.b,s.width,s.rise,s.style,s.paint,s.light,s.curve,s.lift,s.kind,s.app,s.api.llm,s.api.kind],m=>spanMesh(m,s),{built:s});
-  for(const s of fix.shares||[])put(s.key,[s.a,s.b,s.width,s.curve,s.lift,s.share.files.length,city.name],m=>shareMesh(m,s),{built:s});
   for(const n of necks)put(n.key,[n.a,n.b,n.wide,n.edges,n.lead],m=>landMesh(m,n,world.islands[n.app+1].app>=0&&!n.avenue),{built:n});
   // An elevated line over each bridge whose calls push live updates.
   for(const s of fix.spans)if(s.api.load?.train)put('rail '+s.key,[s.a,s.b,s.width,s.curve,s.lift,s.ax,s.bx,coachesOf(s.api.load)],m=>railMesh(m,s,s.api.load,carWay(world,s)),{built:s});
@@ -353,8 +342,7 @@ function sceneMesh(lots,world,settings,put=null){
 }
 // The conceptual gateways, used when no API bridge is known: one on each shore,
 // or only the north one when interfaces are to the south.
-const callsOver=world=>[...world.spans.values()].some(s=>!s.share);
-const gatesOf=world=>callsOver(world)?[]:world.apps.length?[gate(world,-1)]:[gate(world),gate(world,-1)];
+const gatesOf=world=>world.spans.size?[]:world.apps.length?[gate(world,-1)]:[gate(world),gate(world,-1)];
 function gate(world,side=1){
   const isle=world.islands[0],x=(side<0?isle.plan.back:isle.plan.bridge).right,a=landfall(isle,x,side,-side);
   return {ax:x,a,side,b:side<0?mainland(world,{a,ax:x}):[a[0]+9,Math.max(a[1]+70,isle.box[3]+58)]}
