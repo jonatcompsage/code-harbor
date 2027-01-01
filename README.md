@@ -5,6 +5,7 @@ Code Harbor draws a folder of source code as a 3D city, in the style of New York
 - **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
 - **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
 - **Bridges are the API** between the server and each web app. Docker containers are ships in the port.
+- **The city is live.** Save a file and its building shakes and changes. You can also watch the whole project being built from nothing.
 - **Click a building** to read its source, compare saved edits and go back through its Git history.
 
 ![The built-in demo city](docs/demo-city.jpg)
@@ -38,6 +39,45 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 ```
 
 Open the `http://127.0.0.1:…` address it prints. Node.js opens it for you. Press Ctrl+C to stop.
+
+## Live, timelapse or snapshot
+
+| You want to | Add | What happens |
+| --- | --- | --- |
+| Watch the project as you work | nothing | The city follows the folder and changes as files are saved |
+| See how it was built | `--timelapse 5` | The city goes up from an empty island in 5 minutes, then follows your edits |
+| Look at it as it is now | `--snapshot` | The city is drawn once. Later edits are not shown |
+
+```sh
+node start.cjs "/path/to/your/project" --timelapse 5
+```
+
+With Docker, put the option after the folder:
+
+```sh
+docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor /project --timelapse 5
+```
+
+**What moves when a file is saved:**
+
+| Change | In the city |
+| --- | --- |
+| New file | A crane and scaffolding appear, and a building goes up |
+| Edited file | The building shakes and takes its new size |
+| Deleted file | The building sinks into the ground |
+| Much bigger project | The streets are laid out again, and the buildings move to their new lots |
+
+You can start with an empty folder. The first building goes up when you save the first file.
+
+**The timelapse:**
+
+- It takes up to 10 minutes. Parts of a minute work too, such as `--timelapse 0.5`. Without a number it takes 45 seconds to 4 minutes, depending on the size of the project.
+- It starts when you open the page. **Pause** holds it, and **Play again** starts it over.
+- Files appear in the order Git first saw them. Files of the same commit go up folder by folder, code first, then tests, then pages.
+- A building under a crane is a file that is still being written. Longer files go up in up to four steps.
+- It reads your real files and writes nothing. At the end the city is the same as the normal one.
+
+Boats and the cars on the bridges always move, unless your computer is set to reduce motion. Boats are scenery. A bridge has more cars when more lines of code call its API.
 
 ## Run it with Node.js
 
@@ -99,7 +139,7 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 
 ## More ways to run it
 
-These use Node.js. `--history` and `--max-files` work with Docker too.
+These use Node.js. `--history`, `--max-files`, `--timelapse` and `--snapshot` work with Docker too.
 
 If the project uses Git, add up to ten recent commits to the timeline.
 
@@ -120,10 +160,12 @@ To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absol
 | `--history 5` | Put up to 10 recent commits on the timeline |
 | `--max-files 1500` | Map more than the default 480 files, up to 3000 |
 | `--activity counts.json` | Show reported traffic and retired files |
+| `--timelapse 5` | Build the city from nothing in up to 10 minutes, then follow your edits |
+| `--snapshot` | Draw the city as it is now, and don't follow edits |
 | `--port 7070` | Use the same port every time, instead of a free one |
 | `--no-open` | Print the address without opening a browser |
 
-Keep the printed address private. Save a file in your editor and wait about five seconds: the Activity panel shows the change.
+Keep the printed address private. A saved file shows on the map in well under a second, or within two seconds with Docker. The Activity panel lists the changes. A timelapse leaves out `--history`.
 
 **Large repository?** Each snapshot holds 480 supported files by default, with a limit of 650,000 bytes per file and 18 MB total. When a project has more, the terminal prints the `--max-files` value that includes them. The total size limit grows with it. You can also point the command at a package or source directory such as `/work/store/packages/payments/src`. See Project for the skipped count. The reader only reads files and Git objects. It never runs the target application, builds or tests.
 
@@ -148,7 +190,8 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Follow requests | Enable Data, then select a building |
 | Inspect line coverage | Supply `lcov.info` and enable Test coverage |
 | See the previous shape | Enable Old outlines and move the time slider |
-| Pause scans | Project → Pause monitoring |
+| Pause live updates | Project → Pause monitoring |
+| Hold or replay a timelapse | Pause or Play again, at the top |
 | See a borough, a language, a service or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
 | Switch between New York and Gotham | City, at the top of the page |
@@ -266,11 +309,11 @@ Open `dist/index.html` in a modern browser to try the demo. Use Watch folder whe
 
 ## Verify or modify
 
-Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, and size that counts use as well as length are additions to that specification.
+Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, live updates, the timelapse, `--snapshot`, moving boats and cars, and size that counts use as well as length are additions to that specification.
 
 ## Troubleshooting
 
-- **No supported source files** — Choose a source folder directly. Common build and dependency directories are skipped when nested.
+- **The city is empty** — The folder has no supported source files yet. Save one, or choose a source folder directly. Common build and dependency directories are skipped when nested.
 - **Docker can't read the Git project** — Mount the top folder of the checkout. A linked Git worktree keeps its history in another folder, so use Node.js for it.
 - **No commits yet** — Omit `--history` until the checkout has a commit. Restart the command to load newer commits.
 - **Page shows Monitoring paused** — Confirm that the folder and optional JSON file are readable and your command is still running. Choose Resume monitoring. Restarting the launcher creates a new URL.

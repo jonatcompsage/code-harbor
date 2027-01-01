@@ -75,7 +75,13 @@ Source is decoded as UTF-8. Content containing a NUL byte is skipped. Filtering,
 4. A user viewing the latest frame follows new edits. Scrubbing backward keeps the chosen frame visible until it ages out. Live or Latest returns to the current frame.
 5. Changes compares source with the last available earlier text for that path using a bounded line alignment with a 48-line lookahead. It produces a readable local comparison. Use Git for canonical patches, rename detection and merge history.
 
-The browser schedules polling. Background tabs can throttle scans. Multiple saves between two scans can collapse into one change, including a delete-and-recreate cycle. Folder reads reuse unchanged source based on timestamps and byte size. A reload clears in-memory edits. Restart the launcher to refresh its initial Git history. No database or background daemon is required.
+**Live updates.** The local reader watches the folder with the system's file events, and scans every 5 seconds as well (1.5 seconds in a container, where file events are not reliable). It does so only while a page is open. Each change is pushed to the page on `events` as a server-sent event. It holds the revision it follows, the new revision, the changed files and the deleted paths. A page that has missed one gets `stale` and reads the whole `snapshot` once. Up to 24 pages can listen. `--snapshot` has no events and never scans again.
+
+**Timelapse.** `--timelapse` puts `playback.cjs` between the scanner and the page. It reads the folder again on every beat, and passes on a growing part of each file: the first 35% of the lines, then more in up to three further steps. Files are ordered by the first commit that has them, then code, tests and pages. It uses the same events as real edits, and writes nothing.
+
+**Drawing.** With WebGL the city is drawn in pieces, one for each lot, bridge, terminal and so on. A piece is drawn again only when the values that shape it change. One that only moves keeps its shape. Work is spread over several pictures, so the city keeps moving while it changes. Rising, shaking, sinking and moving are worked out on the graphics card. The plan is made again when the files outgrow it by 1.7 times or a new island is needed.
+
+A folder opened in the browser is polled. Background tabs can throttle scans. Multiple saves between two scans can collapse into one change, including a delete-and-recreate cycle. Folder reads reuse unchanged source based on timestamps and byte size. A reload clears in-memory edits. Restart the launcher to refresh its initial Git history. No database or background daemon is required.
 
 ### 6. Test coverage
 
@@ -150,10 +156,15 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `dist/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
 | `dist/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
 | `dist/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
-| `dist/app.js` | Camera, picking, inspector, search, timeline and polling |
+| `dist/app.js` | Camera, picking, inspector, search, timeline, live updates and polling |
+| `live.cjs` | Folder watching, changes between two scans, server-sent events |
+| `playback.cjs` | The order, the steps and the clock of a timelapse |
+| `dist/live.js` | The city in pieces, movements, cranes and dust |
+| `dist/traffic.js` | Courses of the boats and cars on the bridges |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
+| `live-test.cjs` | Live updates over HTTP, the timelapse and snapshot mode |
 | `scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
 
 Run `npm test` in the extracted directory. The suite uses Node built-ins, Git, a disposable fixture and a loopback port. No package downloads are required. The scene suite exercises a software renderer with a minimal DOM harness. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.

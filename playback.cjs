@@ -30,10 +30,14 @@ function inOrder(names, born) {
       folders.get(key).push(name);
     }
     const queues = [...folders].sort(([a, x], [b, y]) => a[0] - b[0] || deep(x[0]) - deep(y[0]) || (a < b ? -1 : 1))
-      .map(([, list]) => list.sort((a, b) => first(a) - first(b) || (a < b ? -1 : 1)));
-    while (queues.length) for (let i = 0; i < Math.min(3, queues.length);) {
-      out.push(queues[i].shift());
-      if (queues[i].length) i++; else queues.splice(i, 1);
+      .map(([kind, list]) => Object.assign(list.sort((a, b) => first(a) - first(b) || (a < b ? -1 : 1)), { kind: kind[0] }));
+    while (queues.length) {
+      // No crew starts on the tests while there is code to write.
+      const { kind } = queues[0];
+      for (let i = 0; i < 3 && queues[i]?.kind === kind;) {
+        out.push(queues[i].shift());
+        if (queues[i].length) i++; else queues.splice(i, 1);
+      }
     }
   }
   return out;

@@ -379,5 +379,33 @@ async function check() {
     setCity('nowhere');setCity('constructor');assert.equal(city,home);setCity(Object.keys(cities).find(k=>cities[k]===first))
   }`);
   console.log('PASS cities: same rules, same plan, and New York unchanged after a switch');
+  // The live city: the same picture in pieces, drawn again only where it changed.
+  run(`{
+    const words=m=>{const n=m.length/24,out=new Array(n);for(let i=0;i<n;i++)out[i]=Buffer.from(m.buffer,m.byteOffset+i*96,96).toString('latin1');return out.sort().join('')};
+    const whole=m=>{const all=[...m.pieces.values()],out=new Float32Array(all.reduce((n,p)=>n+p.buffer.length,0));let i=0;for(const p of all){out.set(p.buffer,i);i+=p.buffer.length}return out};
+    const keep=Mesh.baked;Mesh.baked=false;demo();gotoFrame(4);
+    const first=cityPieces(null,lots,grid,layerOptions());assert.equal(words(whole(first)),words(sceneMesh(lots,grid,layerOptions()).buffer));settleDown(first);
+    const same=cityPieces(first,lots,grid,layerOptions());assert.equal(same.drawn,0);
+    // A draft stops when its time is up, and goes on where it was.
+    const draft=new Map();let parts=0,done=null;while(!done){parts++;try{done=cityPieces(null,lots,grid,layerOptions(),draft,0)}catch(err){if(err!==later)throw err}}
+    assert(parts>5);assert.equal(words(whole(done)),words(whole(first)));
+    // One edit: its building shakes, nothing else does, and it comes to rest.
+    const path=lots.find(l=>l.file&&!l.stack&&l.code).path,files=new Map(active().files),f=files.get(path);
+    files.set(path,sourceFile(path,f.text+'\\n'+f.text));files.delete(lots.find(l=>l.file&&!l.stack&&l.code&&l.path!==path).path);
+    frames.push({...active(),files,web:undefined});index=frames.length-1;makeLots();
+    const next=cityPieces(first,lots,grid,layerOptions());assert(next.drawn>0&&next.drawn<next.pieces.size/3);
+    const now=performance.now();stir(first,next,now);
+    assert.deepEqual([...next.moves].filter(([,m])=>m.shake).map(([k])=>k.endsWith(path)),[true]);assert.equal([...next.moves].filter(([,m])=>m.sink).length,1);
+    assert(moveOn(next,now+300));assert(siteMesh(next,now+300).buffer.every(Number.isFinite));
+    for(let t=0;t<6000;t+=100)moveOn(next,now+t);assert.equal(next.moves.size+next.ghosts.size,0);assert(!moveOn(next,now+6000));
+    // Boats sail from place to place over water, and cars keep to the bridge.
+    const shores=grid.islands.map(i=>[...coasts(i.plan,-1),...coasts(i.plan,1).reverse()].map(p=>i.at(...p))),from=new Map([...next.harbor.fleet].map(([k,b])=>[k,[b.x,b.z]])),far=new Map();
+    for(let t=0;t<400;t+=.1){sailOn(next,t);for(const [k,b] of next.harbor.fleet){if(t%1<.1)assert(!shores.some(q=>inside([b.x,b.z],q)),k+' is on land');far.set(k,Math.max(far.get(k)||0,Math.hypot(b.x-from.get(k)[0],b.z-from.get(k)[1])))}}
+    assert([...far.values()].every(d=>d>40),'a boat stays where it is');
+    const s={...grid.islands[0].plan.bridge,key:'x',app:-1,width:6,callers:[['a',[1,2,3]]],ax:0,...gate(grid),lift:2,curve:3};
+    const cars=carsMesh(next,{spans:[s]},12,true);assert(cars.buffer.length>0&&cars.buffer.every(Number.isFinite));
+    Mesh.baked=keep;demo()
+  }`);
+  console.log('PASS live city: pieces, shaking, sinking, drafts, boats and cars');
 }
 check().catch(error => { console.error(error); process.exitCode = 1; });
