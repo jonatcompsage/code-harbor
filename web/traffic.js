@@ -28,9 +28,9 @@ function seaMap(world){
     }
   }
   // Nothing sails through a bridge, a landing, a terminal or the models' island.
-  for(const s of world.spans.values())if(s.a&&s.b)along([s.a,s.b],11,0);
+  for(const line of crossings(world))along(line,11,0);
   for(const d of world.docks.values())if(d.a)along([d.a,[d.a[0]+d.out[0]*30,d.a[1]+d.out[1]*30]],11,0);
-  if(!world.spans.size){const g=gate(world);along([g.a,g.b],11,0)}
+  if(!world.spans.size&&!world.apps.length){const g=gate(world);along([g.a,g.b],11,0)}
   const beds=[...world.beds?.values()||[]],used=beds.filter(b=>b.bridged),[tx,tz]=home.at(home.plan.maxX,0),isle=used.length?[tx+44,tz-62]:[tx+30,tz+46];
   for(const b of used)along([b.a,[b.x,b.z]],14,0);
   for(const b of beds)along([bedSpot(b,b.length*.28,0),bedSpot(b,b.length*.72,0)],Math.max(b.deep,b.length*.3)*1.12+7,0);
@@ -100,7 +100,7 @@ function pointOn(way,d){
 // look for a new way when the water around them has changed.
 function launch(scene){
   const {harbor,grid:world}=scene,fleet=harbor.fleet??=new Map();
-  const sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),[...world.spans.values()].map(s=>[s.a,s.b]),[...(world.ports||new Map()).values()].map(p=>[p.x,p.z,p.anchors?.length]),world.docks.size,[...world.beds?.values()||[]].map(b=>[b.x,b.z,b.length,b.bridged])]);
+  const sign=JSON.stringify([world.islands.map(i=>[i.plan.mark,i.plan.blocks.length,i.dx,i.dz]),crossings(world),[...(world.ports||new Map()).values()].map(p=>[p.x,p.z,p.anchors?.length]),world.docks.size,[...world.beds?.values()||[]].map(b=>[b.x,b.z,b.length,b.bridged])]);
   if(harbor.sign!==sign){harbor.sign=sign;harbor.map=null;for(const b of fleet.values())b.way=null}
   for(const key of fleet.keys())if(!scene.pieces.has(key))fleet.delete(key);
   if(!fleet.size)harbor.map=seaMap(world);
@@ -192,9 +192,9 @@ function rideOf(kind,seed){
 }
 // Each shape is built once, then copied to where it is needed.
 function shapeOf(name,tint,lit,far=false){
-  const id=name+tint+(lit?'n':'d')+(far?'f':'')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
+  const coach=city.carriage&&rides[name].kind==='car'&&name!=='scooter',id=(coach?'coach':name)+tint+(lit?'n':'d')+(far?'f':'')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
   const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name],tall={car:.95,van:1.3,bus:1.5,truck:1.9,trailer:2}[rides[name].kind];
-  if(far)m.box(0,.2,0,long,tall,wide,name==='bus'?0xe9ebea:tint);else draw(m,tint,lit);
+  if(far)m.box(0,.2,0,long,tall,wide,name==='bus'?0xe9ebea:tint);else if(coach)city.carriage(m,0,0,tint);else draw(m,tint,lit);
   if(lit)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
   raw=m.raw.slice(0,m.n);if(models.size>400)models.clear();models.set(id,raw);return raw
 }

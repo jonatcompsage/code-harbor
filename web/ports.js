@@ -51,11 +51,11 @@ function placePorts(world,list){
   // Points on the coast, on the map and on the straight plan.
   const ring=isle=>dense([...coasts(isle.plan,-1),...coasts(isle.plan,1).reverse()],9).map(p=>Object.assign([...isle.at(...p)],{land:p}));
   const rings=world.islands.map(ring),shore=rings[0],[tx,tz]=main.at(main.plan.maxX,0);
-  const lines=[...world.spans.values()].map(s=>[s.a,s.b,8]);
+  const lines=crossings(world).map(([a,b])=>[a,b,8]);
   for(const d of world.docks.values())lines.push([d.a,[d.a[0]+d.out[0]*28,d.a[1]+d.out[1]*28],5]);
   const beds=[...world.beds?.values()||[]],joined=beds.some(b=>b.bridged);
   for(const b of beds)if(b.bridged)lines.push([b.a,[b.x,b.z],16]);
-  if(!world.spans.size){const g=gate(world);lines.push([g.a,g.b,8])}
+  if(!world.spans.size&&!world.apps.length){const g=gate(world);lines.push([g.a,g.b,8])}
   const spots=[[tx+(joined?44:30),tz+(joined?-62:46),13],[tx+16,tz+(joined?58:26),7],[tx+(joined?70:62),tz+(joined?92:-22),7],...[...world.ports.values()].flatMap(p=>[[p.x,p.z,p.R],...(p.anchors||[]).map(a=>[a.x,a.z,a.l*.6+3])])];
   const [x1,x2,z1,z2]=main.box,low=z1-46,high=world.apps.length?z2+channel*2.6:z2+30;
   const clearAt=(p,R)=>{

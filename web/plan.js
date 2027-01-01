@@ -226,8 +226,11 @@ function shoreline(coast,x){
 // A world is one or more islands. The server keeps the main island. Each user
 // interface gets its own, and the model provider sits off the harbor end.
 const channel=104;
+// Without an API only Xcode targets part from the main island. They come first.
+const islandsOf=links=>links?.apis.length?links.apps:links?.apps.filter(a=>a.target)||[];
+const islandFinder=(links,apps)=>p=>{const at=apps.length?links.home(p):-1;return at<apps.length?at:-1};
 function cityPlan(paths,files,links=null){
-  const apps=links?.apis.length?links.apps:[],web=links||connect(files),start=p=>apps.length?links.home(p):-1;
+  const apps=islandsOf(links),web=links||connect(files),start=islandFinder(links,apps);
   const pages=paths.filter(isPage),code=paths.filter(p=>!isPage(p));
   const support=links?.apis.length?supportOf(code,files,links):new Set(),off=p=>support.has(p.split('/')[0])&&p.includes('/');
   const shelf=support.size?apps.length:-1,stacks=[];
@@ -237,9 +240,9 @@ function cityPlan(paths,files,links=null){
   for(const s of stackUp(pages.filter(p=>!bare.includes(start(p))),files))stacks.push({...s,app:shelf});
   const world={apps,support,stacks,start,home:p=>{
     const at=stacks.find(s=>s.token===p||s.files.includes(p));if(at)return at.app;
-    const app=start(p);return app<0&&off(p)?apps.length:app
-  },islands:[],spans:new Map(),docks:new Map(),plots:new Map(),
-    solo:!links||!(links.apis.length||links.llms.length),name:''};
+    const app=world.start(p);return app<0&&off(p)?apps.length:app
+  },islands:[],spans:new Map(),ties:new Map(),docks:new Map(),plots:new Map(),
+    solo:!links||!(links.apis.length||links.llms.length||apps.length),name:''};
   weigh(world,files,web);
   for(let app=-1;app<apps.length+(support.size?1:0);app++){
     const side=app===apps.length,label=side?'docs and tools':app<0?'':apps[app].name,here=stacks.filter(s=>s.app===app);
@@ -252,7 +255,7 @@ function cityPlan(paths,files,links=null){
   if(apps.length){
     // Name the main island after a folder only when it holds nothing else.
     const tops=new Set([...world.islands[0].plan.address.keys()].filter(p=>!world.islands[0].copies.has(p)&&!p.startsWith('html:')).map(p=>p.includes('/')?p.split('/')[0]:''));
-    world.islands[0].name=tops.size===1&&[...tops][0]||(tops.size<4&&!tops.has('')?[...tops].join(' and '):'')
+    world.islands[0].name=links.main||(tops.size===1&&[...tops][0]||(tops.size<4&&!tops.has('')?[...tops].join(' and '):''))
   }
   setLimits(world,files);settle(world);if(!world.solo)linkUp(world,links);seatProviders(world,links);settle(world);
   return world
@@ -272,6 +275,9 @@ function supportOf(paths,files,web){
 }
 // New files take free lots on the island they belong to.
 function growCity(world,paths,links){
+  // A target can gain files while its island stays.
+  const apps=islandsOf(links);
+  if(world.apps.some(a=>a.target)&&apps.length===world.apps.length&&apps.every((a,i)=>a.name===world.apps[i].name)){world.apps=apps;world.start=islandFinder(links,apps)}
   const held=new Set(world.stacks.flatMap(s=>s.files));for(const p of paths)if(isPage(p)&&!held.has(p))joinStack(world,p);
   const all=[...paths.filter(p=>!isPage(p)),...world.stacks.map(s=>s.token)];
   for(const isle of world.islands)assignLots(isle.plan,all.filter(p=>world.home(p)===isle.app));
@@ -303,6 +309,7 @@ function settle(world){
   }
   const box=[...world.islands.map(o=>o.box),...[...world.beds?.values()||[]].map(bedBox)];
   for(const p of world.ports?.values()||[])box.push([p.x-p.R,p.x+p.R,p.z-p.R,p.z+p.R]);
+  for(const t of world.ties?.values()||[])for(const p of tieLine(t))box.push([p[0]-4,p[0]+4,p[1]-4,p[1]+4]);
   world.minX=Math.min(...box.map(b=>b[0]));world.maxX=Math.max(...box.map(b=>b[1]));
   world.minZ=Math.min(...box.map(b=>b[2]));world.maxZ=Math.max(...box.map(b=>b[3]));
   world.span=world.maxX-world.minX;world.middle=(world.minX+world.maxX)/2;world.depth=(world.maxZ-world.minZ)/2
@@ -331,6 +338,66 @@ function seat(wants,streets){
   const out=[];for(let i=n-1;i>=0;i--){out[i]=k;k=from[i][k]}
   return out
 }
+// Two target islands that share files are joined without crossing the main island.
+// Neighbors are joined end to end. Others get a bridge that swings round behind the
+// islands in between.
+const tieLine=t=>t.a&&t.b?spanLine(t,Math.abs(t.curve||0)>8?18:1):[];
+const crossings=world=>[...[...world.spans.values()].filter(s=>s.a&&s.b).map(s=>[s.a,s.b]),...[...world.ties?.values()||[]].flatMap(t=>tieLine(t).slice(1).map((p,i)=>[tieLine(t)[i],p]))];
+function tieUp(world,links){
+  let fresh=false;
+  for(const s of links.shares||[]){
+    if(s.a<0){if(!world.spans.has(s.key)){world.spans.set(s.key,{key:s.key,api:'',share:true,app:s.b});fresh=true}}
+    else if(!world.ties.has(s.key)){world.ties.set(s.key,{key:s.key,share:true,from:s.a,app:s.b});fresh=true}
+  }
+  return fresh
+}
+function seatTies(world){
+  const ties=[...world.ties.values()].sort((a,b)=>a.app-a.from-b.app+b.from||a.from-b.from||a.app-b.app),used=new Set(),done=[];
+  const rings=new Map(world.islands.map(isle=>[isle,dense([...coasts(isle.plan,-1),...coasts(isle.plan,1).reverse()].map(p=>isle.at(...p)),6)]));
+  const ports=[...world.ports?.values()||[]],beds=[...world.beds?.values()||[]];
+  // Those from the main island have a place already. One that would cut a corner of an
+  // island moves to other streets, or bends.
+  const shared=[...world.spans.values()].filter(s=>s.share&&s.a&&s.b),taken=new Set([...world.spans.values()].flatMap(s=>['-1:'+s.ax,s.app+':'+s.bx]));
+  for(const s of world.spans.values())if(!s.share&&s.a&&s.b)done.push(spanLine(s,12));
+  for(const t of [...shared,...ties]){
+    const A=world.islands[(t.from??-1)+1],B=world.islands[t.app+1];
+    // Over water all the way, and away from everything else that stands there.
+    const clear=(line,strict)=>{
+      const L=line.length-1;
+      for(let i=0;i<=L;i++){
+        const p=line[i],near=Math.min(Math.hypot(p[0]-line[0][0],p[1]-line[0][1]),Math.hypot(p[0]-line[L][0],p[1]-line[L][1]));
+        for(const [isle,ring] of rings){const own=isle===A||isle===B;if(own&&near<14)continue;if(inside(p,ring)||!own&&ring.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<13))return false}
+        if(ports.some(o=>Math.hypot(o.x-p[0],o.z-p[1])<o.R+8)||beds.some(b=>bedGap(b,p)<12))return false;
+        if(strict&&near>8&&done.some(l=>l.some((q,j)=>j&&toLine(p,l[j-1],q)<13)))return false
+      }
+      return true
+    };
+    if(t.from===undefined){
+      if(!clear(spanLine(t,24),true)){
+        const free=(isle,own)=>heads(isle,1).filter(x=>x===own||!taken.has(isle.app+':'+x)).sort((p,q)=>Math.abs(p-own)-Math.abs(q-own)).slice(0,9),ways=[];
+        for(const [i,ax] of free(A,t.ax).entries())for(const [j,bx] of free(B,t.bx).entries())for(const curve of [0,8,-8,18,-18,30,-30])ways.push([i+j+Math.abs(curve)/8,ax,bx,curve]);
+        ways.sort((p,q)=>p[0]-q[0]);
+        search:for(const strict of [true,false])for(const [,ax,bx,curve] of ways){
+          const way={a:landfall(A,ax,1,-1),b:landfall(B,bx,-1,1),ax,bx,curve};
+          if(clear(spanLine(way,24),strict)){Object.assign(t,way);taken.add('-1:'+ax);taken.add(t.app+':'+bx);break search}
+        }
+      }
+      done.push(spanLine(t,24));continue
+    }
+    const ends=[[A.plan.maxX,0],[B.plan.minX+2,0]],near={a:A.at(...ends[0]),b:B.at(...ends[1]),curve:0};
+    let best=t.app===t.from+1&&clear(spanLine(near,24),true)?{...near,tip:true}:null;
+    if(!best){
+      const free=(isle,east)=>{const all=heads(isle,1).filter(x=>!used.has(isle.app+':'+x));return (east?all.reverse():all).slice(0,4)};
+      search:for(const strict of [true,false])for(let curve=24;curve<=900;curve+=12)for(const ax of free(A,true))for(const bx of free(B,false)){
+        const way={a:landfall(A,ax,1,-1),b:landfall(B,bx,1,-1),curve,ax,bx};
+        if(clear(spanLine(way,48),strict)){best=way;break search}
+      }
+    }
+    for(const k of ['a','b','ax','bx','tip','curve'])delete t[k];
+    if(!best)continue;
+    Object.assign(t,best);done.push(spanLine(t,24));if(!t.tip){used.add(A.app+':'+t.ax);used.add(B.app+':'+t.bx)}
+  }
+}
 // Every position is settled once per API, so bridges hold still on the timeline.
 function linkUp(world,links,growing=false){
   const main=world.islands[0];
@@ -349,6 +416,7 @@ function linkUp(world,links,growing=false){
     if(called&&world.docks.delete(api.key))fresh=true;
     if(!called&&!from.size&&!world.docks.has(api.key)){world.docks.set(api.key,{key:api.key,api:api.key});fresh=true}
   }
+  if(tieUp(world,links))fresh=true;
   if(!fresh&&!growing)return;
   const apis=new Map(links.apis.map(a=>[a.key,a]));
   // The middle of the files an API is served from, or called from.
@@ -358,6 +426,10 @@ function linkUp(world,links,growing=false){
   };
   const spans=[...world.spans.values()];
   for(const s of spans){
+    if(s.share){
+      const paths=links.shares?.find(o=>o.key===s.key)?.files.map(f=>[f.path,1]);if(!paths){s.near??=0;s.far??=0;continue}
+      s.near=middle(main,paths);s.far=middle(world.islands[s.app+1],paths);continue
+    }
     const api=apis.get(s.api);if(!api){s.near??=0;s.far??=0;continue}
     s.near=middle(main,api.servers);s.far=s.app<0?s.near:middle(world.islands[s.app+1],[...api.callers].filter(([p])=>world.start(p)===s.app).map(([p,l])=>[p,l.length]))
   }
@@ -389,7 +461,7 @@ function linkUp(world,links,growing=false){
   if(docks.length)seat(docks.map(d=>d.near),north.map(p=>p[0])).forEach((k,i)=>{
     const x=piers[k],d=docks[i],a=heading(main.plan,x,shoreline(coasts(main.plan,-1),x));d.ax=x;d.a=north[k];d.out=[Math.sin(a),-Math.cos(a)]
   });
-  settle(world)
+  seatTies(world);settle(world)
 }
 // What to draw for one snapshot. Endpoint count sets a bridge's width, the
 // layers of code behind it set its height, and what it does sets its type.
@@ -405,7 +477,7 @@ const paintOf=(s,kind,big)=>{const all=city.bridges.paint[styleOf(s,kind,big)];r
 // follow a steadier one, which moves only after a real change.
 const lowOf=world=>world.steady??world.low;
 function fixtures(world,links){
-  const out={spans:[],docks:[],models:[],trunk:null,trunks:[],beds:[]};
+  const out={spans:[],docks:[],models:[],trunk:null,trunks:[],beds:[],shares:[]};
   if(world.solo||!links)return out;
   const apis=new Map(links.apis.map(a=>[a.key,a]));
   const size=api=>({api,width:spanWidth(api.endpoints.length),rise:(9+2.5*Math.min(9,api.depth))*clamp(lowOf(world)*1.45/31.5,.6,1),kind:api.kind});
@@ -418,6 +490,12 @@ function fixtures(world,links){
     // Room for the trains under the towers.
     if(api.load?.train)form.rise=Math.max(form.rise,railRoom);
     out.spans.push({...s,...form,callers,style,paint:paintOf(s,api.kind,big),light:city.bridges.lights[s.shade%city.bridges.lights.length],lift:.9+form.rise*(deckLift[style]??.1)})
+  }
+  // A bridge for shared files widens with their number.
+  for(const share of links.shares||[]){
+    const s=(share.a<0?world.spans:world.ties)?.get(share.key);if(!s?.a||!s.b)continue;
+    const names=[share.a,share.b].map(i=>world.islands[i+1].name||'the main island');
+    out.shares.push({...s,share,names,name:names.join(' and '),width:clamp(2.2+.6*Math.sqrt(share.files.length),2.8,6.4),rise:5,lift:2.4})
   }
   for(const d of world.docks.values()){
     const api=apis.get(d.api);

@@ -97,7 +97,7 @@ async function play(down){
     const now=performance.now(),mine=film,next=film.step(Math.min(1000,now-last));last=now;
     if(!next)return;
     // The analysis and the new lots each get a picture of their own.
-    next.web=connect(next.files);
+    next.web=connect(next.files,undefined,next.manifests);
     requestAnimationFrame(()=>setTimeout(()=>{if(film===mine&&film.batch().files===next.files){building=film.about();applyBatch(next,true);showFilm()}}))
   },filmBeat)
 }

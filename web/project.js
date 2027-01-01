@@ -29,8 +29,9 @@ function coverageOf(f){
 const skipFolder=n=>n.startsWith('.')||/^(node_modules|dist|vendor|build|target|out|venv|__pycache__|bower_components|Pods|bin|obj|cache|generated|third_party)$/i.test(n);
 const allowedSource=n=>!n.startsWith('.')&&!/\.min\./i.test(n)&&/\.(?:[cm]?[jt]sx?|py|rs|go|java|c|cc|cpp|cs|h|hpp|rb|php|kt|kts|swift|scala|lua|exs?|dart|html?|s?css|vue|svelte|sql|sh|r|pl|gd|m|mm|clj|fs|zig|astro)$/i.test(n);
 // Files that name the packages a project uses. Lock files are left out: they
-// repeat these names with thousands of others behind them.
-const isManifest=n=>/^(?:package\.json|pyproject\.toml|requirements(?:[-_.][\w.-]+)?\.txt|setup\.cfg|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(?:\.kts)?|[\w.-]+\.csproj)$/.test(n);
+// repeat these names with thousands of others behind them. An Xcode project says
+// which target each file belongs to.
+const isManifest=n=>/^(?:package\.json|pyproject\.toml|requirements(?:[-_.][\w.-]+)?\.txt|setup\.cfg|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(?:\.kts)?|[\w.-]+\.csproj|project\.pbxproj)$/.test(n);
 const mostManifests=200;
 // Whether a path, as Git writes it, belongs on the map or says something about it.
 function wanted(name){
@@ -108,6 +109,7 @@ async function readBatch(entries,previous,limits=snapshotLimits,{width=1,note}={
     const f=await next(i);
     if(!f)continue;
     if(isCompose(nameOf(path))){if(f.size<=200000)compose.push(...readCompose(path,await f.text()||''));continue}
+    if(lists.has(path)&&isXcode(path)){if(f.size<=12e6){const found=xcodeTargets(path,await f.text()||'',p=>allowedSource(nameOf(p)));if(found.length)manifests.push([path,JSON.stringify(found)])}continue}
     // A package address can hold a password. It stays behind.
     if(lists.has(path)&&f.size<=200000){const text=await f.text();if(text)manifests.push([path,text.replace(/:\/\/[^\s/@"']+@/g,'://')])}
     if(full)continue;
@@ -155,5 +157,6 @@ function diffLines(before,after){
 // The command-line reader shares the browser's filters and limits.
 if (typeof module !== 'undefined' && module.exports) {
   if (typeof isCompose === 'undefined') Object.assign(globalThis, require('./services.js'));
+  if (typeof isXcode === 'undefined') Object.assign(globalThis, require('./xcode.js'));
   module.exports = { skipFolder, allowedSource, isManifest, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch, sourceFile, coverageOf, changesAt, statusAt };
 }

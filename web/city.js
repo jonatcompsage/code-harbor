@@ -5,7 +5,7 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 const norm=a=>mul(a,1/(Math.hypot(...a)||1)),clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
 function rgb(col,k=1){return [col>>16,(col>>8)&255,col&255].map(v=>Math.round(Math.min(255,v*k)))}
 // Surface kinds. The first six after plain are window patterns, drawn per pixel.
-const MAT={plain:0,punched:1,piers:2,curtain:3,bronze:4,ribbon:5,loft:6,roof:7,water:8,glow:9,leaf:10,paving:11,foam:12,sign:13,lamp:14,shimmer:15};// signs keep their color at night, lamps light up and shimmer is their light on water
+const MAT={plain:0,punched:1,piers:2,curtain:3,bronze:4,ribbon:5,loft:6,roof:7,water:8,glow:9,leaf:10,paving:11,foam:12,sign:13,lamp:14,shimmer:15,screen:73};// signs keep their color at night, lamps light up, shimmer is their light on water and screen is a moving picture
 const STRIDE=8;// x y z, red with the surface kind above it, green, blue, and a position on the wall
 class Mesh{
   // Without WebGL there is no light, so shading is painted into the colors.
@@ -62,11 +62,17 @@ vec3 posed(vec3 p){
 }`;
 const vertexSource=`#version 300 es
 precision highp float;
-in vec3 position,color;in vec2 cell;
-uniform vec3 eye,rightAxis,upAxis,back;uniform vec4 lens;uniform float near;
+in vec3 position,color;in vec2 cell;in vec4 hub;in vec3 arm;
+uniform vec3 eye,rightAxis,upAxis,back;uniform vec4 lens;uniform float near,clock;
 out vec3 world;out vec2 grid;flat out vec3 tint;flat out float kind;out float dist;${poseSource}
 void main(){
-  vec3 at=posed(position),rel=at-eye;float d=-dot(rel,back);
+  vec3 place=position;
+  if(hub.w!=0.){
+    // A wheel turns around its hub, whatever way its building faces.
+    vec3 r=position-hub.xyz,A=vec3(arm.x,0.,arm.y),B=vec3(0.,arm.z,0.);float a=dot(r,A)/dot(A,A),b=r.y/arm.z,c=cos(hub.w*clock),s=sin(hub.w*clock);
+    place+=A*(a*c-b*s-a)+B*(a*s+b*c-b);
+  }
+  vec3 at=posed(place),rel=at-eye;float d=-dot(rel,back);
   gl_Position=vec4(dot(rightAxis,rel)*lens.x+d*lens.z,dot(upAxis,rel)*lens.y+d*lens.w,1.00002*d-2.*near,d);
   kind=floor(color.r/256.+.0005);tint=pow(vec3(color.r-kind*256.,color.gb)/255.,vec3(2.2));
   world=at;grid=cell;dist=d;
@@ -89,7 +95,7 @@ vec3 film(vec3 c){c*=.86;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,.93);c=(c*(2.51*c
 const surfaceSource=`#version 300 es
 precision highp float;precision highp sampler2DShadow;
 in vec3 world;in vec2 grid;flat in vec3 tint;flat in float kind;in float dist;out vec4 pixel;
-uniform vec3 eye,skyFill,groundFill,deep,arch;uniform float range,clock,wash;uniform mat4 lightView;uniform sampler2DShadow shade;
+uniform vec3 eye,skyFill,groundFill,deep,arch,hood,rooms,rooms2,gleam;uniform float range,clock,wash;uniform mat4 lightView;uniform sampler2DShadow shade;
 ${skySource}
 float sunlit(vec3 n){
   vec3 s=(lightView*vec4(world+n*.45,1.)).xyz*.5+.5;
@@ -116,9 +122,100 @@ vec4 inAir(int s){
 // A pointed arch: how much of a cell lies under it, by height above the spring.
 float under(float x,float half_,float y,float spring,float top,float w){float u=abs(x)/half_;return 1.-smoothstep(-w,w,y-spring-(top-spring)*sqrt(max(0.,4.-(1.+u)*(1.+u)))/1.732);}
 float slot(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)-smoothstep(b-w,b+w,x);}
+// The picture on the great display: an invented face, drawn from curves. p runs
+// from -1 to 1 across the face and e is how soft an edge has to be.
+float within(float d,float e){return smoothstep(e,-e,d);}
+float oval(vec2 p,vec2 r){return (length(p/r)-1.)*min(r.x,r.y);}
+vec3 portrait(vec2 p,float t,float e){
+  float blink=max(smoothstep(.16,.0,abs(mod(t,4.7)-3.9)),smoothstep(.13,.0,abs(mod(t,11.3)-7.1))),smile=.5+.5*sin(t*.55-1.2),look=.022*sin(t*.43)+.014*sin(t*1.1);
+  float ax=abs(p.x),side=sign(p.x);
+  vec3 c=mix(vec3(.01,.05,.085),vec3(.05,.012,.07),smoothstep(-1.2,1.2,p.y+p.x*.5));
+  c+=vec3(.0,.16,.2)*exp(-3.*abs(length(p-vec2(0.,.2))-1.02))*.6;
+  // Hair behind, a neck and shoulders, and then the face.
+  float hair=min(oval(p-vec2(0.,.3),vec2(.83,.86)),max(ax-.8-.05*sin(p.y*5.),max(-.86-p.y-.25*ax,p.y-.35)));
+  float strand=.5+.5*sin(p.x*46.+sin(p.y*3.)*3.);
+  c=mix(c,vec3(.012,.014,.035)+vec3(.05,.1,.16)*pow(max(0.,1.-abs(p.y-.78+p.x*.16)*4.),2.)*(.5+.5*strand)+vec3(.02,.008,.03)*strand,within(hair,e));
+  float body=max(oval(p-vec2(0.,-1.95),vec2(1.08,.78)),-9.);
+  c=mix(c,vec3(.16,.02,.08)+vec3(.3,.03,.14)*smoothstep(.5,-.7,p.x),within(body,e));
+  c=mix(c,vec3(.34,.19,.22)*(.55+.6*smoothstep(.25,-.25,p.x)),within(max(ax-.235-.12*smoothstep(-1.,-1.35,p.y),max(p.y+.5,-1.3-p.y)),e));
+  vec2 f=vec2(p.x/(.6*(1.+.2*clamp(p.y,-1.,.45))),(p.y-.02)/.91);float r=dot(f,f);
+  float bulge=sqrt(max(0.,1.-r)),key=clamp(.26+.6*bulge-.74*f.x+.1*f.y,0.,1.);
+  // The nose throws the far cheek into shade.
+  key*=1.-.42*smoothstep(0.,.05,p.x-.015-.05*smoothstep(.2,-.2,p.y))*smoothstep(.2,.03,p.x)*smoothstep(-.29,-.2,p.y)*smoothstep(.34,.1,p.y);
+  key*=1.-.3*exp(-pow((ax-.27)/.17,2.)-pow((p.y-.2)/.1,2.));
+  vec3 skin=mix(vec3(.05,.028,.075),vec3(.62,.36,.4),smoothstep(.08,.62,key));skin=mix(skin,vec3(.98,.8,.84),smoothstep(.55,1.,key));
+  skin+=vec3(.0,.14,.19)*smoothstep(.55,1.,f.x)*(1.-bulge);
+  skin+=vec3(.25,.03,.09)*exp(-pow((ax-.36)/.15,2.)-pow((p.y+.14)/.13,2.))*key;
+  skin+=vec3(.3)*exp(-pow((p.x+.018)/.022,2.))*slot(p.y,-.15,.2,.08)*key;
+  skin*=1.-.75*exp(-pow((ax-.062)/.03,2.)-pow((p.y+.262)/.016,2.));
+  skin*=1.-.35*exp(-pow(p.x/.1,2.)-pow((p.y+.69)/.03,2.));
+  // Brows, eyes and lips.
+  float u=(ax-.275)/.175,arch=.355+.045*(1.-u*u)+.02*u;
+  skin=mix(skin,vec3(.02,.014,.03),within(max(abs(p.y-arch)-.02*(1.-.55*smoothstep(-.6,1.1,u)),abs(u)-1.05),e)*.9);
+  float w=clamp(1.-u*u,0.,1.),lift=.022*u,top=.16+lift+mix(.082,-.03,blink)*pow(w,.7),low=.16+lift-.046*w;
+  skin=mix(skin,mix(vec3(.5,.06,.3),vec3(.06,.35,.42),smoothstep(-.3,1.,u)),.62*slot(p.y,top,.165+lift+.125*w,.02)*step(abs(u),1.));
+  float open=within(max(max(p.y-top,low-p.y),abs(u)-1.),e*.7);
+  vec2 iris=vec2(p.x-side*.275-look,p.y-.172);float q=length(iris);
+  vec3 ball=vec3(.78,.84,.9)*(.5+.5*smoothstep(0.,.07,top-p.y))*(.45+.6*key);
+  ball=mix(ball,mix(vec3(.02,.5,.62),vec3(.01,.1,.2),smoothstep(.02,.066,q)),within(q-.066,e*.7));ball=mix(ball,vec3(.004),within(q-.028,e*.7));
+  ball+=vec3(1.3)*within(length(iris-vec2(-.022,.026))-.014,e*.6);
+  skin=mix(skin,ball,open);
+  skin=mix(skin,vec3(.008,.006,.014),within(max(abs(p.y-top-.006)-.013-.01*max(u,0.),max(-1.-u,u-1.18)),e*.8));
+  float v=p.x/(.2+.022*smile),m=clamp(1.-v*v,0.,1.),line=-.475+.05*smile*v*v;
+  float up=line+.062*pow(m,.8)-.022*exp(-v*v*60.),dn=line-.088*pow(m,.65);
+  vec3 lip=vec3(.62,.012,.07)*(.35+.9*key);lip+=vec3(.75,.3,.4)*exp(-pow((p.y-line+.042)/.016,2.)-pow((v+.15)/.4,2.))*key;
+  lip*=1.-.8*exp(-pow((p.y-line)/.01,2.));
+  skin=mix(skin,lip,within(max(max(p.y-up,dn-p.y),abs(v)-1.),e));
+  c=mix(c,skin,within((sqrt(r)-1.)*.6,e));
+  // A fringe, and two bright earrings.
+  float fringe=.56+.05*cos(p.x*4.)-.24*smoothstep(.36,.62,ax);
+  c=mix(c,vec3(.014,.016,.04)+vec3(.06,.12,.19)*exp(-pow((p.y-.78+p.x*.1)/.07,2.))*(.4+.6*strand),within(max(fringe-p.y,hair),e));
+  float ring=abs(length(p-vec2(side*.63,-.36+.01*sin(t*1.3+side)))-.085)-.014;
+  return c+vec3(.1,1.,1.2)*(within(ring,e)+.35*exp(-max(ring,0.)*26.));
+}
+// Marks like writing. Each cell has its own, made of a few bars, and says nothing.
+float marks(vec2 p,float seed,float e){
+  vec2 id=floor(p),f=fract(p)*1.3-.15;float h=hash(id+seed),on=0.;
+  for(int i=0;i<3;i++){float a=fract(h*(7.3+float(i)*5.1)),b=fract(h*(3.7+float(i)*9.7));
+    if(a>.25)on=max(on,slot(f.y,.12+.34*float(i),.22+.34*float(i),e)*slot(f.x,.1,.55+.4*b,e));
+    if(b>.35)on=max(on,slot(f.x,.1+.35*float(i),.21+.35*float(i),e)*slot(f.y,.1+.3*a,.92,e));}
+  return on*step(0.,f.x)*step(f.x,1.)*step(0.,f.y)*step(f.y,1.);
+}
+vec3 billboard(vec2 p){
+  const float lines=34.;
+  float fw=max(fwidth(p.x),fwidth(p.y)),far=smoothstep(.3,.85,fw*lines),t=clock;
+  // Up close the picture breaks into rows of lights.
+  vec2 s=mix((floor(p*lines)+.5)/lines,p,max(far,.35)),dots=fract(p*lines)-.5;
+  float e=max(fw,.011),show=mod(t,30.),wipe=1.;int scene=show<12.?0:show<18.?1:show<23.?2:3;
+  float since=show-(scene==0?0.:scene==1?12.:scene==2?18.:23.);
+  // Slats turn from the top down to change the picture.
+  if(t>1.)wipe=smoothstep(0.,.12,since*1.5-(1.7-s.y)*.28-fract(s.y*5.)*.12);
+  vec3 c;
+  if(scene==0)c=portrait((s-vec2(.03*sin(t*.2),.02))*(.98-.03*sin(t*.31))+vec2(0.,-.16),t,e);
+  else if(scene==1)c=portrait((s-vec2(0.,-.05))*(.6-.012*since)+vec2(-.05+.012*since,.17),t,e*.5);
+  else if(scene==3)c=portrait((s-vec2(0.,.05))*(.4+.012*since)+vec2(-.02,-.42),t,e*.45);
+  else{
+    vec2 g=vec2(s.x*2.,s.y*2.+t*.9*(mod(floor(s.x*2.),2.)*2.-1.));
+    float a=marks(g,3.,e*2.),b=marks(vec2(s.x*1.,s.y)+vec2(0.,floor(t*1.5)*3.),9.,e);
+    c=mix(vec3(.3,.01,.14),vec3(.05,.01,.16),.5+.5*s.y/1.7)+vec3(.05,.7,.9)*a*.55+vec3(1.3,.5,.9)*b*slot(s.y,-1.,1.,.02);
+  }
+  // A column of marks runs beside the face.
+  if(scene==0){float a=marks(vec2((s.x-.7)*4.,s.y*4.-floor(t*1.6)),5.,e*4.)*step(.7,s.x)*step(s.x,.95)*slot(s.y,-1.5,1.5,.01);c=c*(1.-.6*step(.68,s.x)*step(s.x,.97))+vec3(1.3,.12,.62)*a;}
+  c*=wipe;
+  float glow=mix(1.75*exp(-pow(dots.y*2.7,2.))*(.72+.5*exp(-dots.x*dots.x*9.)),1.,far);
+  c=c*glow*1.25+vec3(.006,.01,.016);
+  // Seams between the panels, and a slow band of brightness.
+  vec2 seam=abs(fract(p*vec2(2.,1.47)+.5)-.5)/vec2(2.,1.47);
+  c*=1.-.5*within(min(seam.x,seam.y)-.006,max(fw,.004));
+  c*=.93+.1*sin(p.y*2.2-t*1.7)+.03*sin(t*23.)*step(.86,hash(vec2(floor(t*9.),4.)));
+  // Small white bulbs run down both edges.
+  float edge=abs(p.x)-.965;
+  if(edge>0.){float k=p.y*9.,b=exp(-pow((fract(k)-.5)*4.6,2.)-pow((edge-.0175)*70.,2.)),run=.5+.5*sin(floor(k)*.9+t*3.);c=vec3(.012,.014,.024)+vec3(1.1,1.25,1.5)*mix(b,.22,smoothstep(.3,1.,fw*9.))*(.45+1.1*run);}
+  return c;
+}
 void main(){
   int m=int(mod(kind,16.)+.5),state=int(kind/16.+.01);
-  if(m==9){pixel=state>0?inAir(state):vec4(pow(tint,vec3(.4545)),1.);return;}
+  if(m==9&&state<4){pixel=state>0?inAir(state):vec4(pow(tint,vec3(.4545)),1.);return;}
   // Lamps and signs are lit at night, and partly under a dark sky.
   float lamps=max(night,grade.z);
   vec3 to=normalize(eye-world),n=normalize(cross(dFdx(world),dFdy(world)));
@@ -149,7 +246,7 @@ void main(){
       float wet=air.z*(.3+.7*smoothstep(.36,.66,fbm(world.xz*.21)));
       vec3 ray=reflect(-to,normalize(n+(vec3(noise(world.xz*1.7),0.,noise(world.zx*1.9+7.))-.5)*.07));ray.y=abs(ray.y);
       c=c*(1.-.42*wet)+sky(ray)*wet*(.05+.7*pow(1.-max(dot(n,to),0.),4.));
-      if(grid.y>.5)c+=vec3(1.,.5,.16)*lamps*(.16+.5*wet)*exp(-pow((fract(grid.x)-.5)*5.,2.)-pow(1.-abs(grid.y-2.),2.)*2.2);
+      if(grid.y>.5)c+=gleam*lamps*(.16+.5*wet)*exp(-pow((fract(grid.x)-.5)*5.,2.)-pow(1.-abs(grid.y-2.),2.)*2.2);
     }
     if(m>=1&&m<=6){
       vec2 w=max(fwidth(grid),vec2(.003)),f=fract(grid),id=floor(grid);
@@ -169,23 +266,30 @@ void main(){
         win*=1.-.8*(1.-blur)*max(slot(two,.47,.53,e.x*2.),slot(f.y,.4,.435,e.y));
         if(m==4||m==6)win=max(win,1.-smoothstep(.075,.1+e.y*1.5,length(vec2(c,(f.y-.82)*.8))));
       }
+      // Others build arched windows under a raised hood, with tinted glass.
+      if(hood.x>0.&&m==1&&grid.y>=1.){
+        float a=abs(f.x-.5),in1=.58+.25*sqrt(max(0.,1.-pow(a/.25,2.))),out1=.6+.33*sqrt(max(0.,1.-pow(a/.35,2.)));
+        win=slot(f.x,.25,.75,e.x)*smoothstep(-e.y,e.y,f.y-.2)*smoothstep(-e.y,e.y,in1-f.y);
+        c*=1.+hood.x*(1.-blur)*(step(a,.35)*step(.5,f.y)*smoothstep(-e.y,e.y,out1-f.y)+slot(f.x,.19,.81,e.x)*slot(f.y,.12,.2,e.y));
+      }
       win=mix(win,mean,blur);
       float r=mix(hash(id+floor(world.xz*.02)),.5,blur);
       vec3 tilt=(vec3(r,fract(r*7.3),fract(r*13.7))-.5)*.05*(1.-blur),ray=reflect(-to,normalize(n+tilt));
       vec3 seen=mix(groundFill*.55,sky(vec3(ray.x,abs(ray.y),ray.z)),smoothstep(-.14,.12,ray.y));
       float edge=mirror+(1.-mirror)*pow(1.-max(dot(n,to),0.),4.);
-      vec3 body=m==3?tint*.34:m==4?tint*.5:vec3(.021,.03,.041);
+      vec3 body=m==3?tint*.34:m==4?tint*.5:mix(vec3(.021,.03,.041),vec3(.016,.11,.155),hood.y);
       vec3 pane=body*(.65+.8*r)*(fill+sunTone*facing*lit*.4)*1.5+seen*edge*mix(.72,1.,lit)+(r>.84&&m!=3&&m!=4?wall*fill*.6:vec3(0.));
       // The top of each opening sits in the shade of the wall above it.
       if(m!=3)pane*=1.-.45*slot(f.y,.66,.9,e.y)*(1.-blur);
-      // At night some rooms are lit, in cool white. Gold is kept for tested code.
-      if(state==0&&lamps>.2)pane+=vec3(.2,.25,.31)*lamps*mix(step(.62,r)*(.3+.7*fract(r*9.1)),.34,blur);
+      // At night some rooms are lit, in the city's own two colors. Gold is kept for tested code.
+      if(state==0&&lamps>.2)pane+=mix(rooms,rooms2,mix(step(.5,fract(r*5.7)),.5,blur))*lamps*mix(step(.62,r)*(.3+.7*fract(r*9.1)),.34,blur);
       if(state==1)pane=vec3(1.15,.6,.13)*(.75+.5*r);
       if(state==2)pane=vec3(.008,.011,.02);
       if(state==3)pane=vec3(.035,.065,.1);
       c=mix(c*(m<=2?1.-.1*slot(f.y,-.1,.07,e.y)*(1.-blur):1.),pane,win);
     }
   }
+  if(m==9)c=billboard(grid)*tint;
   // Mist lies between the buildings, thicker further off.
   if(air.y>0.)c=mix(c,horizon*1.05,air.y*exp(-max(world.y,0.)/10.)*smoothstep(range*.3,range*1.7,dist)*(.3+.7*smoothstep(.3,.7,fbm(world.xz*.017+2.))));
   float haze=1.-exp(-pow(max(0.,dist-range*.62)/(1000.+range*1.25),1.3));
@@ -227,7 +331,7 @@ class HarborRenderer{
         if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
         gl.attachShader(p,s)
       });
-      ['position','color','cell'].forEach((name,i)=>gl.bindAttribLocation(p,i,name));
+      ['position','color','cell','hub','arm'].forEach((name,i)=>gl.bindAttribLocation(p,i,name));
       gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
       const at={};
       for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)-1;i>=0;i--){const {name}=gl.getActiveUniform(p,i);at[name]=gl.getUniformLocation(p,name)}
@@ -278,7 +382,10 @@ class HarborRenderer{
     }
     return chosen;
   }
-  drop(mesh){if(mesh?.gpu)this.gl.deleteBuffer(mesh.gpu)}
+  drop(mesh){
+    const s=mesh?.spin;for(const b of [mesh?.gpu,s?.gpu,s?.hubGpu])if(b)this.gl.deleteBuffer(b);
+    if(s){if(s.vao)this.gl.deleteVertexArray(s.vao);s.gpu=s.hubGpu=s.vao=null}
+  }
   bind(m,all=true){
     const gl=this.gl,create=!m.gpu;
     if(create&&!m.dynamic)m.gpu=gl.createBuffer();
@@ -287,7 +394,11 @@ class HarborRenderer{
     [[3,0],[3,12],[2,24]].forEach(([n,at],i)=>{
       if(i&&!all){gl.disableVertexAttribArray(i);return}
       gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,STRIDE*4,at)
-    })
+    });
+    if(!m.hubs){gl.disableVertexAttribArray(3);gl.disableVertexAttribArray(4);gl.vertexAttrib4f(3,0,0,0,0);return}
+    const fresh=!m.hubGpu;if(fresh)m.hubGpu=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.hubGpu);if(fresh)gl.bufferData(gl.ARRAY_BUFFER,m.hubs,gl.STATIC_DRAW);
+    for(const [i,n,at] of [[3,4,0],[4,3,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,at)}
   }
   // A city in pieces is kept in a few large pages on the graphics card. A page
   // is used again once nothing on it is left standing, and one that is mostly
@@ -309,6 +420,8 @@ class HarborRenderer{
       p.page=page;p.first=page.end;page.end+=size
     }
     if(thin){thin.closed=false;thin.end=0}
+    // Wheels have buffers of their own, which go when their piece does.
+    const spun=new Set(all.filter(p=>p.spin));for(const p of this.spun||[])if(!spun.has(p))this.drop({spin:p.spin});this.spun=spun;
     // Pieces at rest that lie side by side are drawn together.
     for(const page of pages){page.runs=[];page.posed=[]}
     for(const p of all.sort((a,b)=>a.first-b.first)){
@@ -330,6 +443,15 @@ class HarborRenderer{
       for(const p of page.posed)if(all||!p.sail){set(p.pose);gl.drawArrays(gl.TRIANGLES,p.first/STRIDE,p.buffer.length/STRIDE)}
       set(null)
     }
+    // Wheels turn, so like boats they leave their shadows out.
+    if(!all||!this.spun?.size)return;
+    let moved=false;
+    for(const p of this.spun){
+      const s=p.spin;if(p.pose||moved){set(p.pose);moved=!!p.pose}
+      if(s.vao)gl.bindVertexArray(s.vao);else{s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);this.bind(s)}
+      gl.drawArrays(gl.TRIANGLES,0,s.buffer.length/STRIDE)
+    }
+    gl.bindVertexArray(null);if(moved)set(null)
   }
   castShadows(mesh,sun){
     const gl=this.gl,[x1,x2,z1,z2,top]=mesh.bounds,right=norm(cross([0,1,0],sun)),up=cross(sun,right),axes=[right,up,mul(sun,-1)];
@@ -353,12 +475,12 @@ class HarborRenderer{
     const lens=[this.f*2/this.w,this.f*2/this.h,2*this.cx/this.w-1,1-2*this.cy/this.h];
     const set=({p,at})=>{
       gl.useProgram(p);
-      const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,strip:[0,0,0],grade:[1,1,0],air:[0,0,0],arch:[city.arches?1:0,0,0],...tone};
+      const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,strip:[0,0,0],grade:[1,1,0],air:[0,0,0],arch:[city.arches?1:0,0,0],hood:[0,0,0],rooms:[.2,.25,.31],rooms2:tone.rooms||[.2,.25,.31],gleam:[1,.5,.16],...tone};
       for(const [name,v] of Object.entries(values))if(at[name])gl.uniform3fv(at[name],v);
       gl.uniform4fv(at.lens,lens);if(at.night)gl.uniform1f(at.night,night?1:0);
       if(at.range)gl.uniform1f(at.range,this.range);if(at.clock)gl.uniform1f(at.clock,this.clock||0);if(at.near)gl.uniform1f(at.near,clamp(this.range*.02,.36,36))
     };
-    set(this.backdrop);gl.disable(gl.DEPTH_TEST);for(let i=0;i<3;i++)gl.disableVertexAttribArray(i);gl.drawArrays(gl.TRIANGLES,0,3);
+    set(this.backdrop);gl.disable(gl.DEPTH_TEST);for(let i=0;i<5;i++)gl.disableVertexAttribArray(i);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);set(this.surface);
     if(this.lightView)gl.uniformMatrix4fv(this.surface.at.lightView,false,this.lightView);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shade);gl.uniform1i(this.surface.at.shade,0);
@@ -478,6 +600,7 @@ function demolition(m,x,z){
   m.box(x-3,5,z-3,.09,7,.09,C.rail);
 }
 function car(m,x,z,tint){
+  if(city.carriage){city.carriage(m,x,z,tint);return}
   m.box(x,.2,z,2.3,.5,1.05,tint);
   m.box(x-.1,.7,z,1.3,.42,.92,C.ink,tint);
   if(tint===city.cabs[0])m.box(x-.1,1.12,z,.4,.14,.26,C.white);

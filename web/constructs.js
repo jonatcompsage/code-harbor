@@ -101,14 +101,21 @@ function constructFacts(path,text){
 }
 // How often files name what they import from each other, both ways together, the
 // closest pairs first. Each file is counted once for every version of it.
+// How often a Swift file says each name, in the forms that swiftLinks uses.
+function countSwift(f){
+  const say=name=>f.said.set(name,(f.said.get(name)||0)+1);
+  for(const m of f.swift.code.matchAll(/(\.\s*)?([\p{L}_][\p{L}\p{N}_]*)(?=(?:[?!]?\s*\.\s*([\p{L}_][\p{L}\p{N}_]*))?)/gu)){
+    say((m[1]?'.':'')+m[2]);if(m[3]&&!m[1])say(m[2]+'.'+m[3])
+  }
+}
 function talkOf(files,facts,targets){
   const pairs=new Map();
   for(const [path,found] of targets){
     const f=facts.get(path);if(f.side||!found.size)continue;
-    if(!f.said){f.said=new Map();for(const m of codeOnly(path,files.get(path).text).matchAll(/[A-Za-z_$][\w$]*/g))if(f.imports.has(m[0]))f.said.set(m[0],(f.said.get(m[0])||0)+1)}
+    if(!f.said){f.said=new Map();if(f.swift)countSwift(f);else for(const m of codeOnly(path,files.get(path).text).matchAll(/[A-Za-z_$][\w$]*/g))if(f.imports.has(m[0]))f.said.set(m[0],(f.said.get(m[0])||0)+1)}
     for(const [name,to] of found){
-      // Once is the import itself.
-      const n=(f.said.get(name)||0)-1;if(n<1||facts.get(to.path)?.side)continue;
+      // Once is the import itself. Swift has none for a file.
+      const n=(f.said.get(name)||0)-(f.swift?0:1);if(n<1||facts.get(to.path)?.side)continue;
       const key=path<to.path?path+'\n'+to.path:to.path+'\n'+path,p=pairs.get(key)||{a:path<to.path?path:to.path,b:path<to.path?to.path:path,n:0,ways:new Set()};
       p.n+=n;p.ways.add(path);pairs.set(key,p)
     }

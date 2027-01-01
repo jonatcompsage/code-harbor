@@ -159,7 +159,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | --- | --- |
 | `start.cjs` | CLI, scanner, Git history, activity adapter and loopback server |
 | `web/index.html`, `web/style.css`, `web/mark.svg` | Controls, responsive panels and original mark |
-| `web/cornice.svg`, `web/arches.svg` | The carved band under each panel title, one for each city |
+| `web/cornice.svg`, `web/arches.svg` | The carved band under each panel title in New York and Gotham. The other cities draw theirs in `style.css` |
 | `web/project.js` | Filters, reading, coverage, analysis, change states and diff |
 | `web/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
 | `web/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
@@ -171,6 +171,9 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/player.js` | The order, the steps and the clock of a timelapse, in both directions |
 | `web/session.js` | Opening a project, following it, and the timelapse controls |
 | `live.cjs` | Folder watching and server-sent events |
+| `web/steampunk.js`, `web/cyberpunk.js` | Two more cities: their tables, shapes, roofs and scenery |
+| `web/xcode.js` | The targets of an Xcode project and the files in each |
+| `web/motion.js` | Turning wheels and flying craft |
 | `web/live.js` | The city in pieces, movements, cranes and dust |
 | `web/wreck.js` | Demolition, rubble and the bulldozer |
 | `web/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |

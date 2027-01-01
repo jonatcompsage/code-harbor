@@ -405,11 +405,12 @@ function signalFor(lots,changes){
   return {lot,borough:best?.[0]||null,files:best?.[1]||0}
 }
 // Beam, cloud, smoke and street steam, all turned to face the viewer.
-function airMesh(view,{signal,at,smoke,steam}){
+function airMesh(view,{signal,at,smoke,steam,shafts}){
   const m=new Mesh(),puffs=[],{right,up,eye}=view,LIT=MAT.glow+16,PUFF=MAT.glow+32,MARK=MAT.glow+48;
   const sheet=(p,w,h,tint,mat)=>{const u=mul(right,w),v=mul(up,h),c=(a,b)=>add(p,add(mul(u,a),mul(v,b)));m.mat=mat;m.tri(c(-1,-1),c(1,-1),c(1,1),tint,1,[-1,-1,1,-1,1,1]);m.tri(c(1,1),c(-1,1),c(-1,-1),tint,1,[1,1,-1,1,-1,-1])};
-  for(const [x,y,z] of smoke)for(let i=0;i<7;i++){const t=i/6;puffs.push([[x+t*t*13+t*3,y+.8+t*11,z-t*5],1+t*4.6,.9+t*3.4,blend(0x6d7076,0x8d949c,t)])}
-  for(const [x,y,z] of steam)for(let i=0;i<3;i++)puffs.push([[x+i*.7,y+.6+i*1.3,z-i*.3],1+i*.7,.9+i*.6,0xa9adb0]);
+  for(const [x,y,z] of smoke)for(let i=0;i<7;i++){const t=i/6;puffs.push([[x+t*t*13+t*3,y+.8+t*11,z-t*5],1+t*4.6,.9+t*3.4,blend(...(city.air?.smoke||[0x6d7076,0x8d949c]),t)])}
+  const vapor=city.air?.steam||[0xa9adb0];
+  steam.forEach(([x,y,z],k)=>{for(let i=0;i<3;i++)puffs.push([[x+i*.7,y+.6+i*1.3,z-i*.3],1+i*.7,.9+i*.6,vapor[k%vapor.length]])});
   if(at)for(const [a,b,w,h] of [[0,.05,2.3,1.25],[-1.5,-.25,1.7,.8],[1.6,-.1,1.9,.85],[.5,.7,1.6,.7],[-.7,-.75,1.5,.55]])puffs.push([add(at.p,add(mul(right,a*at.r),mul(up,b*at.r))),w*at.r,h*at.r,signal.borough?0x5c6670:0x444d57,1]);
   const far=p=>{const d=sub(p,eye);return dot(d,d)};
   for(const [p,w,h,tint] of puffs.sort((a,b)=>(b[4]||0)-(a[4]||0)||far(b[0])-far(a[0])))sheet(p,w,h,tint,PUFF);
@@ -421,6 +422,11 @@ function airMesh(view,{signal,at,smoke,steam}){
       const s=i/n,t=(i+1)/n,c=(k,a)=>add(add(o,mul(way,k)),mul(side,a*wide(k)));
       m.tri(c(s,-1),c(s,1),c(t,1),beam,1,[-1,s,1,s,1,t]);m.tri(c(t,1),c(t,-1),c(s,-1),beam,1,[1,t,-1,t,-1,s])
     }
+  }
+  // Shafts of light that lean into the sky. They are scenery.
+  for(const [o,tip,wide,tint] of shafts||[]){
+    const way=sub(tip,o),side=norm(cross(way,sub(add(o,mul(way,.5)),eye))),c=(k,a)=>add(add(o,mul(way,k)),mul(side,a*(.3+wide*k))),n=8;m.mat=LIT;
+    for(let i=0;i<n;i++){const s=i/n,t=(i+1)/n;m.tri(c(s,-1),c(s,1),c(t,1),tint,1,[-1,s,1,s,1,t]);m.tri(c(t,1),c(t,-1),c(s,-1),tint,1,[1,t,-1,t,-1,s])}
   }
   m.mat=0;m.blend=m.dynamic=true;return m.done()
 }

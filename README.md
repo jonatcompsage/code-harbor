@@ -1,6 +1,6 @@
 # Code Harbor
 
-Code Harbor draws source code as a 3D city, in the style of New York or a dark Gotham, so you can see how a project is put together.
+Code Harbor draws source code as a 3D city, in the style of New York, a dark Gotham, a steampunk city or a cyberpunk one, so you can see how a project is put together.
 
 **[See it live](https://jonatcompsage.github.io/code-harbor/)**, drawing its own source code.
 
@@ -133,7 +133,7 @@ The whole app is the `web` folder: plain files that any web host can serve, and 
 
 **Put it on GitHub Pages.** Fork this repository, then choose **Settings → Pages → Deploy from a branch**, `main` and `/ (root)`. The page opens on the repository it was published from, so your fork shows itself.
 
-**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham` for the other city, or `&max=1000` for more files.
+**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham`, `&city=steampunk` or `&city=cyberpunk` for another city, or `&max=1000` for more files.
 
 **Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Node.js or Docker for those.
 
@@ -149,7 +149,7 @@ node start.cjs "/path/to/your/project"
 
 The map opens in your browser. Drag to turn the city, scroll to zoom, and click a building to see its code. The address is new each time you start it, so an old tab stops working.
 
-No project at hand? Map Code Harbor itself with `node start.cjs dist`.
+No project at hand? Map Code Harbor itself with `node start.cjs web`.
 
 ## Run it with Docker
 
@@ -255,7 +255,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Play, stop or reverse a timelapse | Timelapse at the bottom, then the buttons at the top |
 | See a borough, a language, a service, a construct or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
-| Switch between New York and Gotham | City, at the top of the page |
+| Switch between New York, Gotham, Steampunk and Cyberpunk | City, at the top of the page |
 | Close the panel and zoom back out | ×, Esc, or a click on the water |
 
 ## Boroughs and buildings
@@ -274,6 +274,8 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | White building with panes | HTML pages. Each pane is one file, because HTML is about how things look |
 
 What depends on a file is counted from the files that import it, leaving out tests, docs and examples, plus the endpoints it serves, the connections it opens and whether it is a way in, such as `main.py`. The count is damped, so one popular file does not flatten the rest.
+
+Swift files share names without importing each other. So for Swift the map counts the files that mention a type, a global function or variable, or a member added by an extension. In a Swift package, a name from another target counts only when that target is imported. A name is left out when it could mean more than one file, when Swift or SwiftUI uses it widely itself (`.title`, `.onAppear`), or when the extension adds a protocol. `x.name` counts for an extension of one of your own types only if the file also mentions that type.
 
 Code is always the tallest. Pages, style sheets, generated files, terminals, model landmarks and scenery stay under the typical code building.
 
@@ -313,7 +315,7 @@ Design patterns add signs:
 
 ## The public library
 
-One building holds every outside library the code uses. It stands in the park of the main island: white marble with two stone lions in New York, dark stone with winged beasts in Gotham.
+One building holds every outside library the code uses. It stands in the park of the main island: white marble with two stone lions in most cities, dark stone with winged beasts in Gotham.
 
 - **Each book is one library,** in the color of its language. It is thicker when more files import it. The building is larger when there are more books.
 - **Click the building,** or Libraries in the list on the left, to see them all. Click a name to light up every file that imports it, with the line.
@@ -326,16 +328,16 @@ The code for this is in `web/library.js`.
 
 The older a language is, the older its buildings look. A banner by the door has the exact language and the year it was first released. That year says nothing about the age of the file.
 
-| First released | Style in New York | Style in Gotham | Languages |
-| --- | --- | --- | --- |
-| Up to 1979 | Carved stone, arches, deep cornices | Dark carved stone | C, SQL, Shell |
-| 1980 to 1989 | Art Deco | Black stone with bronze edges | Objective-C, C++, Perl |
-| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick with pale stone edges | Python, R, Lua |
-| 1995 to 2003 | Plain mid-century slabs | Raw concrete ribs and fortresses | Java, JavaScript, PHP, Ruby, CSS, C# |
-| 2004 to 2013 | Glass | Iron arches and black glass | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
-| 2014 and later | Pale and faceted glass | Thorns of glass and twisted iron | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
+| First released | New York | Gotham | Steampunk | Cyberpunk | Languages |
+| --- | --- | --- | --- | --- | --- |
+| Up to 1979 | Carved stone, arches, deep cornices | Dark carved stone | Stone guildhalls, clock towers | Old stone with lights bolted on | C, SQL, Shell |
+| 1980 to 1989 | Art Deco | Black stone with bronze edges | Brass Deco, globes and rings | Chrome Deco, blades of light | Objective-C, C++, Perl |
+| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick with pale stone edges | Brick mills, furnace towers, red tiles | Stacked homes | Python, R, Lua |
+| 1995 to 2003 | Plain mid-century slabs | Raw concrete ribs and fortresses | Riveted iron boilers | Concrete megablocks | Java, JavaScript, PHP, Ruby, CSS, C# |
+| 2004 to 2013 | Glass | Iron arches and black glass | Glasshouses on iron ribs | Black glass split by light | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
+| 2014 and later | Pale and faceted glass | Thorns of glass and twisted iron | Clockwork in brass frames | Glass between rings of light | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
 
-The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `web/languages.js` and the styles are in `web/newyork.js` and `web/gotham.js`.
+The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `web/languages.js` and the styles are in one file for each city, such as `web/newyork.js`.
 
 ## Services and the port
 
@@ -353,14 +355,18 @@ Cranes, trailers at the loading doors and containers in the yard are scenery. Tu
 
 PostgreSQL, MySQL, SQLite, Amazon S3, SQS, DynamoDB, Docker, Redis, MongoDB, Elasticsearch, Kafka, RabbitMQ, LiteLLM, Stripe, email and Slack are recognized from imports and calls. Tests, docs and examples are left out. From a compose file the map keeps only each container's name, image and number of configuration lines. Settings and passwords are dropped.
 
+In Swift, they are recognized by the package a file imports and the code that opens the connection, for example GRDB, SQLite.swift, Fluent, PostgresNIO, RealmSwift, Soto, the AWS SDK, RediStack, MongoKitten and Stripe. Firebase and Supabase are recognized in Swift only. The list is the `swift` entries in `web/services.js`. Code Harbor does not open the downloaded packages, so a service hidden inside a private package does not show.
+
 ## Islands, bridges and models
 
-When a project has a server with recognizable API routes, the map splits into islands.
+When a project has a server with recognizable API routes, or an Xcode project with several targets, the map splits into islands.
 
 | What you see | What it means |
 | --- | --- |
 | Separate island | A user interface kept apart from the server. Two interfaces make two islands |
+| Island with the name of a target | A target of an Xcode project: a widget, a framework, a watch app, the tests. See [Xcode targets](#xcode-targets) |
 | Bridge | One API, such as everything under `/api/v1/graph`, between the server and an interface that calls it |
+| Purple footbridge | Two Xcode targets that share files, with a ring for each file, up to twelve. It is wider with more files |
 | Bridge width | Number of endpoints |
 | Bridge height | Layers of code behind the endpoints, counted in files |
 | Bridge type | Arch or truss: read only. Towers with hanging cables: reads and writes. Masts with straight cables: streaming |
@@ -376,13 +382,25 @@ Click a bridge to list its endpoints, callers and server files. Click a landmark
 
 A call is an import of the provider's library that the code uses, or a request to its address. That includes an OpenAI client pointed at another provider, and names such as `xai/grok-4` in LiteLLM. Comments, tests, price lists and borrowed type names don't count. Neither does a call that only a setting turns on: click the island to see where that switch is. An address that is put together while the program runs can be missed.
 
-Connections are read from the text of the code. FastAPI, Flask, Express and similar routers, Next.js, NestJS, Spring and common Go routers are recognized. URLs built at run time, calls made through a queue and routes in other frameworks can be missed. A project with no recognized routes keeps the single island and bridge.
+Connections are read from the text of the code. FastAPI, Flask, Express and similar routers, Next.js, NestJS, Spring, common Go routers, Vapor and Hummingbird are recognized. A Swift app gets its own island when the project also has a server, and its bridges come from the API paths in its strings. It stays on the main island if one of its files without interface code calls a model provider directly. Model providers are found in Swift from packages such as SwiftAnthropic, OpenAI, GoogleGenerativeAI, AWSBedrockRuntime and OllamaKit, or from a request to the provider's web address. Model names must be written out: `"gpt-4o"` is found, `.gpt4_o` is not. URLs built at run time, calls made through a queue and routes in other frameworks can be missed. A project with no recognized routes keeps the single island and bridge.
+
+## Xcode targets
+
+Every target of an Xcode project that has Swift files gets an island of its own, tests included.
+
+- **The app keeps the main island,** together with files that are in no target. When the project also has a server in another place, the server has the main island and the app gets one too.
+- **A file in several targets** stands on the main island if the app has it, or else with the first target. The others show it again, with a purple ring. So does code that one target uses from another.
+- **Targets that share files are joined by a purple footbridge.** It runs from the island a file stands on to each island that shows it again. Click it for the list, which keeps files compiled in both targets apart from code that one target uses from the other. When another island is in the way, the bridge swings round behind it. Nothing drives on it, because no calls are involved.
+- **Targets are read from `project.pbxproj`,** both the folders of Xcode 16 and the file lists of older versions. The map keeps only names, kinds and source paths from it. A project file that Git ignores, as with XcodeGen or Tuist, is not seen.
+- Targets of a Swift package don't get islands.
+
+The code for this is in `web/xcode.js`.
 
 ## The cities
 
-Pick New York or Gotham at the top of the page. New York opens first. Your pick lasts until you close the tab.
+Pick New York, Gotham, Steampunk or Cyberpunk at the top of the page. New York opens first. Your pick lasts until you close the tab.
 
-Both cities share one plan and one set of rules. Switching moves nothing, so a building keeps its place, its size and its meaning. Only the style and the light change.
+All four cities share one plan and one set of rules. Switching moves nothing, so a building keeps its place, its size and its meaning. Only the style and the light change.
 
 **New York** has stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups side by side, in low evening sun. None of them copies a real building.
 
@@ -393,11 +411,17 @@ Both cities share one plan and one set of rules. Switching moves nothing, so a b
 | Bright | The snapshot on screen has changed files. The beam rises from the borough with the most of them, and the label counts them |
 | Dim | Nothing changed in this snapshot |
 
+**Steampunk** has burgundy brick, plaster, brass, boilers and glasshouses in low sun through coal smoke. Pipes climb the outside walls, and some buildings are odd shapes stacked off center, held up by great turning gears. The tall ones are rookeries: timber houses piled up around a shaft, on struts and under roofs of their own, with turrets, hoists, pennants and a balloon on a line. Lower buildings add domed observatories, conservatories, water wheels, engine works, gatehouses between copper tanks, minsters, clock houses, vats, alehouses, forge tents, chimney works, stair towers, villas and shops with a great cog on the roof. The shaft keeps the material of the language, and a file with a shape from [What the code is built from](#what-the-code-is-built-from) keeps that shape. Airships cross the water.
+
+**Cyberpunk** has wet streets, neon and black glass after dark. Among the glass stand stained concrete high-rises: piled slabs, towers caged in great crosses, a slab split by an open lift shaft and eight-sided towers with heavy collars, with lattice masts, dishes and slack cables on top. Lower down are plant rooms and cooling works. Their ochre panels are paint, and never lit like the gold windows of tested code. Flying cars cross the water. One building in the whole city carries a great animated display. It goes where the opening view sees it best, and leaves stairs, banners and service colors clear.
+
+In both, decoration keeps away from the colors that carry meaning. Gold windows are still tested code, so rooms are lit in pale green in Steampunk, and in cyan and pink in Cyberpunk. The airships, balloons, gears, water wheels, furnaces, aerodrome, neon, great display, flying cars, relay tower and light shafts are scenery. What moves stands still when your system is set to reduce motion, or when the browser has no WebGL.
+
 The brick works in Gotham's harbor, the smoke and the steam are scenery. So is the statue in New York's harbor.
 
 The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so a city looks the same each time you open the same files. Material and shape are only style, unless the tables above give them a meaning.
 
-`web/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `web/gotham.js` starts from that table and replaces the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `web/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
+`web/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `web/gotham.js`, `web/steampunk.js` and `web/cyberpunk.js` start from that table and replace the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `web/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
 
 ## Bring coverage and activity
 
