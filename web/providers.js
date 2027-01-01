@@ -212,7 +212,7 @@ function landOn(main,a,b,known){
 function openWater(world,count,length){
   const main=world.islands[0],R=berth.reach,half=length/2,taken=[...world.beds.values()],a=taken[0].a,[tipX,tipZ]=main.at(main.plan.maxX,0);
   const rings=world.islands.map(isle=>dense([...coasts(isle.plan,-1),...coasts(isle.plan,1).reverse()].map(p=>isle.at(...p)),12));
-  const lines=crossings(world);
+  const lines=[...world.spans.values()].filter(s=>s.a&&s.b).map(s=>[s.a,s.b]);
   for(const d of world.docks.values())if(d.a)lines.push([d.a,[d.a[0]+d.out[0]*28,d.a[1]+d.out[1]*28]]);
   const gates=gatesOf(world),shore=gates.find(g=>g.side>0)?.b[1]??Infinity;for(const o of [...gates,...world.necks.values()])lines.push([o.a,o.b]);
   // The landmark and the boats near the tip.

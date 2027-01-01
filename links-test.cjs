@@ -322,19 +322,28 @@ if (require.main === module) {
       };
       const one = await readAll(app), at = p => one.links.home(p);
       assert(!one.files.has('App.xcodeproj/project.pbxproj') && !one.manifests[0][1].includes('PBX'), 'the project file stays behind');
-      assert.equal(one.links.main, 'App'); assert.deepEqual(one.links.apps.map(a => a.name), ['Kit']);
-      assert.deepEqual(['App/Main.swift', 'App/Shared.swift', 'App/Old/Gone.swift', 'Loose.swift', 'Kit/Badge.swift', 'Kit/New.swift'].map(at), [-1, -1, -1, -1, 0, 0]);
-      assert.deepEqual(one.links.copies.map(c => c.path + c.app).sort(), ['App/Shared.swift0', 'Kit/Badge.swift-1']);
-      // What two targets share, and how: compiled in both, or used from the other.
-      const shared = l => l.shares.map(s => s.a + ':' + s.b + ' ' + s.files.map(f => f.path + (f.both ? ' both' : ' used')).sort().join());
-      assert.deepEqual(shared(one.links), ['-1:0 App/Shared.swift both,Kit/Badge.swift used']);
-      // With a server elsewhere the app is an island too, and keeps its bridge.
-      const two = await readAll({ ...app, 'App/Api.swift': 'let u = URL(string: "https://x.example/api/v1/orders")!\n', 'server/app.js': "const app = require('express')();\napp.get('/api/v1/orders', (q, r) => r.json([]));\n" });
-      assert.deepEqual(two.links.apps.map(a => a.name), ['App', 'Kit']); assert.deepEqual([...two.links.apis[0].callers.keys()], ['App/Api.swift']); assert.equal(two.links.home('server/app.js'), -1);
-      assert.deepEqual(shared(two.links), ['0:1 App/Shared.swift both,Kit/Badge.swift used']);
-      // Same names in two targets: each keeps to its own.
+      // A framework stays with the app.
+      assert.equal(one.links.main, 'App'); assert.deepEqual(one.links.apps, []); assert.deepEqual(one.links.copies, []);
+      assert.deepEqual(['App/Main.swift', 'App/Old/Gone.swift', 'Loose.swift', 'Kit/Badge.swift'].map(at), [-1, -1, -1, -1]);
+      // So does it beside a server elsewhere, where the app is an island and keeps its bridge.
+      const server = { 'App/Api.swift': 'let u = URL(string: "https://x.example/api/v1/orders")!\n', 'server/app.js': "const app = require('express')();\napp.get('/api/v1/orders', (q, r) => r.json([]));\n" };
+      const two = await readAll({ ...app, ...server });
+      assert.deepEqual(two.links.apps.map(a => a.name), ['App']); assert.deepEqual([...two.links.apis[0].callers.keys()], ['App/Api.swift']);
+      assert.deepEqual(['server/app.js', 'App/Main.swift', 'Kit/Badge.swift'].map(two.links.home), [-1, 0, 0]);
+      // Same names in two targets: each keeps to its own. Tests stay with the app.
       const old = await readAll({ 'ios/Shop.xcodeproj/project.pbxproj': classic, 'ios/Shop/ShopApp.swift': 'struct ShopApp { let i = Item() }\n', 'ios/Shop/Item.swift': 'struct Item {}\n', 'ios/Shop Widget/Wid"get.swift': 'let i = Item()\n', 'ios/Tests/ShopTests.swift': 'let i = Item()\n' });
-      assert.deepEqual(old.links.apps.map(a => a.name), ['Shop Widget', 'ShopTests']); assert(old.links.copies.some(c => c.path === 'ios/Shop/Item.swift' && c.app === 0));
+      assert.deepEqual(old.links.apps.map(a => a.name), ['Shop Widget']); assert.equal(old.links.home('ios/Tests/ShopTests.swift'), -1); assert(old.links.copies.some(c => c.path === 'ios/Shop/Item.swift' && c.app === 0));
+      // Only app clips and widgets part, and a widget is known by its name or its code.
+      const kinds = { App: 'application', Clip: 'application.on-demand-install-capable', Stats: 'app-extension', Share: 'app-extension', Watch: 'application.watchapp2', Unit: 'bundle.unit-test', Screens: 'bundle.ui-testing' };
+      const islands = (names, more = {}) => {
+        const texts = { ...Object.fromEntries(names.map(n => [n + '/' + n + '.swift', n === 'Stats' ? 'import WidgetKit\nstruct Board: Widget { }\n' : 'import WidgetKit\n// struct Old: Widget {}\nstruct ' + n + 'Main {}\n'])), ...more };
+        const list = names.map(n => ({ name: n, kind: kinds[n], files: n === 'Unit' ? ['Stats/Stats.swift'] : [], folders: [[n, []]] }));
+        const links = connect(new Map(Object.entries(texts).map(([p, x]) => [p, sourceFile(p, x)])), undefined, [['App.xcodeproj/project.pbxproj', JSON.stringify(list)]]);
+        return [links, names.map(n => n + ':' + (links.apps[links.home(n + '/' + n + '.swift')]?.name || 'main')).join(' ')];
+      };
+      assert.equal(islands(Object.keys(kinds))[1], 'App:main Clip:Clip Stats:Stats Share:main Watch:main Unit:main Screens:main');
+      assert.equal(islands(Object.keys(kinds), server)[1], 'App:App Clip:Clip Stats:Stats Share:App Watch:App Unit:App Screens:App');
+      assert.equal(islands(['Stats'])[1], 'Stats:main');
       // Without Swift files a target is no island.
       assert.deepEqual((await readAll({ 'App.xcodeproj/project.pbxproj': folders, 'App/main.m': 'int main() {}\n', 'Kit/a.m': 'int a;\n' })).links.apps, []);
       console.log('PASS Xcode: targets in both formats, shared files, and islands');

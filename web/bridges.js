@@ -261,36 +261,13 @@ function spanMesh(m,s){
   designs[style](m,{L,w,rise,paint:s.paint??city.bridges.paint[style][0],light});
   // Amber lanterns along the rail mean its code can reach a model.
   if(api?.llm)for(const k of [-1,1])for(let x=4;x<L-2;x+=8){m.box(x,.6,k*(w/2+.12),.13,1.2,.13,0x3a3f43);m.as(MAT.glow,()=>m.box(x,1.75,k*(w/2+.12),.5,.5,.5,0xffb84d))}
-  alongBridge(m,s,start,L);
-  glimmer(m,s,light)
-}
-// Bend what was drawn along X onto the line of a bridge.
-function alongBridge(m,s,start,L){
-  const {a,b}=s,W=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=(b[0]-a[0])/W,v=(b[1]-a[1])/W;
+  const u=(b[0]-a[0])/L,v=(b[1]-a[1])/L;
   for(let i=start;i<m.n;i+=STRIDE){
     const x=m.raw[i],y=m.raw[i+1],z=m.raw[i+2],p=spanPoint(s,clamp(x/L,0,1)),q=spanPoint(s,clamp(x/L,.01,.99)+.01),o=spanPoint(s,clamp(x/L,.01,.99)-.01);
     const du=q[0]-o[0],dv=q[1]-o[1],l=Math.hypot(du,dv)||1,over=x<0?x:x>L?x-L:0;
     m.raw[i]=p[0]+u*over-dv/l*z;m.raw[i+1]=y+p[2]*clamp((y+2.5)/1.5,0,1);m.raw[i+2]=p[1]+v*over+du/l*z
   }
-}
-// Two Xcode targets that share files: a footbridge with a purple ring for each file,
-// up to twelve. It is the purple of the ring around a file that is shown again.
-const sharedTint=0x9a7bea;
-function shareMesh(m,s){
-  const start=m.n,w=s.width,e=w/2,line=spanLine(s,40);let L=0;for(let i=1;i<line.length;i++)L+=Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]);L||=1;
-  const n=Math.max(6,Math.round(L/3.4)),k=L/n,[pale,dark]=city.dim?[0x565a70,0x34384c]:[0xb9b2a4,0x77746c];
-  for(let i=0;i<n;i++){
-    const x=(i+.5)*k;m.box(x,-.42,0,k+.02,.6,w,dark,blend(pale,sharedTint,.5));
-    for(const q of [-1,1]){m.box(x,-.3,q*(e+.05),k+.02,.6,.2,sharedTint);m.box(x,1.05,q*(e-.12),k+.02,.12,.14,pale);m.box(i*k,.18,q*(e-.12),.14,.9,.14,pale)}
-  }
-  const piers=Math.max(1,Math.round(L/15));
-  for(let i=1;i<=piers;i++){const x=L*i/(piers+1);m.box(x,-5,0,1.1,4.6,w*.62,dark);m.box(x,-1,0,1.9,.6,w*.9,pale);m.box(x,-5,0,2.6,3.4,w*.9,dark)}
-  const rings=Math.min(12,s.share.files.length,Math.max(1,Math.floor(L/2.6))),R=e+.75;
-  for(let i=0;i<rings;i++){
-    const x=L*(i+1)/(rings+1),c=R*.72,p=j=>{const a=j*Math.PI/6;return [x,c+Math.sin(a)*R,Math.cos(a)*R]};
-    for(let j=0;j<12;j++)m.beam(p(j),p(j+1),.42,sharedTint);m.as(MAT.lamp,()=>m.box(x,c+R+.1,0,.34,.34,.34,0xc9b6ff))
-  }
-  alongBridge(m,s,start,L);glimmer(m,s,sharedTint)
+  glimmer(m,s,light)
 }
 // Its lights on the water at night. By day the water hides them.
 function glimmer(m,s,light){
@@ -382,7 +359,7 @@ function overlay(m,item){
   // Outline of the selected bridge or landmark.
   if(item.model){ring(m,item.x,.9,item.z,22.4,22.4,0xffeb79,.6);return}
   const to=item.b||[item.a[0]+item.out[0]*14,item.a[1]+item.out[1]*14];
-  if(!item.style&&!item.share){between(m,item.a,to,L=>{for(const s of [-1,1])m.box(L/2,.95,s*(item.width/2+.55),L,.5,.5,0xffeb79)});return}
+  if(!item.style){between(m,item.a,to,L=>{for(const s of [-1,1])m.box(L/2,.95,s*(item.width/2+.55),L,.5,.5,0xffeb79)});return}
   const line=spanLine(item,24),off=item.width/2+.55;
   for(let i=1;i<line.length;i++){const [a,b,h]=line[i-1],[c,d,k]=line[i],l=Math.hypot(c-a,d-b)||1,u=-(d-b)/l*off,v=(c-a)/l*off;for(const s of [-1,1])m.beam([a+u*s,h+1.1,b+v*s],[c+u*s,k+1.1,d+v*s],.5,0xffeb79)}
 }

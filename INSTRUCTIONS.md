@@ -182,9 +182,13 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 
 | Action | Control |
 | --- | --- |
-| Orbit, pan and zoom | Drag, Shift-drag or right-drag, scroll or pinch |
+| Orbit and zoom | Drag, scroll or pinch |
+| Pan left and right | ← and →, or the arrows at the right. Hold to keep going. A sideways swipe on a trackpad works too |
+| Pan any way | The arrow keys, W A S D, Shift-drag, right-drag, or two fingers on a touch screen |
 | Move the map | W A S D |
 | Return to the skyline | H |
+| Take a photo of the view, to save or copy | The camera at the right, or P |
+| Leave an island out of the photo | Its switch under **Islands in the photo**. The map itself stays as it is |
 | Find a source file | Ctrl+K or ⌘K |
 | Read or compare code | Click a building and choose Source, Changes or History |
 | See the office interior | Cutaway, then Restore roof |
@@ -309,15 +313,14 @@ In Swift, they are recognized by the package a file imports and the code that op
 
 ## Islands, bridges and models
 
-When a project has a server with recognizable API routes, or an Xcode project with several targets, the map splits into islands.
+When a project has a server with recognizable API routes, or an Xcode project with an app clip or a widget, the map splits into islands.
 
 | What you see | What it means |
 | --- | --- |
 | Separate island | A user interface kept apart from the server. Two interfaces make two islands |
-| Island with the name of a target | A target of an Xcode project: a widget, a framework, a watch app, the tests. See [Xcode targets](#xcode-targets) |
-| Land bridge | Joins an island that neither an API call nor shared files join to the main one, so no island stands alone. Docs and tools are where the avenue runs on, upstream. The cars are for the code both sides share. With nothing shared, the road is empty. Click it for the list |
+| Island with the name of a target | An app clip or a widget of an Xcode project. See [Xcode targets](#xcode-targets) |
+| Land bridge | Joins an island that no API call reaches to the main one, so no island stands alone. Docs and tools are where the avenue runs on, upstream. The cars are for the code both sides share. With nothing shared, the road is empty. Click it for the list |
 | Bridge | One API, such as everything under `/api/v1/graph`, between the server and an interface that calls it |
-| Purple footbridge | Two Xcode targets that share files, with a ring for each file, up to twelve. It is wider with more files |
 | Bridge width | Number of endpoints |
 | Bridge height | Layers of code behind the endpoints, counted in files |
 | Bridge type | Arch or truss: read only. Towers with hanging cables: reads and writes. Masts with straight cables: streaming |
@@ -370,11 +373,11 @@ A word in a comment doesn't count, and neither do tests and docs. In Gotham, one
 
 ## Xcode targets
 
-Every target of an Xcode project that has Swift files gets an island of its own, tests included.
+App clips and widgets with Swift files get an island of their own. All other targets stay with the app: unit and UI tests, frameworks, watch apps and other extensions.
 
-- **The app keeps the main island,** together with files that are in no target. When the project also has a server in another place, the server has the main island and the app gets one too.
-- **A file in several targets** stands on the main island if the app has it, or else with the first target. The others show it again, with a purple ring. So does code that one target uses from another.
-- **Targets that share files are joined by a purple footbridge.** It runs from the island a file stands on to each island that shows it again. Click it for the list, which keeps files compiled in both targets apart from code that one target uses from the other. When another island is in the way, the bridge swings round behind it. Nothing drives on it, because no calls are involved.
+- **The app keeps the main island,** together with files that are in no target. When the project also has a server in another place, the server has the main island, and the app gets an island with its tests and frameworks.
+- **A widget is known by its name or its code.** Xcode lists every extension as the same kind, so the map looks for "widget" in the target's name or a `Widget` or `WidgetBundle` in its files.
+- **A file in several targets** stands on the main island if the app has it, or else with the first target. The other islands show it again, with a purple ring. So does code that one island uses from another.
 - **Targets are read from `project.pbxproj`,** both the folders of Xcode 16 and the file lists of older versions. The map keeps only names, kinds and source paths from it. A project file that Git ignores, as with XcodeGen or Tuist, is not seen.
 - Targets of a Swift package don't get islands.
 
