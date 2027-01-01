@@ -42,6 +42,7 @@ You can start with an empty folder. The first building goes up when you save the
 - It starts when you open the page. You can also start one at any time with **Timelapse**, at the bottom of the page.
 - The three buttons at the top work like a tape: take it down, pause, build it. Change direction whenever you like. The list next to them sets the length, and the cross goes back to the finished city.
 - Files appear in the order Git first saw them, and go in the opposite order. Files of the same commit go up folder by folder, code first, then tests, then pages.
+- Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. They also sound while the tab is in the background. The speaker at the right, or M, mutes them, and your browser remembers that for the same address. Browsers allow sound only after you have clicked on the page or pressed a key.
 - A building under a crane is a file that is still being written. Longer files go up in up to four steps.
 - It uses your real files and writes nothing. At the end the city is the same as the normal one. Edits you make on the way show up too.
 
@@ -188,6 +189,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Move the map | W A S D |
 | Return to the skyline | H |
 | Take a photo of the view, to save or copy | The camera at the right, or P |
+| Mute the sounds, or turn them on | The speaker at the right, or M |
 | Leave an island out of the photo | Its switch under **Islands in the photo**. The map itself stays as it is |
 | Find a source file | Ctrl+K or ⌘K |
 | Read or compare code | Click a building and choose Source, Changes or History |

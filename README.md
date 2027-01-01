@@ -12,7 +12,7 @@ Code Harbor draws source code as a 3D city, in the style of New York, a dark Got
 
 - **Getting to know a project.** See its main parts, its largest files and what everything depends on, before you read any code.
 - **Seeing how it connects.** Bridges are its APIs, app clips and widgets of an Xcode project are islands, and ships, warehouses and islands are the containers, databases and AI models it uses.
-- **Watching work happen.** Save a file or push a commit, and its building changes. This also works while an AI agent writes the code.
+- **Watching work happen.** Save a file or push a commit, and its building changes. This also works while an AI agent writes the code. Each kind of change has its own sound, which you can mute.
 - **Telling its story.** Play the project as a timelapse, from the first file to today, or take it down again.
 - **Reading and comparing code.** Click a building for its source, its changes and its Git history.
 

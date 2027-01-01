@@ -409,6 +409,26 @@ async function check() {
     try{behindVeil(app,()=>{seen=[...mesh.pieces.values()].filter(p=>p.hidden).length;assert.equal(fix.spans.length,0);throw Error('stop')})}catch(err){assert.equal(err.message,'stop')}
     assert(seen>10);assert(![...mesh.pieces.values()].some(p=>p.hidden)&&!veiled);[fix,routes,weather,highlight,mesh.fleet].forEach((v,i)=>assert.equal(v,was[i]));mesh=flat;openTest()
   }`);
+  // Sounds follow what changed, play only once the page was used, and stop when muted.
+  run(`{
+    const quiet={shift:0,edit:0,up:0,island:0,bridge:0},was=cityNow(),step=(change,more={})=>{const files=new Map(was.files);change(files);return soundsFor(was,{...was,files,...more})},[one,two]=[...was.files.keys()];
+    assert(was.files.size&&was.at.size);assert.deepEqual({...soundsFor(was,cityNow())},quiet);assert.deepEqual({...soundsFor(was,was,true)},{...quiet,shift:1});
+    assert.deepEqual({...step(f=>f.set(one,sourceFile(one,'let changed=1')))},{...quiet,edit:1});assert.deepEqual({...step(f=>f.set('new/a.js',sourceFile('new/a.js','1')))},{...quiet,up:1});assert.deepEqual({...step(f=>f.delete(two))},{...quiet,shift:1});
+    assert.deepEqual({...step(()=>{},{at:new Map([...was.at].map(([k,[x,z]])=>[k,[x+9,z]]))})},{...quiet,shift:1});
+    assert.deepEqual({...step(()=>{},{islands:new Set(['ios']),bridges:new Set(['orders to ios','land to ios'])})},{...quiet,island:1,bridge:2});
+    // In the whole page: saves are heard, and the timeline and another city are not.
+    const plans=[],play=playSounds;playSounds=p=>plans.push({...p});openTest();applyBatch({files:new Map(frames.at(-1).files),title:'a',skipped:0,manifests:[]},false);assert.equal(plans.length,0,'opening a project is silent');
+    const save=change=>{const files=new Map(frames.at(-1).files);change(files);plans.length=0;applyBatch({files,skipped:0,manifests:frames.at(-1).manifests},true);assert.equal(plans.length,1);return plans[0]};
+    assert.deepEqual(save(f=>f.set(one,sourceFile(one,'let changed=1'))),{...quiet,edit:1});assert.equal(save(f=>f.set('orders/extra.js',sourceFile('orders/extra.js','let a=1'))).up,1);
+    for(let i=0;i<3;i++)save(f=>f.set('server/s'+i+'.js',sourceFile('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/v1/part"+i+"',(q,r)=>r.json([]));\\n")));
+    grid.since=-1e9;const big=save(f=>{f.set('ios/Main.tsx',sourceFile('ios/Main.tsx',"import {createRoot} from 'react-dom/client';\\ncreateRoot(a).render(1);fetch('/api/v1/part1')"));f.set('ios/index.html',sourceFile('ios/index.html','<div id=root></div><script type="module" src="Main.tsx"></script>'))});
+    assert(grid.islands.length>1&&fix.spans.length,'the test project got no island');assert(big.island>=1&&big.bridge>=1&&big.shift===1&&big.up===2,JSON.stringify(big));
+    plans.length=0;const home=Object.keys(cities).find(k=>cities[k]===city);gotoFrame(frames.length-2);setCity(Object.keys(cities).find(k=>k!==home));setCity(home);assert.equal(plans.length,0);
+    const files=new Map(frames.at(-1).files);files.delete(one);applyBatch({files,skipped:0,manifests:[]},true);assert.equal(plans.length,0,'an older moment is on screen');
+    playSounds=play;openTest();
+    assert.equal(soundOn,true);switchSound();assert.equal(soundOn,false);playSounds({...quiet,up:1});switchSound();assert.equal(soundOn,true)
+  }`);
+  console.log('PASS sounds: one for each kind of change, and none for the timeline');
   console.log('PASS photo: centered, islands can be left out, and the screen stays as it was');
   // An older language stands in an older style, whatever borough it is in.
   run(`{

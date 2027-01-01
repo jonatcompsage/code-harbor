@@ -16,6 +16,7 @@ const icons={
   plus:'M12 5v14 M5 12h14',minus:'M5 12h14',left:'m15 5-7 7 7 7',right:'m9 5 7 7-7 7',
   close:'m6 6 12 12 M18 6 6 18',play:'M8 5l11 7-11 7z',back:'M16 5 5 12l11 7z',pause:'M8 5v14 M16 5v14',film:'M4 5h16v14H4z M9 9.500l6 2.500-6 3.500z',help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2 M12 17h.01',
   camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',download:'M12 3v12 M7 11l5 5 5-5 M4 20h16',copy:'M9 9h11v12H9z M15 9V3H4v12h5',
+  sound:'M3 9h4l5-5v16l-5-5H3z M16 9a4 4 0 0 1 0 6 M18.500 6a8 8 0 0 1 0 12',mute:'M3 9h4l5-5v16l-5-5H3z M16 9l6 6 M22 9l-6 6',
   file:'M5 3h9l5 5v13H5z M14 3v5h5 M9 13h6 M9 17h4',aim:'M5 9V5h4 M15 5h4v4 M5 15v4h4 M15 19h4v-4 M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0'
 };
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[n]+'"/></svg>'}
@@ -106,7 +107,7 @@ function rebuild(moving){
   }else mesh=sceneMesh(lots,grid,settings);
   redrawn()
 }
-function redrawn(){readAir();resetHighlight();pins();dirty=true}
+function redrawn(){readAir();resetHighlight();pins();dirty=true;soundDue()}
 function drawOn(now){
   const old=mesh;
   try{mesh=cityPieces(old,lots,grid,drawing.settings,drawing.draft,now+9)}catch(err){if(err!==later)throw err;return}
@@ -658,7 +659,7 @@ function applyBatch(batch,same,history=[]){
     if(source==='snapshot')toast('No saved changes detected.');
     return;
   }
-  const follow=isLatest(),keep=origin?.keep||24;let moved=false;
+  const follow=isLatest(),keep=origin?.keep||24,was=same&&follow?cityNow():null;let moved=false;
   if(!same){
     frames=history;
     const all=new Map();
@@ -682,7 +683,7 @@ function applyBatch(batch,same,history=[]){
   if(frames.length>3)frames.at(-4).web=undefined;
   if(frames.length>keep){frames.shift();index=Math.max(0,index-1)}
   if(!same||follow)index=frames.length-1;
-  projectUI();updateScene(same&&follow);
+  projectUI();updateScene(same&&follow);if(was)hearChange(was,moved);
   if(same&&follow&&moved&&following&&!selected&&!place)fly(openingView(),1700);
   if(building&&(!same||!building.over)){if(!same){home(true);$('notice').hidden=true}}
   else if(!same){home(true);toast(!next.size?'No source files yet. The city grows as you save them.':next.size+' files mapped'+(skipped?' · '+skipped+' skipped':'')+(source==='watch'?' · Watching for '+(origin?.commits?'commits':'edits'):' · Snapshot loaded'),5000)}
@@ -711,6 +712,7 @@ function help(){
     part('Models','A thick bridge leads to each model provider that the code calls. A provider that nothing calls is not on the map. An organ is Opus, a columned hall is Sonnet, a three-storey pagoda is Haiku and a field of bars makes embeddings. Flags count the jobs each model has. A purple ring marks reused code, modeled the same wherever it appears.')+
     part('Timelapse','Choose Timelapse at the bottom to see the project built from nothing, or taken down again. The buttons at the top work like a tape: take it down, pause, build it. Files come in the order they were first committed.')+
     part('Live changes','A new file goes up under a crane, an edited one shakes and takes its new size, and a deleted one is demolished. A folder shows saved files, and a GitHub repository shows new commits.')+
+    part('Sound','Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. They also sound while this tab is in the background. Mute them with the speaker at the right, or M. Browsers allow sound only after you have clicked on the page or pressed a key.')+
     part('Photo','The camera at the right, or P, takes a picture of what you see, without the panels. Turn and zoom the city first. Save or copy it, with or without the names. With several islands, you can leave some of them out of the picture.')+
     part('Time and tests','Green marks new or rebuilt files. Amber marks edits and retirements. Cleared lots represent deletions. Old outlines trace the previous size. Test coverage shows tested lines as gold windows after dark. Night alone uses cool lamps, never gold.')+
     part('Data','People carry requests, and a gold badge marks arrival over the bridge. Data travels in tractor trailers. They bring answers back over the bridges, and run between warehouses and the files that open them, in the color of the store. Click a building to follow its routes. Without an activity file the traffic is only an illustration.'))
@@ -831,7 +833,7 @@ window.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&k==='k'){e.preventDefault();searchFiles();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(k==='escape'){closePanel();return}
-  if(k==='h')$('home').click();if(k==='l')$('sideTab').click();if(k==='p'){e.preventDefault();photoDialog()}
+  if(k==='h')$('home').click();if(k==='l')$('sideTab').click();if(k==='p'){e.preventDefault();photoDialog()}if(k==='m'&&!e.repeat)switchSound();
   if(k==='+'||k==='=')zoom(.82);if(k==='-')zoom(1.24);
   if(['w','a','s','d'].includes(k)){transition=null;keys.add(k)}
   // The timeline, the lists and the panel keep the arrow keys for themselves.

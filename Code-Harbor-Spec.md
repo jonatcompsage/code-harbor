@@ -165,6 +165,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
 | `web/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
 | `web/app.js` | Camera, picking, inspector, search and timeline |
+| `web/sound.js` | Sounds for changes, made in the browser, and the switch that mutes them |
 | `web/photo.js` | A photo of the view, with or without names and single islands, to save or copy |
 | `web/feed.js` | Frames and changes: what every source sends |
 | `web/sources.js` | The local reader and folders opened in the browser |
