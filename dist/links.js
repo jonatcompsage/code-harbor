@@ -3,6 +3,7 @@
 // them, the code behind them, language-model calls and reused files. Everything
 // here is lexical. It reads text, never runs it, and can miss or misread code.
 if(typeof module!=='undefined'&&module.exports&&typeof serviceFacts==='undefined')Object.assign(globalThis,require('./services.js'));
+if(typeof module!=='undefined'&&module.exports&&typeof weigh==='undefined')Object.assign(globalThis,require('./calls.js'));
 const codeFile=/\.(?:py|[cm]?[jt]sx?|vue|svelte|astro|go|java|kt|rb|php|rs|cs|scala)$/i;
 const sideFile=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|migrations|backups?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p);
 const verbs='get|post|put|patch|delete';
@@ -345,7 +346,14 @@ function connect(files,known){
     api.reads=api.endpoints.filter(e=>e.method==='GET').length;
     api.writes=api.endpoints.length-api.reads;
     api.kind=api.endpoints.some(e=>e.stream)?'stream':api.writes?'write':'read';
-    api.endpoints.sort((a,b)=>a.url.localeCompare(b.url)||a.method.localeCompare(b.method))
+    api.endpoints.sort((a,b)=>a.url.localeCompare(b.url)||a.method.localeCompare(b.method));
+    // An endpoint whose own code leads to a model call takes a while.
+    api.load=weigh(api,files,facts,e=>{
+      if(!e.handler||!api.llm)return '';
+      const start=[packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler],seen=new Set([start.join('#')]),line=[start];
+      for(const at of line){if(gateways.includes(at[0])&&at!==start)return 'waits for a model';for(const n of step(at)){const id=n.join('#');if(!seen.has(id)){seen.add(id);line.push(n)}}}
+      return ''
+    })
   }
 
   // Files that are mostly the same text are one design built more than once.

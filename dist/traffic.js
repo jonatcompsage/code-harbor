@@ -164,25 +164,86 @@ function trunkWay(world,t){
   if(t.road)return t.road;
   const [a,b]=[t.a,t.b];return t.road=walk([[...a,.1],[...b,.1]])
 }
+// What drives, heading along +X with the road at height 0. The mix on a bridge
+// says what its API is like: see calls.js.
+const rides={
+  sedan:{kind:'car',long:2.4,wide:1.05,draw:(m,t)=>car(m,0,0,t)},
+  hatch:{kind:'car',long:2,wide:1,draw(m,t){m.box(0,.2,0,1.95,.5,1,t);m.box(-.22,.7,0,1.3,.44,.9,C.ink,t)}},
+  suv:{kind:'car',long:2.5,wide:1.1,draw(m,t){m.box(0,.22,0,2.45,.62,1.08,t);m.box(-.25,.84,0,1.75,.44,.98,C.ink,t);for(const z of [-.4,.4])m.box(-.25,1.28,z,1.5,.07,.06,0x4b5054)}},
+  roadster:{kind:'car',long:2.2,wide:1,draw(m,t){m.box(0,.16,0,2.2,.4,1,t);m.box(-.25,.5,0,.9,.1,.8,0x3a2a22);m.box(.3,.56,0,.08,.3,.86,C.ink);for(const z of [-.22,.22])m.box(-.3,.55,z,.26,.4,.26,pickOf([0xe8b48c,0x8a5a3c,0xf0d2b6],chance(t+'z'+z)))}},
+  scooter:{kind:'car',long:1.3,wide:.5,draw(m,t){m.box(0,.12,0,1.2,.34,.2,0x23272a);m.box(.1,.34,0,.6,.24,.3,t);m.box(-.12,.58,0,.3,.56,.42,blend(t,0x20262c,.5));m.box(-.1,1.14,0,.28,.28,.28,t)}},
+  pickup:{kind:'van',long:2.7,wide:1.08,draw(m,t){m.box(0,.22,0,2.65,.5,1.06,t);m.box(.3,.72,0,.95,.5,.96,C.ink,t);for(const z of [-.48,.48])m.box(-.78,.72,z,1.05,.2,.08,t);m.box(-.75,.72,0,.8,.36,.7,pickOf([0xa9835a,0x7d8a90,0x5f7f4c],chance('load'+t)))}},
+  van:{kind:'van',long:2.8,wide:1.1,draw(m,t){m.box(-.25,.2,0,2.2,1.25,1.1,t,blend(t,0xffffff,.3));m.box(1.1,.2,0,.5,.62,1.06,t);m.box(.95,.8,0,.34,.5,1,C.ink);m.box(-.3,.72,0,1.9,.16,1.12,blend(t,0xffffff,.6))}},
+  bus:{kind:'bus',long:4.5,wide:1.25,lights:2.2,draw(m,t,lit){m.box(0,.24,0,4.4,1.35,1.22,0xe9ebea,0xd5d9da);m.box(0,.5,0,4.42,.22,1.25,t);const w=()=>{m.box(-.1,.86,0,3.9,.46,1.26,lit?0xffe2a0:0x2b3a44);m.box(2.17,.82,0,.08,.6,1.06,lit?0xffe2a0:0x2b3a44)};lit?m.as(MAT.glow,w):w();m.box(-.9,1.59,0,1.2,.16,.8,0xb9bfc2);for(const x of [-1.4,1.45])m.box(x,.04,0,.5,.44,1.26,0x1b1d1f)}},
+  box:{kind:'truck',long:4.1,wide:1.3,draw(m,t){m.box(-.55,.5,0,2.8,1.6,1.3,t,blend(t,0xffffff,.35));m.box(-.1,.3,0,3.7,.2,1.1,0x33383c);m.box(1.45,.34,0,1,1.05,1.2,0xe9e6dd);m.box(1.82,.86,0,.3,.42,1.1,0x26343d);for(const x of [-1.3,1.35])m.box(x,.04,0,.5,.48,1.32,0x1b1d1f)}},
+  tipper:{kind:'truck',long:3.9,wide:1.3,draw(m,t){m.box(-.6,.55,0,2.5,.85,1.28,t,0x6d5b45);m.box(-.6,1.38,0,1.9,.26,.9,0x8b745a);m.box(.72,1.3,0,.5,.34,1.28,t);m.box(0,.3,0,3.5,.24,1.05,0x33383c);m.box(1.35,.34,0,1,1.1,1.2,t);m.box(1.72,.9,0,.3,.42,1.1,0x26343d);for(const x of [-1.35,-.75,1.25])m.box(x,.04,0,.48,.5,1.32,0x1b1d1f)}},
+  tanker:{kind:'truck',long:4.3,wide:1.25,draw(m,t){for(const [h,d,y] of [[1.15,.8,.6],[.8,1.22,.78]])m.box(-.6,y,0,2.9,h,d,0xcfd4d6,0xe3e7e8);m.box(-.6,1.1,0,2.92,.2,1.24,t);m.box(0,.3,0,3.9,.24,1,0x33383c);m.box(1.55,.34,0,1,1.05,1.18,t);m.box(1.92,.86,0,.3,.42,1.08,0x26343d);for(const x of [-1.5,-.9,1.45])m.box(x,.04,0,.48,.5,1.28,0x1b1d1f)}},
+  trailer:{kind:'trailer',long:5.2,wide:1.35,draw:(m,t)=>truck(m,t,1,0x9f3a30)},
+  container:{kind:'trailer',long:5.2,wide:1.35,draw(m,t){truck(m,t,1,0x2f5f8a);for(let x=-2.4;x<1;x+=.45)m.box(x,.66,0,.1,1.42,1.36,blend(t,0x1c2126,.25))}}
+};
+// Room on the road, in cars, and top speed.
+const habits={car:{room:1,pace:9.6},van:{room:1.15,pace:8.6},bus:{room:2,pace:6},truck:{room:1.9,pace:4.6},trailer:{room:2.6,pace:3}};
+const freight=()=>city.freight||[0x2f6f9f,0xb5482f,0x3f7f5b,0xd9952b,0x8a8f93,0x6b4a7d],models=new Map();
+function rideOf(kind,seed){
+  const names=Object.keys(rides).filter(n=>rides[n].kind===kind),name=pickOf(names,chance(seed+'model'));
+  const tint=kind==='car'?pickOf(chance(seed+'cab')<.45||name==='sedan'?city.cabs:[...city.cabs,0x35608c,0x7a2f2b,0x3f6b52],chance(seed+'tint')):kind==='van'?pickOf([0xe9e6dd,0x6b4425,0xd8dcde,0x35608c],chance(seed+'tint')):kind==='bus'?0x2160ad:pickOf(freight(),chance(seed+'tint'));
+  return {name,tint,size:kind==='car'||kind==='van'?1.3:1.1}
+}
+// Each shape is built once, then copied to where it is needed.
+function shapeOf(name,tint,lit){
+  const id=name+tint+(lit?'n':'d')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
+  const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name];draw(m,tint,lit);
+  if(lit)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
+  raw=m.raw.slice(0,m.n);if(models.size>400)models.clear();models.set(id,raw);return raw
+}
+function stamp(m,raw,x,y,z,turn,k){
+  while(m.n+raw.length>m.raw.length){const more=new Float32Array(m.raw.length*2);more.set(m.raw);m.raw=more}
+  const c=Math.cos(turn)*k,s=Math.sin(turn)*k,o=m.raw;o.set(raw,m.n);
+  for(let i=m.n,end=m.n+raw.length;i<end;i+=STRIDE){const u=o[i],v=o[i+2];o[i]=x+u*c-v*s;o[i+1]=y+o[i+1]*k;o[i+2]=z+u*s+v*c}
+  m.n+=raw.length
+}
+// Who drives where. Slow traffic keeps to the outer lane. Where there is only
+// one, everybody queues behind it.
+function lanesOf(way,width,load,busy,key){
+  const kinds=Object.keys(habits),sum=kinds.reduce((n,k)=>n+(load[k]||0),0);if(!sum)return [];
+  const room=way.length*2/17*busy,wide=width>6.4,lanes=[];
+  for(const side of [1,-1])for(const slow of wide?[true,false]:[null])lanes.push({side,slow,off:wide?width*(slow?.35:.14):Math.min(width*.24,1.3),list:[]});
+  let turn=Math.floor(chance(key+'side')*2);
+  for(const kind of ['trailer','truck','bus','van','car']){
+    const share=(load[kind]||0)/sum;if(!share)continue;
+    const n=Math.max(1,Math.round(share*room/habits[kind].room)),slow=kind!=='car'&&kind!=='van';
+    for(let i=0;i<n;i++){const open=lanes.filter(l=>l.side===(turn%2?1:-1)&&(l.slow==null||l.slow===slow||!slow&&i%5===4));open[i%open.length].list.push({kind,seed:key+kind+i});turn++}
+  }
+  for(const lane of lanes){
+    const long=r=>rides[r.name].long*r.size+1.1;
+    for(const v of lane.list)Object.assign(v,rideOf(v.kind,v.seed));
+    let used=lane.list.reduce((n,v)=>n+long(v),0);
+    while(used>way.length*.82&&lane.list.length>1)used-=long(lane.list.pop());
+    const lead=lane.list.filter(v=>habits[v.kind].room>=1.9),rest=lane.list.filter(v=>habits[v.kind].room<1.9),free=way.length-used;
+    const rows=lead.length?lead.map(v=>[v]):rest.map(v=>[v]);if(lead.length)rest.forEach((v,i)=>rows[Math.floor(chance(v.seed+'row')*rows.length)].push(v));
+    const gaps=rows.map((r,i)=>.35+chance(key+lane.side+lane.slow+'gap'+i)),all=gaps.reduce((a,b)=>a+b,0)||1;let at=chance(key+'start'+lane.side)*way.length;
+    rows.forEach((row,i)=>{for(const v of row){at-=long(v)/2;v.at=at;at-=long(v)/2}at-=free*gaps[i]/all});
+    lane.pace=Math.min(...lane.list.map(v=>habits[v.kind].pace))*(.9+chance(key+'pace'+lane.side)*.2)
+  }
+  return lanes.filter(l=>l.list.length)
+}
 function carsMesh(scene,fix,clock,lit){
   const world=scene.grid,roads=[];if(!world.islands?.length)return null;
-  for(const s of fix?.spans||[])if(!scene.moves.has('span '+s.key))roads.push([carWay(world,s),s.width,clamp(s.callers.reduce((n,c)=>n+c[1].length,0)/6,.45,1.7),s.key]);
-  if(fix?.trunk&&!scene.moves.has('trunk'))roads.push([trunkWay(world,fix.trunk),fix.trunk.width*.8,1.2,'trunk']);
+  const calls=s=>s.callers.reduce((n,c)=>n+c[1].length,0);
+  for(const s of fix?.spans||[])if(!scene.moves.has('span '+s.key))roads.push([s,carWay(world,s),s.width,s.api?.load||{car:1},clamp(calls(s)/6,.45,1.7),s.key]);
+  // Prompts are big and answers take a while.
+  if(fix?.trunk&&!scene.moves.has('trunk'))roads.push([fix.trunk,trunkWay(world,fix.trunk),fix.trunk.width*.8,{trailer:3,truck:2,bus:2,car:3},1.2,'trunk']);
   if(!roads.length)return null;
+  const want=roads.reduce((n,[,way,,,busy])=>n+way.length*2/17*busy,0),thin=Math.max(.1,Math.min(10,Math.floor(3600/want))/10);
   const m=new Mesh();m.dynamic=true;
-  const want=roads.map(([way,,busy])=>way.length*2/17*busy),thin=Math.min(1,360/want.reduce((a,b)=>a+b,0));
-  roads.forEach(([way,width,,key],r)=>{
-    const n=Math.max(2,Math.round(want[r]*thin)),speed=8.5+chance(key)*2.5;
-    for(let i=0;i<n;i++){
-      const side=i%2?1:-1,per=Math.ceil(n/2),slot=(Math.floor(i/2)+.62*chance(key+i))/per,d=((clock*speed/way.length+slot)%1)*way.length,at=side>0?d:way.length-d;
-      const [x,z,turn,up]=pointOn(way,at),size=clamp(Math.min(d,way.length-d)/3,0,1)*1.3;if(size<.05)continue;
-      // Wide decks have two lanes each way.
-      const lane=width>6.4?width*(Math.floor(i/2)%2?.35:.14):Math.min(width*.24,1.3);
-      const start=m.n;car(m,0,0,pickOf(city.cabs,chance(key+'cab'+i)));
-      if(lit)m.as(MAT.glow,()=>{for(const k of [-.34,.34]){m.box(1.2,.34,k,.16,.3,.3,0xffe9b0);m.box(-1.18,.38,k,.1,.24,.28,0xff4a30)}});
-      const way2=turn+(side>0?0:Math.PI);m.turn(start,x-Math.sin(turn)*lane*side,z+Math.cos(turn)*lane*side,way2,size,size);
-      for(let j=start;j<m.n;j+=STRIDE)m.raw[j+1]=m.raw[j+1]*size+up+.07
+  for(const [s,way,width,load,busy,key] of roads){
+    if(s.lanes?.thin!==thin||s.lanes.city!==city)s.lanes={thin,city,list:lanesOf(way,width,load,busy*thin,key)};
+    for(const {side,off,pace,list} of s.lanes.list)for(const v of list){
+      const d=((clock*pace+v.at)%way.length+way.length)%way.length,size=clamp(Math.min(d,way.length-d)/3,0,1)*v.size;if(size<.05)continue;
+      const [x,z,turn,up]=pointOn(way,side>0?d:way.length-d);
+      stamp(m,shapeOf(v.name,v.tint,lit),x-Math.sin(turn)*off*side,up+.27,z+Math.cos(turn)*off*side,turn+(side>0?0:Math.PI),size)
     }
-  });
+    if(s.api?.load?.train)trainMesh(m,s,way,clock,lit)
+  }
   return m.done()
 }
