@@ -28,7 +28,7 @@ const document = {
   querySelectorAll: () => [], querySelector: () => null
 };
 const env = vm.createContext({
-  console, performance, innerWidth: 960, innerHeight: 760, document, assert,
+  Buffer, console, performance, innerWidth: 960, innerHeight: 760, document, assert,
   window: { devicePixelRatio: 1, addEventListener() {} }, requestAnimationFrame() {},
   setInterval: fn => { env.poll = fn; }, clearInterval() {}, setTimeout() {}, clearTimeout() {},
   matchMedia: () => ({ matches: false })
@@ -37,6 +37,9 @@ const run = source => vm.runInContext(source, env);
 for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
   run(fs.readFileSync('dist/' + script, 'utf8'));
 }
+// Every check below also holds in the other cities. Name one to run them there.
+const where = process.argv[2];
+if (where) run(`setCity('${where}');assert.equal(city,cities['${where}'])`);
 async function check() {
   assert.equal(run('lots.length'), 35);
   run('tick(performance.now())');
@@ -70,13 +73,13 @@ async function check() {
   // Run on the scanner's own front-end source. This works after unzipping too.
   const real = await monitor('dist');
   const data = real.snapshot(true);
-  assert.equal(data.current.files.length, 20);
+  assert.equal(data.current.files.length, 21);
   data.history = [{ title: 'Initial', files: [['app.js', 'old', null]], skipped: 0 }];
   data.current.retired = ['plan.js'];
   data.current.requests = [['app.js', 2]];
   env.fetch = async () => ({ status: 200, ok: true, json: async () => data });
   await run('connectReader()');
-  assert(run("frames.length===2 && active().files.size===20 && active().files.get('plan.js').retired"));
+  assert(run("frames.length===2 && active().files.size===21 && active().files.get('plan.js').retired"));
   assert(run("active().requests.get('app.js')===2 && source==='watch'"));
   run(`
     const batch=unpackFrame({files:[['a.js','const x=1',null]],skipped:0,requests:[['a.js',9]]});
@@ -329,5 +332,50 @@ async function check() {
     }
   }`);
   console.log('PASS islands, bridges, landings, port, model island and growth');
+  // Every city follows the same rules, and switching moves nothing.
+  run(`{
+    const first=city,home=cities['new-york'],near=(a,b)=>Math.abs(a-b)<1e-9;
+    assert.equal(Object.keys(cities)[0],'new-york');assert.equal(home.landmark,'liberty');
+    for(const [key,c] of Object.entries(cities)){
+      for(const k of Object.keys(home))assert(c[k]!==undefined,key+' has no '+k);
+      for(const k of ['ground','looks','titles','bridges'])for(const part of Object.keys(home[k]))assert(c[k][part]!==undefined,key+' has no '+k+'.'+part);
+      for(const k of Object.keys(home.bridges.paint))assert.equal(c.bridges.paint[k].length,home.bridges.paint[k].length,key+' paint '+k);
+      for(const k of ['streets','coast','heights'])assert.equal(c[k],home[k]);
+      assert.deepEqual(c.quarters.map(q=>q.suits.join()),home.quarters.map(q=>q.suits.join()));assert.deepEqual(c.eras.map(e=>e.until),home.eras.map(e=>e.until));
+      assert.equal(new Set(c.quarters.map(q=>q.color)).size,c.quarters.length);assert(landmarks[c.landmark]);
+      const simple=['pyramid','dome','ziggurat','mansard','spire','tank','garden','flat'];
+      for(const e of [...c.eras,c.plain]){
+        assert(e===c.plain||e.about&&e.name);
+        for(const [type,,look] of [...e.tall,...e.middle,...e.low,e.grand])assert(shapes[type]&&c.looks[type]&&c.looks[look||type],key+' '+e.name+' '+type);
+        for(const top of Object.keys(e.crowns||c.crowns))assert(crowns[top]||simple.includes(top),key+' crown '+top)
+      }
+    }
+    // A whole project, in each city and back again.
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),ends=['sh','cpp','py','js','ts','rs'];
+    for(let i=0;i<150;i++)put('server/part'+i%5+'/f'+i+'.'+ends[i%6],'x = 1\\n'.repeat(20+(i*37)%600));
+    const now=new Map(files);for(const i of [1,6,11,16,2])now.set('server/part'+i%5+'/f'+i+'.'+ends[i%6],sourceFile('f','y = 2\\n'.repeat(90)));
+    setCity('new-york');frames=[{files,title:'a'},{files:now,title:'b'}];index=1;grid=cityPlan([...files.keys()],files);updateScene();
+    const plain=()=>JSON.stringify(lots.map(l=>[l.path,l.x,l.z,l.turn,l.sx,l.sz,l.body,l.status])),was=plain(),bytes=Buffer.from(mesh.buffer.buffer).toString('latin1'),colors=grid.islands[0].plan.boroughs.map(b=>city.quarters.indexOf(b.quarter));
+    assert.equal(weather,null);
+    for(const key of Object.keys(cities)){
+      setCity(key);assert.equal(plain(),was,key+' moved something');assert.deepEqual(grid.islands[0].plan.boroughs.map(b=>city.quarters.indexOf(b.quarter)),colors);
+      assert(mesh.buffer.every(Number.isFinite));
+      for(const l of lots){
+        const m=new Mesh();addBuilding(m,l,false,false,true);let top=0,out=0;
+        for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]));top=Math.max(top,m.raw[i+1]);out=Math.max(out,Math.abs(m.raw[i]))}
+        assert(top<=l.height+2.5,key+' '+l.design.type+' '+l.design.top+' rises '+(top-l.height)+' past its height');assert(out<6.9,key+' '+l.design.type+' is '+out+' wide')
+      }
+      // The harbor landmark stays under the typical code building.
+      if(city.signal){
+        assert.equal(weather.signal.borough.key,lots.find(l=>l.path==='server/part1/f1.cpp').borough.key);assert.equal(weather.signal.files,4);assert.equal(weather.signal.lot.borough,weather.signal.borough);
+        gotoFrame(0);assert.equal(weather.signal.borough,null);assert.equal(weather.signal.files,0);gotoFrame(1);
+        view.resize(900,700);view.camera(openingView(),0,0);const air=airMesh(view,weather);assert(air.blend&&air.buffer.length&&air.buffer.every(Number.isFinite));
+        const [x,y,z]=view.project(weather.at.p);assert(z>0&&x>0&&x<900&&y>0&&y<350,'the signal is outside the opening view')
+      }
+    }
+    setCity('new-york');assert.equal(Buffer.from(mesh.buffer.buffer).toString('latin1'),bytes,'New York changed');
+    setCity('nowhere');setCity('constructor');assert.equal(city,home);setCity(Object.keys(cities).find(k=>cities[k]===first))
+  }`);
+  console.log('PASS cities: same rules, same plan, and New York unchanged after a switch');
 }
 check().catch(error => { console.error(error); process.exitCode = 1; });

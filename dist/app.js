@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id);
 const icons={
   grid:'M3 4h8v7H3z M14 4h7v4h-7z M14 11h7v9h-7z M3 14h8v6H3z',moon:'M20 14.500A8.500 8.500 0 1 1 9.500 4 6.500 6.500 0 0 0 20 14.500z',
+  city:'M3 21h18 M5 21V9h5v12 M10 21V4l4-2v19 M14 21V11h5v10',
   shop:'M4 9h16v11H4z M3 9l2-5h14l2 5 M10 20v-6h4v6',
   code:'M8 7l-5 5 5 5 M16 7l5 5-5 5 M13.5 5l-3 14',
   title:'M3 5h18v8H3z M7 13v7 M17 13v7 M8 9h8',
@@ -65,8 +66,26 @@ function reroute(){
   const l=focusLot();
   routes=l&&(!l.file||l.file.retired)?[]:routesFor(grid,lots,fix,{counts:active().requests,focus:selected||null,place:place?.lang?null:place,demo:source==='demo',stores:[...sites.ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sites.sheds].map(p=>({...p,here:p.here.filter(s=>holds.has(s.key))}))})
 }
+// What hangs in the air of a city that has any: smoke, steam and the signal.
+let weather=null;
+function readAir(){
+  if(!city.signal)return weather=null;
+  const works=lots.filter(l=>l.file?.style==='Factory'&&!l.file.retired&&l!==focusLot()),steam=[];
+  const smoke=[...mesh.smoke||[],...works.map(l=>{const c=Math.cos(l.turn),s=Math.sin(l.turn),u=-3.3*l.sx,v=-2*l.sz;return [l.x+u*c-v*s,l.body+5,l.z+u*s+v*c]})];
+  for(const isle of grid.islands)for(const b of isle.plan.blocks)if(b.i%3===1){const [x,z]=isle.at(b.mid+2,1);steam.push([x,0,z])}
+  const signal=signalFor(lots,changesAt(frames,index));
+  weather={signal,at:signal&&skyAt(),smoke,steam}
+}
+// A spot high in the opening view, beyond the city, for the signal to land on.
+function skyAt(){
+  const {az,el,dist,target}=openingView(),c=Math.cos(az),s=Math.sin(az),back=[s*Math.cos(el),Math.sin(el),c*Math.cos(el)],right=[c,0,-s],up=cross(back,right);
+  const ray=norm(add(add(mul(back,-1),mul(up,.24)),mul(right,mobile()?.02:-.34)));
+  // Nearer when the view is steep, so that it stays clear of the water.
+  const eye=add(target,mul(back,dist)),far=Math.min(1.3,(eye[1]-10)/(dist*Math.max(.01,.1-ray[1]))),p=add(eye,mul(ray,dist*far)),r=dist*far*.083;
+  return {p,r,foot:add(p,mul(up,-r*1.25))}
+}
 function rebuild(){
-  view.drop(mesh);mesh=sceneMesh(lots,grid,layerOptions());resetHighlight();pins();dirty=true;
+  view.drop(mesh);mesh=sceneMesh(lots,grid,layerOptions());readAir();resetHighlight();pins();dirty=true;
 }
 function resetHighlight(){
   view.drop(highlight);highlight=null;const chosen=lots.find(l=>l.path===(hovered||selected)),spot=!hovered&&place||places().find(p=>p.key===hovering);
@@ -117,6 +136,7 @@ function placePins(el){
     const name=isle.name||projectName;
     out.push(make(name,'sign','Go to '+name,[(isle.box[0]+isle.box[1])/2,0,isle.app<0?isle.box[2]-34:isle.box[3]+9],()=>frameIsland(isle)))
   }
+  if(weather?.at&&view.gl){const {borough:b,files}=weather.signal;out.push(make(b?b.name+' · '+files+' changed':'No changes','signal','The signal shines from the borough with the most changed files',weather.at.foot,()=>mode==='activity'||activity()))}
   out.push(...ports.filter(p=>p.service&&!(place?.port&&place.port.port.key===p.port)),...parts.filter(p=>p.big));
   if(named&&fix.trunk){
     out.push(make(fix.trunk.llm.provider,'sign','See every model call',[grid.bed.x+grid.bed.length/2,0,grid.bed.z+grid.bed.deep+12],()=>openPlace('trunk')));
@@ -196,12 +216,16 @@ function frameIsland(isle){
   closePanel();fly(frameBoxes([isle],cam.az,.46))
 }
 // Open on the sunlit side, low enough to see the horizon.
-function home(immediate=false){
+function openingView(){
   const tall=view.w/view.h<.95,boxes=[...grid.islands],bed=grid.bed;
   if(bed)boxes.push([bed.x,bed.x+bed.length,bed.z-bed.deep*.8,bed.z+bed.deep*.8,30]);
   for(const {port:p} of sites.ports)boxes.push([p.x-p.R*.7,p.x+p.R*.7,p.z-p.R*.7,p.z+p.R*.7,8]);
   if(grid.solo){const {a,b}=gate(grid),z=(a[1]*2+b[1])/3;boxes.push([a[0]-4,a[0]+6,a[1],z,20])}
   const dest=grid.solo?frameBoxes(boxes,tall?1.23:-.46,tall?.9:.36):frameBoxes(boxes,tall?-1.25:-.46,tall?.8:.49);
+  return dest
+}
+function home(immediate=false){
+  const dest=openingView();
   if(immediate){transition=null;Object.assign(cam,dest);dirty=true}else fly(dest)
 }
 function focusBuilding(framed=false){
@@ -254,8 +278,8 @@ function tick(now){
     else dx=-$('panel').offsetWidth*.5;
   }
   view.camera(cam,dx,dy);
-  const flow=data?trafficMesh(routes,sim,!!active().requests):null;
-  view.draw([mesh,highlight,flow],$('coverage').checked||$('night').checked,city.light);
+  const flow=data?trafficMesh(routes,sim,!!active().requests):null,air=city.signal&&view.gl&&frames.length?airMesh(view,weather):null;
+  view.draw([mesh,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
   if(dirty)movePins();
   dirty=false;
 }
@@ -267,6 +291,7 @@ function showLayerKey(){
   if($('flow').checked)hints.push(active().requests?'Reported request volume · animated routes':'Simulated requests');
   if(!grid.solo&&$('names').checked)hints.push('Bridges: wide has more endpoints, tall has deeper code. Arch reads, towers also write, mast streams.');
   if($('ghost').checked)hints.push('Orange outlines show past sizes.');
+  if(weather?.signal){const {borough:b,files}=weather.signal;hints.push(b?'Signal: shines from '+b.name+', the borough with the most changed files ('+files+').':'Signal: dim, because nothing changed in this snapshot.')}
   if($('coverage').checked)hints.push(source==='demo'?'Sample coverage · gold is tested':lots.some(l=>l.cover!=null)?'Gold shows LCOV line coverage.':'No lcov.info in this snapshot.');
   $('layerKey').textContent=hints.join('  ·  ');$('layerKey').hidden=!hints.length;
 }
@@ -695,7 +720,8 @@ function help(){
     part('Inspect a file','Click a building or use Ctrl/⌘ K. Open Cutaway for the office floor. Choose Changes for a line comparison or History to revisit the file.')+
     part('Boroughs','A borough is a folder. It is one connected area, sized by its files, with its own colors. Smaller names on zoom are its subfolders. Files loose in a large folder are grouped by name and use. Those groups carry a ~ and are not folders. Click a name to outline a borough and see what it imports and what imports it.')+
     part('Read the skyline','Size comes from two things: how long a file is, and how much depends on it. That second part counts the files that import it, tests aside, then the endpoints it serves, the connections it opens and whether it is a way in. So a short file that everything needs is broad and tall with columns at the door, and a long file nothing needs is slim. The biggest in each borough carry their name on the roof. HTML is about how things look, so its pages are stacked in one or two wide white buildings, a pane for each. Click the building for the list, then a pane for its page. Code is always the tallest. Styles, pages, terminals, landmarks and scenery stay under the typical code building. Exterior stairs suggest decision points, capped at 11 flights. A radio mast, workshop and connected wings suggest Observer, Factory and Strategy. These are visual estimates. Low houses, parks, boats at sea and the far shore are scenery.')+
-    part('Languages','The older a language is, the older its buildings look. Languages from the 1970s are carved stone, the 1980s are Art Deco, the early 1990s are brick, 1995 to 2003 are plain mid-century slabs, up to 2013 is glass, and anything newer is twisted or faceted glass. A banner by the door has the exact language and the year it was first released. The year is not the age of the file. Pick a language in the list to fade everything else.')+
+    part('City','Choose New York or Gotham at the top of the page. They share one plan and one set of rules, so each building keeps its place, its size and its meaning. Only the style and the light differ.'+(city.signal?' The signal on the cloud is bright while the snapshot has changes, and its beam rises from the borough with the most changed files. With no changes it is dim. The works in the harbor, the smoke and the steam are scenery.':''))+
+    part('Languages','The older a language is, the older its buildings look. '+city.ages+' A banner by the door has the exact language and the year it was first released. The year is not the age of the file. Pick a language in the list to fade everything else.')+
     part('Services','A colored roof means the file opens a connection to that service. A colored edge means it works through a connection opened elsewhere. Pick a service in the list to fade everything else. In the port, each ship is a container from a compose file, and a longer ship with more crates has more configuration. Six lie along the quay and the rest wait at anchor. Amazon services have their own quay.')+
     part('Warehouses','A warehouse is a store the code keeps data in, with its name on the wall and its roof in the color of the service. Databases and Amazon stores are on the water. Browser storage and local files are on the island whose code uses them.')+
     part('Shops','A shop front says what a building works with: a bookstore for documents, a post office for messages, a restaurant for code that takes a request and has a model prepare the answer. They are guesses from names and use, on one or two buildings in a borough.')+
@@ -720,6 +746,15 @@ function toggleAreas(expand){
 $('serviceTitle').onclick=()=>{const b=$('serviceBody');b.hidden=!b.hidden;$('serviceTitle').setAttribute('aria-expanded',String(!b.hidden));dirty=true};
 $('tongueTitle').onclick=()=>{const b=$('tongueBody');b.hidden=!b.hidden;$('tongueTitle').setAttribute('aria-expanded',String(!b.hidden));dirty=true};
 $('areaTitle').onclick=()=>toggleAreas($('areaBody').hidden);
+// Another city in the same plan: every lot, size and view stays where it is.
+function setCity(key){
+  const next=Object.hasOwn(cities,key)&&cities[key],from=city;if(!next||next===from)return;
+  city=next;$('style').value=key;try{sessionStorage.setItem('city',key)}catch(err){}
+  for(const isle of grid.islands||[])for(const b of isle.plan.boroughs)b.quarter=b.quarter===from.gallery?next.gallery:next.quarters[from.quarters.indexOf(b.quarter)];
+  if(frames.length)updateScene()
+}
+$('style').innerHTML=Object.entries(cities).map(([key,c])=>'<option value="'+key+'">'+esc(c.name)+'</option>').join('');
+$('style').onchange=e=>setCity(e.target.value);
 for(const name of ['coverage','changes','ghost','flow','names','areas','night','services','titles','shops'])$(name).onchange=()=>{
   if(name==='titles'||name==='shops')makeLots();
   if(name==='services'){if(place?.service)closePanel();makeLots()}
@@ -800,6 +835,7 @@ window.addEventListener('blur',()=>keys.clear());
 window.addEventListener('resize',()=>{resize();if(!mode&&frames.length)home(true)});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();toast('Graphics paused. Waiting for the display to reconnect.')});
 canvas.addEventListener('webglcontextrestored',()=>{Object.assign(view,new HarborRenderer(canvas));resize();rebuild()});
+try{setCity(sessionStorage.getItem('city'))}catch(err){}
 resize();if(mobile()||innerHeight<800)for(const k of ['service','tongue'])$(k+'Title').onclick();
 toggleLayers(!mobile()&&innerHeight>=1100);toggleAreas(!mobile()&&innerHeight>540);if(innerHeight>=1100&&!mobile())toggleLayers(true);
 if(localReader){

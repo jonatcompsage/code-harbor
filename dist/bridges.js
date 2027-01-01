@@ -40,7 +40,9 @@ function cable(m,x1,x2,y,z,{n=24,w=.24,tint=0x50575e,hang=0,hangTint=0x6d7479,fo
 }
 // Lights that show at night: a string along a cable, and red ones on a tower.
 const bulbs=(m,x1,x2,y,z,tint,gap=2.6)=>m.as(MAT.lamp,()=>{const n=Math.max(2,Math.round(Math.abs(x2-x1)/gap));for(let i=0;i<=n;i++){const x=x1+(x2-x1)*i/n;m.box(x,y(x)+.1,z,.26,.26,.26,tint)}});
-const beacon=(m,x,y,z)=>m.as(MAT.lamp,()=>m.box(x,y,z,.42,.42,.42,0xff2418));
+// A city may set an ornament under them.
+const finials={};
+const beacon=(m,x,y,z)=>{const up=finials[city.bridges.finial]?.(m,x,y,z)||0;m.as(MAT.lamp,()=>m.box(x,y+up,z,.42,.42,.42,0xff2418))};
 const footing=(m,x,w,l=3.2,tint=0x77746c)=>{m.box(x,-2.5,0,l,1.5,w+2.6,tint,0x8d897f);m.box(x,-1,0,l*.7,.7,w+1.4,tint)};
 // The height of a main cable: down to the anchorage outside the towers, a sag between.
 const sagging=(L,p,q,top,low,power=1.6)=>x=>x<p?.9+(top-.9)*(Math.max(0,x)/p)**power:x>q?.9+(top-.9)*(Math.max(0,L-x)/(L-q))**power:low+(top-low)*((x-(p+q)/2)/((q-p)/2))**2;
@@ -290,17 +292,19 @@ function dockMesh(m,{a,out,width:w,api}){
   })
 }
 function trunkMesh(m,{a,b,width:w,rise,land}){
+  const T=city.bridges.trunk;
   between(m,a,b,L=>{
     const edge=w/2,first=land,p=first+(L-first)*.24,q=first+(L-first)*.76;
     m.box(L/2,-1.1,0,L,1.4,w,0x39434f,0x4e5966);
-    for(const s of [-1,1]){m.box(L/2,.3,s*edge,L,1.1,.75,0xd97757);m.rect(L/2,.325,s*w*.25,L,.4,0xffb84d)}
+    for(const s of [-1,1]){m.box(L/2,.3,s*edge,L,1.1,.75,T.band);m.rect(L/2,.325,s*w*.25,L,.4,0xffb84d)}
     for(let x=3;x<L;x+=5.2)for(const s of [-.36,0,.36])m.rect(x,.33,s*w,2.4,.2,0xffe2ae);
     for(const x of [p,q]){
       for(const s of [-1,1]){
-        m.box(x,-3,s*(edge+.6),4.6,rise+3,3,0xf0e4d2,0xfffaf0);
-        for(const y of [rise*.36,rise*.72,rise-.6])m.box(x,y,s*(edge+.6),5.3,1,3.7,0xd97757)
+        m.box(x,-3,s*(edge+.6),4.6,rise+3,3,T.tower,T.top);
+        finials[city.bridges.finial]?.(m,x,rise,s*(edge+.6));
+        for(const y of [rise*.36,rise*.72,rise-.6])m.box(x,y,s*(edge+.6),5.3,1,3.7,T.band)
       }
-      for(const y of [rise*.44,rise*.84])m.box(x,y,0,3.6,3.2,w,0xf0e4d2,0xfffaf0);
+      for(const y of [rise*.44,rise*.84])m.box(x,y,0,3.6,3.2,w,T.tower,T.top);
       m.box(x,-3,0,7.5,2.7,w+7,0x5d6b78)
     }
     const y=t=>t<p?1.5+(rise-1)*(Math.max(0,t-first*.4)/(p-first*.4))**1.6:t>q?1.5+(rise-1)*(Math.max(0,L-t)/(L-q))**1.6:3+(rise-2.5)*((t-(p+q)/2)/((q-p)/2))**2;

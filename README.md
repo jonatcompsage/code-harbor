@@ -1,6 +1,6 @@
 # Code Harbor
 
-Code Harbor draws a folder of source code as a 3D city, in the style of New York, so you can see how a project is put together.
+Code Harbor draws a folder of source code as a 3D city, in the style of New York or a dark Gotham, so you can see how a project is put together.
 
 - **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
 - **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
@@ -91,6 +91,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Pause scans | Project → Pause monitoring |
 | See a borough, a language, a service or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
+| Switch between New York and Gotham | City, at the top of the page |
 | Close the panel | Esc |
 
 ## Boroughs and buildings
@@ -116,16 +117,16 @@ Docs, tests, tools and examples in their own top-level folders get an island of 
 
 The older a language is, the older its buildings look. A banner by the door has the exact language and the year it was first released. That year says nothing about the age of the file.
 
-| First released | Style | Languages |
-| --- | --- | --- |
-| Up to 1979 | Carved stone, arches, deep cornices | C, SQL, Shell |
-| 1980 to 1989 | Art Deco | Objective-C, C++, Perl |
-| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Python, R, Lua |
-| 1995 to 2003 | Plain mid-century slabs | Java, JavaScript, PHP, Ruby, CSS, C# |
-| 2004 to 2013 | Glass | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
-| 2014 and later | Twisted and faceted glass | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
+| First released | Style in New York | Style in Gotham | Languages |
+| --- | --- | --- | --- |
+| Up to 1979 | Carved stone, arches, deep cornices | Gothic stone, pointed arches, buttresses | C, SQL, Shell |
+| 1980 to 1989 | Art Deco | Black and bronze Deco, spires | Objective-C, C++, Perl |
+| 1990 to 1994 | Brick and masonry towers, lofts, walk-ups | Sooty brick and stone under spires | Python, R, Lua |
+| 1995 to 2003 | Plain mid-century slabs | Raw concrete | Java, JavaScript, PHP, Ruby, CSS, C# |
+| 2004 to 2013 | Glass | Black glass in steel frames | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
+| 2014 and later | Twisted and faceted glass | Twisted and faceted black glass | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
 
-The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `dist/languages.js` and the styles are in `dist/newyork.js`.
+The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `dist/languages.js` and the styles are in `dist/newyork.js` and `dist/gotham.js`.
 
 ## Services and the port
 
@@ -166,13 +167,26 @@ Click a bridge to list its endpoints, callers and server files. Click a landmark
 
 Connections are read from the text of the code. FastAPI, Flask, Express and similar routers, Next.js, NestJS, Spring and common Go routers are recognized. URLs built at run time, calls made through a queue and routes in other frameworks can be missed. A project with no recognized routes keeps the single island and bridge.
 
-## The city
+## The cities
 
-The map is drawn in the style of New York. None of its office towers, lofts or row houses copies a real building. Stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups stand side by side. The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so the city looks the same each time you open the same files.
+Pick New York or Gotham at the top of the page. New York opens first. Your pick lasts until you close the tab.
 
-Material and shape are only style, unless the tables above give them a meaning.
+Both cities share one plan and one set of rules. Switching moves nothing, so a building keeps its place, its size and its meaning. Only the style and the light change.
 
-`dist/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. To try another city, add an entry to `cities` in that file and change the last line to use it. `dist/buildings.js` holds the building shapes that any city can use.
+**New York** has stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups side by side, in low evening sun. None of them copies a real building.
+
+**Gotham** has dark stone, spires, steel frames and rusty bridges, under low cloud and fog with wet streets. Its signal on the cloud follows your changes:
+
+| Signal | What it means |
+| --- | --- |
+| Bright | The snapshot on screen has changed files. The beam rises from the borough with the most of them, and the label counts them |
+| Dim | Nothing changed in this snapshot |
+
+The brick works in Gotham's harbor, the smoke and the steam are scenery. So is the statue in New York's harbor.
+
+The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so a city looks the same each time you open the same files. Material and shape are only style, unless the tables above give them a meaning.
+
+`dist/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `dist/gotham.js` starts from that table and replaces the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `dist/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
 
 ## Bring coverage and activity
 

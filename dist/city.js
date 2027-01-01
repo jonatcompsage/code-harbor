@@ -65,14 +65,17 @@ void main(){
   world=position;grid=cell;dist=d;
 }`;
 const skySource=`
-uniform vec3 sun,sunTone,zenith,horizon,glow;uniform float night;
+uniform vec3 sun,sunTone,zenith,horizon,glow,strip,grade,air;uniform float night;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.55+noise(p*2.3+7.)*.3+noise(p*5.1+19.)*.15;}
 vec3 sky(vec3 d){
   float s=max(dot(d,sun),0.);
-  return mix(horizon,zenith,pow(clamp(d.y,0.,1.),.45))+glow*(pow(s,4.)*.42+pow(s,220.)*2.)*(1.-night);
+  vec3 c=mix(horizon,zenith,pow(clamp(d.y,0.,1.),.45))+glow*(pow(s,4.)*.42+pow(s,220.)*2.)*(1.-night);
+  // A break under the clouds, near the horizon.
+  if(strip.r>0.)c+=strip*exp(-pow((d.y-.085)/.04,2.))*(.3+.9*noise(d.xz*2.6+5.));
+  return c;
 }
 vec3 film(vec3 c){c*=.86;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,.93);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);return pow(clamp(c,0.,1.),vec3(.4545));}
 `;
@@ -88,10 +91,27 @@ float sunlit(vec3 n){
   for(int i=0;i<4;i++)for(int j=0;j<4;j++)sum+=texture(shade,vec3(s.xy+(vec2(i,j)-1.5)*t*1.3,s.z-.0006));
   return smoothstep(.06,.94,sum/16.);
 }
+// Light and smoke in the air: 1 a beam, 2 a puff, 3 a signal thrown on a cloud.
+vec4 inAir(int s){
+  vec3 light=pow(tint,vec3(.4545));
+  if(s==1){float a=pow(max(0.,1.-abs(grid.x)),1.4)*mix(1.,.3,grid.y)*smoothstep(1.,.86,grid.y);return vec4(light*a,0.);}
+  // A mark is drawn on a sheet a little wider than its disc.
+  vec2 p=s==3?grid*1.4:grid;float r=length(p),cloud=fbm(p*1.9+world.xz*.013);
+  if(s==2){float a=smoothstep(1.,.15,r+(cloud-.5)*.9)*.62;return vec4(film(tint*(skyFill+sunTone*.25)*(.8+.7*cloud))*a,a);}
+  // A plain bat, cut out of the light: two ears, arched wings and a scalloped edge.
+  float x=abs(p.x),up=x<.045?.14:x<.085?mix(.14,.27,(x-.045)/.04):x<.14?mix(.27,.09,(x-.085)/.055):.09+.2*sin(clamp((x-.14)/.62,0.,1.)*3.1416)*step(x,.45)+.2*step(.45,x)*sin(clamp((x-.14)/.62,0.,1.)*3.1416);
+  float k=x<.2?x/.2:x<.46?(x-.2)/.26:(x-.46)/.3,low=x<.2?mix(-.36,-.2,k):x<.46?mix(-.2,-.1,k):mix(-.1,.09,clamp(k,0.,1.));
+  low+=(x<.2?.07:.12)*sin(clamp(k,0.,1.)*3.1416);
+  float e=max(fwidth(p.y),.012),bat=smoothstep(-e,e,up-p.y)*smoothstep(-e,e,p.y-low)*step(x,.76);
+  float disc=smoothstep(1.,.93,r)*(.42+.62*cloud)+.2*smoothstep(1.4,.95,r)*smoothstep(.97,1.,r);
+  return vec4(light*disc*(1.-.97*bat),0.);
+}
 float slot(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)-smoothstep(b-w,b+w,x);}
 void main(){
   int m=int(mod(kind,16.)+.5),state=int(kind/16.+.01);
-  if(m==9){pixel=vec4(pow(tint,vec3(.4545)),1.);return;}
+  if(m==9){pixel=state>0?inAir(state):vec4(pow(tint,vec3(.4545)),1.);return;}
+  // Lamps and signs are lit at night, and partly under a dark sky.
+  float lamps=max(night,grade.z);
   vec3 to=normalize(eye-world),n=normalize(cross(dFdx(world),dFdy(world)));
   if(dot(n,to)<0.)n=-n;
   float lit=sunlit(n)*(1.-night*.9),facing=max(dot(n,sun),0.);
@@ -104,16 +124,24 @@ void main(){
     float edge=.025+.8*pow(1.-max(dot(w,to),0.),5.);
     c=deep*(.8+.45*fbm(p*.011))*(.66+.34*lit)+sky(r)*edge*.85+sunTone*pow(max(dot(r,sun),0.),160.)*lit*.5;
     if(m==12)c=mix(c,vec3(.75,.8,.82)*(.45+.55*lit)*(1.-night*.85),smoothstep(.36,.7,fbm(p*vec2(.9,1.3)))*clamp(1.-grid.x,0.,1.)*.9);
-    if(m==15)c+=tint*night*.15*pow(clamp(1.-grid.x,0.,1.),2.)*(.45+.9*smoothstep(.25,.8,fbm(p*.6+3.)));
+    if(m==15)c+=tint*lamps*.15*pow(clamp(1.-grid.x,0.,1.),2.)*(.45+.9*smoothstep(.25,.8,fbm(p*.6+3.)));
   }else{
     vec3 wall=tint;float crowd=smoothstep(-3.,17.,world.y),shadeIn=n.y>.6?mix(.8,1.,crowd):mix(.5,1.,crowd);
+    if(grade.x!=1.&&m<13)wall=mix(vec3(dot(tint,vec3(.3,.5,.2))),tint,grade.x)*grade.y;
     if(m==7)wall*=.76+.44*fbm(world.xz*.8);
     if(m==10)wall*=.55+.9*noise(world.xz*2.3+world.y*1.9);
     if(m==11)wall*=.84+.3*fbm(world.xz*.4);
     vec3 fill=mix(groundFill,skyFill,n.y*.5+.5)*shadeIn;
     c=wall*(sunTone*facing*lit+fill);
-    if(m==13)c=mix(c*.95+tint*.2,tint*(.42+.12*n.y),night);
-    if(m==14)c=mix(mix(vec3(dot(c,vec3(.3,.5,.2))),c,.3),tint*1.25+.04,night);
+    if(m==13)c=mix(c*.95+tint*.2,tint*(.42+.12*n.y),lamps);
+    if(m==14)c=mix(mix(vec3(dot(c,vec3(.3,.5,.2))),c,.3),tint*1.25+.04,lamps);
+    if(m==11&&air.z>0.){
+      // Wet streets hold some of the sky, and lamplight where there are lamps.
+      float wet=air.z*(.3+.7*smoothstep(.36,.66,fbm(world.xz*.21)));
+      vec3 ray=reflect(-to,normalize(n+(vec3(noise(world.xz*1.7),0.,noise(world.zx*1.9+7.))-.5)*.07));ray.y=abs(ray.y);
+      c=c*(1.-.42*wet)+sky(ray)*wet*(.05+.7*pow(1.-max(dot(n,to),0.),4.));
+      if(grid.y>.5)c+=vec3(1.,.5,.16)*lamps*(.16+.5*wet)*exp(-pow((fract(grid.x)-.5)*5.,2.)-pow(1.-abs(grid.y-2.),2.)*2.2);
+    }
     if(m>=1&&m<=6){
       vec2 w=max(fwidth(grid),vec2(.003)),f=fract(grid),id=floor(grid);
       float blur=smoothstep(.4,1.05,max(w.x,w.y)),win,mean,mirror=.1;vec2 e=w*.65;
@@ -134,13 +162,15 @@ void main(){
       // The top of each opening sits in the shade of the wall above it.
       if(m!=3)pane*=1.-.45*slot(f.y,.66,.9,e.y)*(1.-blur);
       // At night some rooms are lit, in cool white. Gold is kept for tested code.
-      if(state==0&&night>.5)pane+=vec3(.2,.25,.31)*mix(step(.62,r)*(.3+.7*fract(r*9.1)),.34,blur);
+      if(state==0&&lamps>.2)pane+=vec3(.2,.25,.31)*lamps*mix(step(.62,r)*(.3+.7*fract(r*9.1)),.34,blur);
       if(state==1)pane=vec3(1.15,.6,.13)*(.75+.5*r);
       if(state==2)pane=vec3(.008,.011,.02);
       if(state==3)pane=vec3(.035,.065,.1);
       c=mix(c*(m<=2?1.-.1*slot(f.y,-.1,.07,e.y)*(1.-blur):1.),pane,win);
     }
   }
+  // Mist lies between the buildings, thicker further off.
+  if(air.y>0.)c=mix(c,horizon*1.05,air.y*exp(-max(world.y,0.)/10.)*smoothstep(range*.3,range*1.7,dist)*(.3+.7*smoothstep(.3,.7,fbm(world.xz*.017+2.))));
   float haze=1.-exp(-pow(max(0.,dist-range*.62)/(1000.+range*1.25),1.3));
   c=mix(c,sky(normalize(vec3(-to.x,.035,-to.z))),min(haze,.95));
   pixel=vec4(film(c),1.);
@@ -155,6 +185,11 @@ void main(){
   vec3 d=normalize(rightAxis*(at.x-lens.z)/lens.x+upAxis*(at.y-lens.w)/lens.y-back);
   vec3 c=sky(d);
   if(d.y>.01){vec2 p=d.xz/(d.y+.12);float streak=smoothstep(.5,.85,fbm(p*vec2(.55,1.5)+4.));c=mix(c,mix(horizon*1.12,glow+zenith,.35),streak*.4*smoothstep(.01,.2,d.y)*(1.-night*.8));}
+  if(air.x>0.&&d.y>0.){
+    // Heavy low cloud.
+    vec2 p=d.xz/(d.y+.17);float a=fbm(p*.8+3.),b=fbm(p*1.9+a*2.+11.);
+    c=mix(c,mix(zenith*.6,horizon*1.2,smoothstep(.3,.72,a*.5+b*.5)),air.x*smoothstep(.05,.2,d.y));
+  }
   pixel=vec4(film(c),1.);
 }`];
 const castSource=[`#version 300 es
@@ -245,14 +280,14 @@ class HarborRenderer{
   }
   draw(meshes,night,light){
     let gl=this.gl;
-    if(!gl){this.software(meshes,night);return}
+    if(!gl){this.software(meshes.filter(m=>!m?.blend),night,light);return}
     const tone=night?light.night:light.day,sun=norm(light.sun);
     if(meshes[0]?.bounds&&meshes[0]!==this.cast)this.castShadows(meshes[0],sun);
     gl.viewport(0,0,this.W,this.H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const lens=[this.f*2/this.w,this.f*2/this.h,2*this.cx/this.w-1,1-2*this.cy/this.h];
     const set=({p,at})=>{
       gl.useProgram(p);
-      const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,...tone};
+      const values={eye:this.eye,rightAxis:this.right,upAxis:this.up,back:this.back,sun,strip:[0,0,0],grade:[1,1,0],air:[0,0,0],...tone};
       for(const [name,v] of Object.entries(values))if(at[name])gl.uniform3fv(at[name],v);
       gl.uniform4fv(at.lens,lens);if(at.night)gl.uniform1f(at.night,night?1:0);
       if(at.range)gl.uniform1f(at.range,this.range);if(at.near)gl.uniform1f(at.near,clamp(this.range*.02,.36,36))
@@ -263,14 +298,16 @@ class HarborRenderer{
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shade);gl.uniform1i(this.surface.at.shade,0);
     for(const m of meshes){
       if(!m?.buffer.length)continue;
-      this.bind(m);gl.drawArrays(gl.TRIANGLES,0,m.buffer.length/STRIDE)
+      if(m.blend){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}
+      this.bind(m);gl.drawArrays(gl.TRIANGLES,0,m.buffer.length/STRIDE);
+      if(m.blend){gl.disable(gl.BLEND);gl.depthMask(true)}
     }
   }
   // Perspective triangle rasterizer for browsers without hardware 3D support.
-  software(meshes,night){
+  software(meshes,night,light){
     const w=this.W,h=this.H,ds=this.depth,pix=this.img.data,eye=this.eye,R=this.right,U=this.up,B=this.back;
     const f=this.f*w/this.w,cx=this.cx*w/this.w,cy=this.cy*h/this.h;
-    const sky=night?[30,49,69]:[198,230,237];
+    const sky=light?.flat?.[night?1:0]||(night?[30,49,69]:[198,230,237]);
     ds.fill(0);new Uint32Array(pix.buffer).fill(0xff000000|(sky[2]<<16)|(sky[1]<<8)|sky[0]);
     const v=new Float64Array(9);
     const clipped=[];

@@ -24,13 +24,14 @@ function designOf(id,h,style,quarter,grand=false,era=city.plain){
   const look={...spec,mat:MAT[spec.mat],wall,trim:era.trim?blend(quarter.trim,era.trim,.6):quarter.trim,roof:pickOf(quarter.roofs,r())};
   let top='flat';
   if(style==='Observer')top='bare';
-  else if(type==='setback'||type==='palazzo')top=weighted(Object.entries(era.crowns||city.crowns),r());
+  else if(type==='setback'||type==='palazzo'||type==='gothic')top=weighted(Object.entries(era.crowns||city.crowns),r());
   else if(type==='brick'||type==='loft')top=r()<.6?'tank':'garden';
   else if(type==='walkup')top=r()<.3?'tank':'flat';
   else if(type==='glass')top=h>36&&r()<.5?'needle':r()<.5?'slope':'flat';
+  else if(type==='framed')top=h>36&&r()<.5?'needle':'flat';
   else if(r()<.3)top='garden';
   const crown=style==='Observer'?11:style==='Factory'?5:style==='Strategy'?1:
-    {pyramid:9.5*scale,dome:7.5*scale,ziggurat:8*scale,mansard:4.6*scale,spire:16*scale,tank:4.6,needle:15*scale,slope:1.5,garden:2,flat:2}[top];
+    {pyramid:9.5*scale,dome:7.5*scale,ziggurat:8*scale,mansard:4.6*scale,spire:16*scale,tank:4.6,needle:15*scale,steeple:14*scale,battlement:4.6*scale,slope:1.5,garden:2,flat:2}[top];
   return {type,look,top,crown,scale,seed:id*31+7}
 }
 // Any upright form: walls between two outlines, then a flat or sloped roof.
@@ -105,9 +106,12 @@ function roofGarden(m,x,y,z,w,d,r){
   for(let i=0;i<4;i++)tree(m,x+(r()-.5)*w*.62,z+(r()-.5)*d*.6,.42+r()*.28,true,y+.12);
   m.rect(x+w*.12,y+.2,z,w*.22,d*.5,0xb8a685)
 }
+// More crowns, added by a city that needs them.
+const crowns={};
 function roofTop(m,design,x,y,z,w,d,r,rich){
   m.summit=[x,z,Math.min(w,d)];m.deck={x,y,z,w,d};
   const {top,scale:s,look}=design,tint=pickOf(city.copper,r());
+  if(crowns[top]){crowns[top](m,design,x,y,z,w,d,tint);return}
   const cap=(pts,h,to,color)=>{prism(m,pts,y,h,{...look,wall:color,mat:0,roof:color},{top:to})};
   if(top==='pyramid'){
     cornice(m,x,y+.1,z,w,d,look.trim);
@@ -122,7 +126,7 @@ function roofTop(m,design,x,y,z,w,d,r,rich){
     let u=w*.8,v=d*.8,b=y;
     for(let i=0;i<3;i++){const h=(1.9-.3*i)*s;block(m,x,b,z,u,h,v,look);m.box(x,b+h-.12,z,u+.2,.2,v+.2,look.trim);b+=h;u*=.7;v*=.7}
     m.drum(x,b,z,.55,1.6*s,tint,.3,7);
-    if(top==='spire'){m.drum(x,b+1.5*s,z,.32,7*s,0xb9b7ae,.1,6);m.box(x,b+8*s,z,.12,1.8*s,.12,0x8d3a2e)}
+    if(top==='spire'){m.drum(x,b+1.5*s,z,.32,7*s,city.pole??0xb9b7ae,.1,6);m.box(x,b+8*s,z,.12,1.8*s,.12,0x8d3a2e)}
     else m.drum(x,b+1.6*s,z,.32,1.3*s,0xd8ab4e,.03,6)
   }else if(top==='mansard'){
     cornice(m,x,y+.1,z,w,d,look.trim);
@@ -133,11 +137,13 @@ function roofTop(m,design,x,y,z,w,d,r,rich){
     parapet(m,x,y,z,w,d,look.trim);
     if(top==='garden')roofGarden(m,x,y,z,w,d,r);else if(top!=='bare')plant(m,x,y,z,w,d,r,rich);
     if(top==='tank')towerTank(m,x+(r()<.5?-1:1)*w*.24,y,z-d*.2,clamp(w/9,.72,1.1));
-    if(top==='needle'){m.drum(x,y,z,w*.2,1.6,0x8f999d,w*.17,9);m.drum(x,y+1.6,z,.42,8*design.scale,0xc8c8c0,.14,7);m.box(x,y+1.6+8*design.scale,z,.14,4.6*design.scale,.14,0xb2402f)}
+    if(top==='needle'){m.drum(x,y,z,w*.2,1.6,0x8f999d,w*.17,9);m.drum(x,y+1.6,z,.42,8*design.scale,city.pole??0xc8c8c0,.14,7);m.box(x,y+1.6+8*design.scale,z,.14,4.6*design.scale,.14,0xb2402f)}
   }
 }
 // Each shape fills height h from .3 up, and returns the front wall that carries
 // the door and the fire escape: center, plane and height.
+// What stands on the corners of a ledge, if the city wants anything there.
+const corners={};
 const shapes={
   // Stone steps back as it rises, never quite above its own center.
   setback(m,h,design,r,rich){
@@ -153,7 +159,7 @@ const shapes={
       // A shallower shoulder gives the shaft its ribs.
       if(nw>5.4){const a=part*(.62+.25*r()),side=r()<.5?-1:1;block(m,x+side*nw*.12,y,z,nw*.55,a,Math.min(d,nd+1),look);block(m,x,y,z+side*nd*.1,Math.min(w,nw+.9),a*.8,nd*.5,look)}
       y+=part;left-=part;
-      if(i<n-1){m.box(x,y-.2,z,nw+.2,.26,nd+.2,look.trim);if(rich&&r()<.4)plant(m,x,y,z,nw*.98,nd*.98,()=>.9,false)}
+      if(i<n-1){m.box(x,y-.2,z,nw+.2,.26,nd+.2,look.trim);if(look.corner)corners[look.corner](m,x,y,z,nw,nd,look);if(rich&&r()<.4)plant(m,x,y,z,nw*.98,nd*.98,()=>.9,false)}
       w=nw;d=nd
     }
     roofTop(m,design,x,y,z,w,d,r,rich);return front

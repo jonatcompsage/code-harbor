@@ -29,9 +29,9 @@ function pier(m,x,z,side,rand){
   if(kind<.3){
     // A shed with a pitched roof.
     const h=1.9+rand(),l=d*.62,c=z+side*d*.58,p=x-w*.42,q=x+w*.42;
-    m.box(x,-.2,c,w*.84,h,l,0xb8b0a0);
-    m.as(MAT.roof,()=>{for(const [e,k] of [[p,.9],[q,1.05]])m.quad([e,h-.2,c-l/2],[e,h-.2,c+l/2],[x,h+1,c+l/2],[x,h+1,c-l/2],0x6d7f80,k)});
-    for(const v of [-1,1])m.tri([p,h-.2,c+v*l/2],[q,h-.2,c+v*l/2],[x,h+1,c+v*l/2],0xb8b0a0)
+    m.box(x,-.2,c,w*.84,h,l,(G.shed??0xb8b0a0));
+    m.as(MAT.roof,()=>{for(const [e,k] of [[p,.9],[q,1.05]])m.quad([e,h-.2,c-l/2],[e,h-.2,c+l/2],[x,h+1,c+l/2],[x,h+1,c-l/2],G.shedRoof??0x6d7f80,k)});
+    for(const v of [-1,1])m.tri([p,h-.2,c+v*l/2],[q,h-.2,c+v*l/2],[x,h+1,c+v*l/2],(G.shed??0xb8b0a0))
   }else if(kind<.5){
     // Tied-up boats.
     for(let j=0;j<3;j++)for(const f of [-1,1])if(rand()<.7){const v=z+side*(4+j*4.4),u=x+f*(w/2+1.5);if(Math.abs(v-z)<d){m.box(u,-2,v,2.4,.7,.95,0xe8e4da,0xf2efe6);m.box(u-.2,-1.3,v,.9,.4,.7,0x44525c)}}
@@ -131,6 +131,16 @@ function promenades(m,plan,rand,rich,streets){
     if(e.n&&c.j!==0&&boroughAt(cellAt(plan,c.i,c.j-1))!==plan.park)strip(c.b.mid,z1,c.b.right-c.b.left-4.4,2.7)
   }
 }
+// Street lamps down the avenue. The road under them, drawn just before, learns
+// where they stand so that it can hold their light.
+function lampRow(m,b,w){
+  const {gap,tint,post}=city.lamps;
+  for(let i=m.n-6*STRIDE;i<m.n;i+=STRIDE){m.raw[i+6]=m.raw[i]/gap;m.raw[i+7]=2+m.raw[i+2]/2.3}
+  for(let x=(Math.ceil((b.mid-w/2)/gap-.5)+.5)*gap;x<b.mid+w/2;x+=gap)for(const s of [-1,1]){
+    m.box(x,.1,s*2.45,.11,2.3,.11,post);m.box(x,2.3,s*2.2,.09,.09,.55,post);
+    m.as(MAT.lamp,()=>m.box(x,2.05,s*1.98,.3,.26,.3,tint))
+  }
+}
 function groundMesh(m,isle,rand,rich,{ui,quiet,streets,clear,drives=[]}){
   const plan=isle.plan,G=city.ground,start=m.n;
   coastMesh(m,plan,rand,{land:ui?G.uiLand:G.land,quiet,clear});
@@ -140,6 +150,7 @@ function groundMesh(m,isle,rand,rich,{ui,quiet,streets,clear,drives=[]}){
   for(const b of plan.blocks){
     const z1=rowLine(-b.north),z2=rowLine(b.south),w=b.right-b.left;
     m.as(MAT.paving,()=>{m.rect(b.mid,.045,(z1+z2)/2,w+.02,z2-z1+2.8,G.road);m.rect(b.mid,.091,0,w+.05,4.6,G.avenue)});
+    if(city.lamps)lampRow(m,b,w);
     for(let z=z1+1;z<z2;z+=3.3)m.rect(b.left,.1,z,.1,1.2,G.line);
     for(let x=b.left+2;x<b.right;x+=3.3)m.rect(x,.116,0,1.5,.12,G.line);
     for(const s of [-1,1])if(b.left>plan.blocks[0].left)for(let j=-2;j<=2;j++)m.rect(b.left+.54*j,.12,2.3*s,.3,.85,0xd8d4c8);
@@ -224,6 +235,7 @@ function farCity(m,line,side,rand,{deep=1500,cap=40,clear=()=>false}={}){
     const cluster=Math.max(0,Math.sin(X*.011+row*.2+2)-.72)*3.4,h=under(2.3+rand()**2*6+cluster*rand()*38);
     const start=m.n;
     block(m,0,0,0,w,h,8+rand()*2,{mat:h>17?pickOf([MAT.ribbon,MAT.piers,MAT.curtain],rand()):MAT.punched,wall:pickOf(city.farRows,rand()),roof:pickOf(city.roofs,rand()),bay:1.6,floor:1.6},{ground:true});
+    if(city.farSpire&&h>6)m.drum(0,h,0,w*.24,Math.min(h*.5,cap*1.08-h),0x23282e,.06,4);
     if(rand()<.35)m.box((rand()-.5)*w*.5,h,0,1.6,1.1,1.8,0x827e77,0x6a6865);
     m.turn(start,X,Z,-slant*side*.9);
     if(rand()<.22)tree(m,X+w/2+1,Z+side*2,1+rand()*.8,true,.05)
@@ -234,7 +246,7 @@ function farCity(m,line,side,rand,{deep=1500,cap=40,clear=()=>false}={}){
     const cluster=Math.max(0,Math.sin(X*.006+z0*.004)-.86)*7,h=under((2.6+rand()**2*6)*(.8+k*.3)+cluster*rand()*40),start=m.n;
     if(clear(X,Z))continue;
     if(rand()<.2)m.as(MAT.leaf,()=>m.box(0,0,0,(9+rand()*10)*k,1.5*k,(7+rand()*8)*k,pickOf(city.trees,rand())));
-    else block(m,0,0,0,(6+rand()*8)*k,h,(6+rand()*6)*k,{mat:MAT.punched,wall:pickOf(city.farRows,rand()),roof:pickOf(city.roofs,rand()),bay:2,floor:2});
+    else block(m,0,0,0,(6+rand()*8)*k,h,(6+rand()*6)*k,{mat:MAT.punched,wall:pickOf(city.farRows,rand()),roof:pickOf(city.roofs,rand()),bay:2,floor:2}),city.farSpire&&h>9&&m.drum(0,h,0,2*k,Math.min(h*.5,cap*1.08-h),0x23282e,.06,4);
     m.turn(start,X,Z,.16*Math.sin(X*.004))
   }
 }
@@ -244,7 +256,7 @@ function sceneMesh(lots,world,settings){
   const fix=settings.fixtures||{spans:[],docks:[],models:[],trunk:null},joined=world.spans.size>0;
   // Reach the horizon behind the largest islands too.
   const sea=Math.max(9000,world.span*18),midZ=(world.minZ+world.maxZ)/2,docked=world.docks.size>0;
-  m.as(MAT.water,()=>m.rect(world.middle,-2,midZ,sea,sea,C.water));
+  m.as(MAT.water,()=>m.rect(world.middle,-2,midZ,sea,sea,city.ground.water??C.water));
   const drives=(settings.ports||[]).map(p=>driveTo(main,p.port));
   for(const isle of world.islands){
     const ui=isle.app>=0,s=ui?-1:1;
@@ -277,9 +289,11 @@ function sceneMesh(lots,world,settings){
   for(const p of settings.ports||[]){const from=m.n,k=Math.min(1,world.low/16);portMesh(m,p);if(k<1)for(let i=from;i<m.n;i+=STRIDE)if(m.raw[i+1]>0)m.raw[i+1]*=k}
   if(fix.trunk){trunkMesh(m,fix.trunk);bedrock(m,world,fix.models,fix.trunk)}
   const [tx,tz]=home.at(main.maxX,0);
-  const from=m.n;if(fix.trunk)liberty(m,tx+44,tz-62);else liberty(m,tx+30,tz+46);
+  const from=m.n,tops=landmarks[city.landmark]?.(m,...(fix.trunk?[tx+44,tz-62]:[tx+30,tz+46]))||[];
   let peak=0;for(let i=from;i<m.n;i+=STRIDE)peak=Math.max(peak,m.raw[i+1]);
+  const squat=Math.min(1,world.low*.9/(peak||1));
   if(peak>world.low*.9)for(let i=from;i<m.n;i+=STRIDE)if(m.raw[i+1]>0)m.raw[i+1]*=world.low*.9/peak;
+  m.smoke=tops.map(([x,y,z])=>[x,y*squat,z]);
   // Ferries and work boats, none on a parallel course.
   const at=(x,z,k,turn,tint)=>boat(m,x,z,k,turn,tint),[a1,a2,b1,b2]=[world.minX,world.maxX,world.minZ,world.maxZ];
   at(tx+16,tz+(fix.trunk?58:26),1.25,.9,0xd9772c);at(tx+(fix.trunk?70:62),tz+(fix.trunk?92:-22),1,2.5,0x3b4a55);
@@ -294,6 +308,8 @@ function gate(world){
   const isle=world.islands[0],x=isle.plan.bridge.right,a=landfall(isle,x,1,-1);
   return {ax:x,a,b:[a[0]+9,Math.max(a[1]+70,isle.box[3]+58)]}
 }
+// What a city may put in its harbor. It returns the places that smoke, if any.
+const landmarks={liberty};
 function liberty(m,x,z){
   // Small copper monument on a star fort on the harbor side.
   m.drum(x,-2,z,9.5,2.18,0x738783,8.85,10);

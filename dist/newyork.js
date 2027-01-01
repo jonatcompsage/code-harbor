@@ -5,6 +5,8 @@
 const cities={};
 cities['new-york']={
   name:'New York',
+  // What stands in the harbor, from `landmarks` in island.js.
+  landmark:'liberty',
   // Low evening sun from the Hudson side.
   light:{
     sun:[-.76,.5,.42],
@@ -39,6 +41,7 @@ cities['new-york']={
     {until:9999,name:'Twisted glass',about:'the newest glass, twisted or cut in facets',tone:.72,trim:0xe3ebee,grand:['twist'],
       tall:[['twist',45],['facet',38],['stacked',17,'facet']],middle:[['twist',42],['facet',40],['stacked',18,'facet']],low:[['facet',60],['glass',40]]}
   ],
+  ages:'Languages from the 1970s are carved stone, the 1980s are Art Deco, the early 1990s are brick, 1995 to 2003 are plain mid-century slabs, up to 2013 is glass, and anything newer is twisted or faceted glass.',
   plain:{name:'Plain',tone:.1,grand:['loft'],tall:[['loft',100]],middle:[['loft',100]],low:[['loft',60],['walkup',40]]},
   // One look for each borough: wall colors, trim, roofs, and the building types it
   // favors by height, as [type, share]. `suits` lists what the borough is for, best
@@ -65,6 +68,7 @@ cities['new-york']={
     read:['through','viaduct','cantilever','deck','bowstring'],write:['stone','steel','lattice','slim','double'],stream:['fan','harp','twin'],
     paint:{through:[0x3d8f86,0x6d8a9c,0xa5563c],viaduct:[0xb9a888,0x9c8f82,0xa9765e],cantilever:[0x8c7a62,0x7d8b93,0x8f5a43],deck:[0xb7b5ac,0x7f97a3,0x9b5b42],bowstring:[0x54707f,0x4f7f5e,0x9a9c98],
       stone:[0xb89a74,0xa3927e,0xc2ab88],steel:[0x5b7a94,0x6b8799,0x54707c],lattice:[0x8b9196,0x74685c,0x9aa096],slim:[0xcfd3d2,0xb9c4c9,0xd6ccb8],double:[0x5f6f7c,0x7d5648,0x7c8580],fan:[0xe9edee,0xd8c9a8],harp:[0xdfe6e8,0xb9c7cd],twin:[0xe9edee,0xcfd8da]},
+    trunk:{tower:0xf0e4d2,top:0xfffaf0,band:0xd97757},
     lights:[0x35e0b8,0x4fd0ff,0x8fb4ff,0x5ff0d8,0xb79cff]
   },
   heights:{tall:25,middle:11},
@@ -96,4 +100,4 @@ cities['new-york']={
   cabs:[0xe0a12a,0xe0a12a,0x9da1a4,0x2a2f35,0x74302a,0xc4c1ba],
   awnings:[0x1f6f63,0x355f96,0xb3492f,0x8f2f35]
 };
-const city=cities['new-york'];
+let city=cities['new-york'];

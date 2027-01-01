@@ -31,6 +31,7 @@ const siteFiles = {
   'links.js': 'text/javascript',
   'bridges.js': 'text/javascript',
   'buildings.js': 'text/javascript',
+  'gotham.js': 'text/javascript',
   'newyork.js': 'text/javascript',
   'boroughs.js': 'text/javascript',
   'areas.js': 'text/javascript',
