@@ -71,7 +71,7 @@ function limitsFor(files){
   const scale=Math.max(1,files/480);
   return {files,bytes:Math.round(18e6*scale),historyBytes:Math.round(Math.min(40e6*scale,150e6)),historyPaths:Math.round(720*scale)}
 }
-const snapshotLimits=limitsFor(1500);
+const snapshotLimits=limitsFor(500);
 // When not everything fits, code comes before tests, and tests before pages and
 // examples. Only the path counts, so the choice stays the same as files change.
 function byWorth(a,b){

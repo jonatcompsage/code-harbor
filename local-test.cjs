@@ -160,7 +160,7 @@ async function test() {
     const body = await response.json();
     assert.equal(body.history.length, 2);
     assert.equal(body.revision, 8);
-    assert.deepEqual([body.limits.files, body.limits.bytes], [1500, 56.25e6]);
+    assert.deepEqual([body.limits.files, body.limits.bytes], [500, 18.75e6]);
     assert.equal((await fetch(url + 'snapshot?since=8')).status, 204);
     assert.equal((await fetch(origin + '/snapshot')).status, 404);
     assert.equal((await fetch(url + 'src/a.ts')).status, 404);
@@ -177,8 +177,8 @@ async function test() {
     assert(few.history.length === 2 && few.history.every(frame => frame.files.length <= 1));
     assert.equal((await (await fetch(url + 'snapshot')).json()).limits.files, 1);
     for (const bad of ['0', '3001', '99999', '-5', 'x']) assert.equal((await fetch(url + 'snapshot?most=' + bad)).status, 404, bad);
-    const back = await (await fetch(url + 'snapshot?most=1500')).json();
-    assert.deepEqual([back.limits.files, back.current.files.length], [1500, body.current.files.length]);
+    const back = await (await fetch(url + 'snapshot?most=500')).json();
+    assert.deepEqual([back.limits.files, back.current.files.length], [500, body.current.files.length]);
     console.log('PASS loopback API, asset allowlist, update polling, origin and method checks');
     if (process.platform !== 'win32') await commandLine(root);
   } finally {

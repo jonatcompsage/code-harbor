@@ -56,15 +56,15 @@ The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Jav
 
 | Bound | Behavior |
 | --- | --- |
-| 1,500 files per snapshot, or any number up to 3,000 | Read eligible files in path order and report skipped candidates. When there are more, source comes before tests, and tests before pages, docs and examples |
+| 500 files per snapshot, or any number up to 3,000 | Read eligible files in path order and report skipped candidates. When there are more, source comes before tests, and tests before pages, docs and examples |
 | 650,000 bytes per source file | Skip files above the boundary |
-| 56,250,000 source bytes per snapshot, in step with the number of files | Skip a file if it would exceed the remaining budget |
+| 18,750,000 source bytes per snapshot, in step with the number of files | Skip a file if it would exceed the remaining budget |
 | 4,000,000 bytes per LCOV report | Ignore an oversized report |
 | 200 dependency files of 200,000 bytes each | Keep the ones closest to the top folder |
 | 1,000,000 bytes per activity file | Reject an oversized file |
 | 400 retained timeline frames, 60 of a GitHub repository and 24 of files chosen once | Drop the oldest when a new frame exceeds the limit |
 | 10 requested commits | Walk first-parent history affecting the chosen path |
-| 125,000,000 historical source bytes or 2,250 distinct historical paths, in step with the number of files | Stop adding older revisions before crossing a limit |
+| 41,666,667 historical source bytes or 750 distinct historical paths, in step with the number of files | Stop adding older revisions before crossing a limit |
 
 Source is decoded as UTF-8. Content containing a NUL byte is skipped. Filtering, renaming or crossing a size limit can look like deletion. A file moved to another path occupies a different address. Use a smaller package as the root if the skipped count is nonzero.
 

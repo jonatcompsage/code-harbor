@@ -10,7 +10,7 @@ const { packFiles, difference } = require('./web/feed.js');
 const { repoFrom } = require('./web/github.js');
 const { follow, liveFeed } = require('./live.cjs');
 
-const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 1500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
+const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
 const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
