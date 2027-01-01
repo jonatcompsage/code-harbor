@@ -2,18 +2,11 @@
 // Finds how the parts of a project connect: API routes, the UI code that calls
 // them, the code behind them, language-model calls and reused files. Everything
 // here is lexical. It reads text, never runs it, and can miss or misread code.
-if(typeof module!=='undefined'&&module.exports&&typeof serviceFacts==='undefined')Object.assign(globalThis,require('./services.js'));
+if(typeof module!=='undefined'&&module.exports&&typeof providerFacts==='undefined')Object.assign(globalThis,require('./services.js'),require('./providers.js'));
 const codeFile=/\.(?:py|[cm]?[jt]sx?|vue|svelte|astro|go|java|kt|rb|php|rs|cs|scala)$/i;
 const sideFile=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|migrations|backups?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p);
 const verbs='get|post|put|patch|delete';
-const modelPattern=/(?:\b(?:us|eu|ap|apac|global)\.)?\b(?:(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\.[a-z][a-z0-9]*[-.][a-z0-9][a-z0-9.\-]*(?::\d+)?|(?:claude|gpt|gemini|text-embedding|titan|nova|mixtral|command)-[a-z0-9][a-z0-9.\-]*)/g;
-const providers=[
-  ['Bedrock',/bedrock-runtime|BedrockRuntime|AnthropicBedrock|ChatBedrock|\.converse(?:_stream)?\(/],
-  ['Anthropic API',/\bimport anthropic\b|\bfrom anthropic import|@anthropic-ai\/sdk|api\.anthropic\.com/],
-  ['OpenAI API',/\bimport openai\b|\bfrom openai import|(?:from|require\()\s*["']openai["']|api\.openai\.com/],
-  ['Google AI',/google\.generativeai|\bfrom google import genai|@google\/(?:genai|generative-ai)/],
-  ['Ollama',/\bimport ollama\b|\bfrom ollama import|localhost:11434/]
-];
+const modelPattern=/(?:\b(?:us|eu|ap|apac|global)\.)?\b(?:(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\.[a-z][a-z0-9]*[-.][a-z0-9][a-z0-9.\-]*(?::\d+)?|(?:claude|gpt|chatgpt|grok|gemini|text-embedding|titan|nova|mixtral|command|dall-e|whisper|sora)-[a-z0-9][a-z0-9.\-]*)|(?<=["'`/:])o[1-9](?:-(?:mini|pro|preview|deep-research))?(?:-20\d\d-\d\d-\d\d)?(?=["'`])/g;
 
 // One file's facts. Cached on the file, so an edit re-reads only what changed.
 // The tool that wrote a file, if it says so near the top.
@@ -38,7 +31,7 @@ function factsOf(path,file){
     if(lines.length>=8)facts.lines=new Set(lines);
   }
   if(/(?:^|\/)index\.html$/i.test(path))facts.entry=/<script[^>]+type=["']module["']|id=["'](?:root|app)["']/i.test(text);
-  if(/\.sh$/i.test(path))facts.services=serviceFacts(path,text,[],[]);
+  if(/\.sh$/i.test(path)){facts.services=serviceFacts(path,text,[],[]);if(!side){facts.ai=providerFacts(path,text,facts);facts.providers=facts.ai.reach.map(r=>r.key)}}
   if(!code||text.length>1500000)return facts;
   const py=/\.py$/i.test(path),js=/\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/i.test(path);
   facts.ui=/\.(?:tsx|jsx|vue|svelte|astro)$/i.test(path)||js&&/from\s+["'](?:react-dom|react|vue|svelte|@angular\/core|solid-js)/.test(text);
@@ -85,7 +78,7 @@ function factsOf(path,file){
     }
   }
   if(!side){
-    for(const [name,test] of providers){const m=test.exec(text);if(m){facts.providers.push(name);facts.providerLine??=lineAt(m.index)}}
+    facts.ai=providerFacts(path,text,facts);facts.providers=[...facts.ai.reach.map(r=>r.key||r.or),...facts.ai.lent];
     for(const m of text.matchAll(modelPattern)){
       if(!/\d/.test(m[0]))continue;
       const from=text.lastIndexOf('\n',m.index)+1,before=text.slice(from,m.index);
@@ -214,14 +207,14 @@ function uiRoots(files,facts){
 
 const modelName=id=>{
   const bare=id.replace(/^(?:us|eu|ap|apac|global)\./,'').replace(/^(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai)\./,'');
-  const key=(/^claude/.test(bare)?bare.replace(/-v\d+(?::\d+)?$/,''):bare.replace(/:\d+$/,'')).replace(/-20\d{6}.*$/,'');
+  const key=(/^claude/.test(bare)?bare.replace(/-v\d+(?::\d+)?$/,''):bare.replace(/:\d+$/,'')).replace(/-20\d{6}.*$|-20\d\d-\d\d-\d\d$/,'');
   const words=key.split('-'),out=[];
   for(const w of words){
     if(/^\d+$/.test(w)&&/^\d+$/.test(out.at(-1)||''))out[out.length-1]+='.'+w;
-    else out.push(/^\d|^v\d/.test(w)?w:w==='gpt'?'GPT':w[0].toUpperCase()+w.slice(1))
+    else out.push(/^\d|^v\d|^o\d$/.test(w)?w:w==='gpt'?'GPT':w==='chatgpt'?'ChatGPT':w[0].toUpperCase()+w.slice(1))
   }
   const kind=/embed/.test(key)?'embed':(/opus|fable|sonnet|haiku/.exec(key)||['other'])[0];
-  return {key,name:out.join(' ').replace(/^GPT /,'GPT-'),kind,major:Number(/(?:^|-)v?(\d+)/.exec(key)?.[1])||1}
+  return {key,name:out.join(' ').replace(/^(GPT|ChatGPT) /,'$1-'),kind,major:Number(/(?:^|-)v?(\d+)/.exec(key)?.[1])||1}
 };
 
 function connect(files,known){
@@ -276,27 +269,44 @@ function connect(files,known){
     }
   }
 
-  // Models and the calls that reach them.
-  const gateways=[],names={},models=new Map();
+  // Model providers, the files that call them and the models they are asked for.
+  const {reach,firm,could}=providersIn(files,facts,home),uiCalls=new Set([...reach.values()].flatMap(g=>[...g.keys()]).map(home).filter(a=>a>=0)),inReach=p=>home(p)<0||uiCalls.has(home(p));
+  const models=new Map(),loose=new Map(),order=['openai','xai','anthropic','google','other','bedrock','ollama'];
+  // Which provider serves a model named in a file. A maker that nothing calls
+  // gets none of its models drawn.
+  const ownerOf=(id,path)=>{
+    if(vendorId.test(id)&&reach.has('bedrock'))return 'bedrock';
+    const fit=[...reach.keys()].filter(k=>serves(k,id)),here=fit.filter(k=>reach.get(k).has(path)),maker=makerOf(id);
+    const pick=list=>list.includes(maker)?maker:list.sort((a,b)=>order.indexOf(a)-order.indexOf(b))[0];
+    return pick(here)||pick(fit)||null
+  };
   for(const [path,f] of facts){
-    if(home(path)>=0)continue;
-    if(f.providers.length){gateways.push(path);for(const p of f.providers)names[p]=(names[p]||0)+1}
+    if(!f.models.length||!inReach(path))continue;
     for(const m of f.models){
-      const info=modelName(m.id);
-      if(!models.has(info.key))models.set(info.key,{...info,id:m.id,uses:[],roles:new Set(),callers:new Set()});
-      const model=models.get(info.key);
+      const info=modelName(m.id),at=ownerOf(m.id,path);
+      if(!at){const k=makerOf(m.id);if(k){if(!loose.has(k))loose.set(k,[]);loose.get(k).push({name:info.name,path,line:m.line})}continue}
+      const key=at==='bedrock'?info.key:at+'/'+info.key;
+      if(!models.has(key))models.set(key,{...info,key,at,id:m.id,uses:[],roles:new Set(),callers:new Set()});
+      const model=models.get(key);
       if(m.id.length>model.id.length)model.id=m.id;
       model.uses.push({path,line:m.line,role:m.role});
       if(m.role)model.roles.add(m.role)
     }
   }
-  const callers=new Set();
-  for(const [path,found] of targets)if(!facts.get(path).side&&home(path)<0&&[...found.values()].some(t=>gateways.includes(t.path)))callers.add(path);
   for(const model of models.values())for(const role of model.roles){
     if(role.length<6)continue;
-    for(const [path,f] of facts)if(!f.side&&home(path)<0&&!model.uses.some(u=>u.path===path))
+    for(const [path,f] of facts)if(!f.side&&inReach(path)&&!model.uses.some(u=>u.path===path))
       for(const names of f.defs.values())if(names.has(role)||names.has('settings.'+role)||[...names].some(n=>n.endsWith('.'+role))){model.callers.add(path);break}
   }
+  const llms=[...reach].map(([key,lines])=>{
+    const gateways=[...lines.keys()],callers=new Set();
+    for(const [path,found] of targets)if(!facts.get(path).side&&inReach(path)&&!lines.has(path)&&[...found.values()].some(t=>lines.has(t.path)))callers.add(path);
+    // A file that borrows a client's types works through it.
+    for(const [path,f] of facts)if(!f.side&&f.ai?.lent.length&&!lines.has(path)&&gateways.some(g=>facts.get(g).ai?.reach.some(r=>f.ai.lent.includes(r.key||r.or)))&&gateways.length)callers.add(path);
+    return {key,provider:providerOf(key).name,gateways,lines,callers:[...callers],models:[...models.values()].filter(m=>m.at===key).sort((a,b)=>b.roles.size-a.roles.size||a.key.localeCompare(b.key))}
+  // A provider that is only mentioned, with no call, caller or model set, is left out.
+  }).filter(l=>firm.has(l.key)||l.callers.length||l.models.some(m=>m.roles.size)).sort((a,b)=>b.callers.length-a.callers.length||b.gateways.length-a.gateways.length||providers.findIndex(p=>p.key===a.key)-providers.findIndex(p=>p.key===b.key));
+  const gateways=new Set(llms.flatMap(l=>l.gateways));
 
   // Go files in one folder share names without importing them.
   const packages=new Map(),folder=p=>p.slice(0,Math.max(0,p.lastIndexOf('/')));
@@ -341,7 +351,7 @@ function connect(files,known){
       if(next.length)api.depth=level+1;
       layer=next
     }
-    api.llm=gateways.some(g=>api.reach.has(g));
+    api.models=llms.filter(l=>l.gateways.some(g=>api.reach.has(g))).map(l=>l.key);api.llm=api.models.length>0;
     api.reads=api.endpoints.filter(e=>e.method==='GET').length;
     api.writes=api.endpoints.length-api.reads;
     api.kind=api.endpoints.some(e=>e.stream)?'stream':api.writes?'write':'read';
@@ -368,11 +378,8 @@ function connect(files,known){
     const at=home(path);
     if(at!==home(to)&&!copies.some(c=>c.path===to&&c.app===at))copies.push({path:to,app:at})
   }
-  const provider=Object.entries(names).sort((a,b)=>b[1]-a[1]||providers.findIndex(p=>p[0]===a[0])-providers.findIndex(p=>p[0]===b[0])).slice(0,2).map(p=>p[0]).join(' + ');
-  // Ignore a provider that is only mentioned, with no caller and no model set.
-  const llm=provider&&(callers.size||[...models.values()].some(m=>m.roles.size))?{provider,gateways,callers:[...callers],models:[...models.values()].sort((a,b)=>b.roles.size-a.roles.size||a.key.localeCompare(b.key))}:null;
   return {
-    apps,home,twins,copies,uses,llm,services:serviceMap(files,facts,targets,llm),
+    apps,home,twins,copies,uses,llms,near:{loose,could},services:serviceMap(files,facts,targets,llms),
     apis:[...apis.values()].sort((a,b)=>b.endpoints.length-a.endpoints.length||a.key.localeCompare(b.key))
   }
 }

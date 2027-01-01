@@ -152,7 +152,7 @@ function showService(p,add){
   else if(s.runs.length)add('Also runs as a container',s.runs.map(c=>[c.name,c.image+' · '+c.files.join(', '),'none:']));
   add(s.home==='island'?'Uses it directly · colored roof':'Opens the connection · colored roof',opens.map(([q,line])=>[short(q),q,line]));
   add('Works through it · colored edge',uses.slice(0,150).map(([q,u])=>[short(q)+(u.via?' · through '+short(u.via):''),q,u.line||0]));
-  if(s.key==='llm')add('Models',[[s.name+' and its models','Open the bridge to them','place:trunk']]);
+  if(s.at)add('Models',[[s.name+' and its models','Open the bridge to them','place:provider:'+s.at]]);
   if(s.config?.size)add('Named settings',[...s.config].sort().slice(0,40).map(n=>[n,'','none:']));
   const local=s.key==='s3'&&s.runs.find(c=>/seaweedfs|minio|localstack|ceph/.test(c.image));
   return {
@@ -165,8 +165,17 @@ function showService(p,add){
       'Found from imports and calls. Tests, docs and examples are left out.'
   }
 }
+// Model providers.
+const bedPoint=(b,y)=>{const [x,z]=bedMiddle(b);return [x,y,z]};
+const providerMarks=()=>fix.trunks.map(p=>{const [x,z]=bedSpot(p.bed,p.bed.length-11,0);return {key:p.key,bed:p.bed,x,z,sx:1.3,sz:1.3,height:10}});
+function providerPins(make){
+  return fix.trunks.filter(p=>place?.key!==p.key).map(p=>{
+    const row=providerOf(p.bed.key),pin=make(row.title||row.name,'service','See every call to '+row.name,[...bedSpot(p.bed,p.bed.length-11,0)].toSpliced(1,0,14),()=>openPlace(p.key),row.title?row.name:'');
+    pin.el.style.setProperty('--mark',colorHex(row.color));return Object.assign(pin,{area:true,reach:70})
+  })
+}
 function serviceOverlay(m,p){
-  const s=p.service,spot=p.port?[p.port.x,p.port.z]:p.shed?[p.shed.x,p.shed.z]:grid.bed?[grid.bed.x+grid.bed.length*.4,grid.bed.z]:null;
+  const s=p.service,spot=p.port?[p.port.x,p.port.z]:p.shed?[p.shed.x,p.shed.z]:s.at&&grid.beds.has(s.at)?bedMiddle(grid.beds.get(s.at)):null;
   for(const l of lots){
     const open=s.opens.has(l.path),use=s.uses.has(l.path);if(!l.file||!open&&!use||l.copy)continue;
     onLot(m,l,()=>ring(m,0,.6,0,12.3*l.sx,12*l.sz,s.color,open?.9:.36));

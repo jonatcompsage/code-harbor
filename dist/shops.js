@@ -13,7 +13,7 @@ const shops=[
 ];
 // One in a borough, two in a large one, on the files that matter most.
 function giveShops(lots,web){
-  const calls=new Set(web?.llm?.callers||[]),groups=new Map();
+  const calls=new Set((web?.llms||[]).flatMap(l=>l.callers)),groups=new Map();
   for(const l of lots){
     if(!l.file||!l.code||l.stack||l.copy||l.file.retired||l.file.style||l.grand||sideFile(l.path))continue;
     if(!groups.has(l.borough))groups.set(l.borough,[]);groups.get(l.borough).push(l)

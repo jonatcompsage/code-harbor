@@ -239,7 +239,7 @@ function cityPlan(paths,files,links=null){
     const at=stacks.find(s=>s.token===p||s.files.includes(p));if(at)return at.app;
     const app=start(p);return app<0&&off(p)?apps.length:app
   },islands:[],spans:new Map(),docks:new Map(),plots:new Map(),
-    solo:!links||!(links.apis.length||links.llm),name:''};
+    solo:!links||!(links.apis.length||links.llms.length),name:''};
   weigh(world,files,web);
   for(let app=-1;app<apps.length+(support.size?1:0);app++){
     const side=app===apps.length,label=side?'docs and tools':app<0?'':apps[app].name,here=stacks.filter(s=>s.app===app);
@@ -254,7 +254,7 @@ function cityPlan(paths,files,links=null){
     const tops=new Set([...world.islands[0].plan.address.keys()].filter(p=>!world.islands[0].copies.has(p)&&!p.startsWith('html:')).map(p=>p.includes('/')?p.split('/')[0]:''));
     world.islands[0].name=tops.size===1&&[...tops][0]||(tops.size<4&&!tops.has('')?[...tops].join(' and '):'')
   }
-  setLimits(world,files);settle(world);if(!world.solo)linkUp(world,links);
+  setLimits(world,files);settle(world);if(!world.solo)linkUp(world,links);seatProviders(world,links);settle(world);
   return world
 }
 // Top-level folders apart from the running code: docs, tests, tools and samples
@@ -275,7 +275,9 @@ function growCity(world,paths,links){
   const held=new Set(world.stacks.flatMap(s=>s.files));for(const p of paths)if(isPage(p)&&!held.has(p))joinStack(world,p);
   const all=[...paths.filter(p=>!isPage(p)),...world.stacks.map(s=>s.token)];
   for(const isle of world.islands)assignLots(isle.plan,all.filter(p=>world.home(p)===isle.app));
-  settle(world);if(!world.solo&&links)linkUp(world,links,true)
+  // A single island gains bridges once its code has an API or calls a model.
+  if(links&&(links.apis.length||links.llms.length))world.solo=false;
+  settle(world);if(!world.solo&&links){linkUp(world,links,true);seatProviders(world,links);settle(world)}
 }
 // The outline of a bent island, before it is moved into place.
 function extents(plan){
@@ -299,8 +301,7 @@ function settle(world){
     side.dx=(near&&z2+side.dz>near[2]-24?Math.min(home[0],near[0]):home[0])-32-x2;
     side.box=[x1+side.dx,x2+side.dx,z1+side.dz,z2+side.dz]
   }
-  const box=world.islands.map(o=>o.box),bed=world.bed;
-  if(bed)box.push([bed.x,bed.x+bed.length,bed.z-bed.deep,bed.z+bed.deep]);
+  const box=[...world.islands.map(o=>o.box),...[...world.beds?.values()||[]].map(bedBox)];
   for(const p of world.ports?.values()||[])box.push([p.x-p.R,p.x+p.R,p.z-p.R,p.z+p.R]);
   world.minX=Math.min(...box.map(b=>b[0]));world.maxX=Math.max(...box.map(b=>b[1]));
   world.minZ=Math.min(...box.map(b=>b[2]));world.maxZ=Math.max(...box.map(b=>b[3]));
@@ -333,6 +334,7 @@ function seat(wants,streets){
 // Every position is settled once per API, so bridges hold still on the timeline.
 function linkUp(world,links,growing=false){
   const main=world.islands[0];
+  const called=links.apis.some(api=>[...api.callers.keys()].some(p=>world.start(p)>=0));
   let fresh=false;
   for(const api of links.apis){
     const from=new Set([...api.callers.keys()].map(world.start).filter(a=>a>=0));
@@ -342,12 +344,11 @@ function linkUp(world,links,growing=false){
       if(world.spans.has(key))continue;
       world.spans.set(key,{key,api:api.key,app});fresh=true
     }
-    // The bridge takes over from the landing.
-    if(from.size&&world.docks.delete(api.key))fresh=true;
-    if(!from.size&&!world.docks.has(api.key)){world.docks.set(api.key,{key:api.key,api:api.key});fresh=true}
+    // An API that nothing calls is left out. If no call was found at all, the calls
+    // are probably hidden from a text search, so each API gets a landing instead.
+    if(called&&world.docks.delete(api.key))fresh=true;
+    if(!called&&!from.size&&!world.docks.has(api.key)){world.docks.set(api.key,{key:api.key,api:api.key});fresh=true}
   }
-  if(links.llm)for(const m of links.llm.models)if(m.roles.size&&!world.plots.has(m.key)){world.plots.set(m.key,{key:m.key,kind:m.kind});fresh=true}
-  if(links.llm&&!world.bed)fresh=true;
   if(!fresh&&!growing)return;
   const apis=new Map(links.apis.map(a=>[a.key,a]));
   // The middle of the files an API is served from, or called from.
@@ -388,14 +389,6 @@ function linkUp(world,links,growing=false){
   if(docks.length)seat(docks.map(d=>d.near),north.map(p=>p[0])).forEach((k,i)=>{
     const x=piers[k],d=docks[i],a=heading(main.plan,x,shoreline(coasts(main.plan,-1),x));d.ax=x;d.a=north[k];d.out=[Math.sin(a),-Math.cos(a)]
   });
-  if(links.llm){
-    const tall={opus:0,fable:0,other:1,sonnet:2,embed:3,haiku:4},plots=[...world.plots.values()].sort((a,b)=>tall[a.kind]-tall[b.kind]||a.key.localeCompare(b.key));
-    const cols=Math.max(1,Math.ceil(plots.length/2)),[tipX,tipZ]=main.at(main.plan.maxX,0),a=heading(main.plan,main.plan.maxX);
-    const x=tipX+98,z=tipZ+Math.tan(a)*98-16,from=main.plan.blocks.at(-1).right-2;
-    world.bed={x,z,length:36+cols*34,deep:46,from,a:main.at(from,0),land:main.plan.maxX-from+9};
-    // Landmarks stand off the road by turns, not in facing pairs.
-    plots.forEach((p,i)=>{const col=i%cols;p.lane=i<cols?-1:1;p.x=x+29+col*34+(p.lane>0?9:0);p.z=z+p.lane*(20+(col%2)*3)})
-  }
   settle(world)
 }
 // What to draw for one snapshot. Endpoint count sets a bridge's width, the
@@ -412,7 +405,7 @@ const paintOf=(s,kind,big)=>{const all=city.bridges.paint[styleOf(s,kind,big)];r
 // follow a steadier one, which moves only after a real change.
 const lowOf=world=>world.steady??world.low;
 function fixtures(world,links){
-  const out={spans:[],docks:[],models:[],trunk:null};
+  const out={spans:[],docks:[],models:[],trunk:null,trunks:[],beds:[]};
   if(world.solo||!links)return out;
   const apis=new Map(links.apis.map(a=>[a.key,a]));
   const size=api=>({api,width:spanWidth(api.endpoints.length),rise:(9+2.5*Math.min(9,api.depth))*clamp(lowOf(world)*1.45/31.5,.6,1),kind:api.kind});
@@ -428,11 +421,13 @@ function fixtures(world,links){
     const api=apis.get(d.api);
     if(api&&!out.spans.some(s=>s.api===api))out.docks.push({...d,...size(api)})
   }
-  if(links.llm&&world.bed){
-    for(const m of links.llm.models){const p=world.plots.get(m.key);if(p&&m.roles.size)out.models.push({...p,model:m,height:monumentHeight(m)*landmarkScale(world),sx:1.5,sz:1.5})}
-    const n=links.llm.callers.length,width=clamp(11+n*.3,11,20),{a,x,z,land}=world.bed;
-    out.trunk={a,b:[x+3,z],width,rise:clamp(lowOf(world)*1.3,20,34),land,llm:links.llm}
+  for(const llm of links.llms){
+    const bed=world.beds.get(llm.key);if(!bed?.bridged)continue;
+    for(const m of llm.models){const p=world.plots.get(m.key);if(p?.road&&m.roles.size)out.models.push({...p,model:m,height:monumentHeight(m)*landmarkScale(world),sx:1.5,sz:1.5})}
+    const n=llm.callers.length,width=clamp(11+n*.3,11,20);
+    out.trunks.push({key:'provider:'+llm.key,a:bed.a,b:bedSpot(bed,3,0),width,rise:clamp(lowOf(world)*1.3,20,34),land:bed.land,llm,bed})
   }
+  out.trunk=out.trunks[0]||null;out.beds=out.trunks.map(t=>t.bed);
   return out
 }
 // Landmarks shrink together until the tallest is under the code.

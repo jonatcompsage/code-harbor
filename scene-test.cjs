@@ -153,6 +153,20 @@ async function check() {
   env.shop = project();
   env.samples = { full: project(), 'no interface': project(p => !/^(web|admin)\//.test(p)), 'models only': project(p => /ai\/(gateway|settings)/.test(p)), plain: project(p => p.startsWith('shared/')) };
   run(`
+    // Only providers that are called have an island, clear of land, terminals, bridges and the other islands.
+    globalThis.clearOf=(w,f,sites,label)=>{
+      const beds=[...w.beds.values()],main=w.islands[0];
+      assert.deepEqual(f.beds.map(b=>b.key).sort(),f.trunks.map(t=>t.llm.key).sort(),label);assert(beds.length===f.beds.length,label+' an island nobody uses');
+      for(const b of beds){
+        const mid=bedMiddle(b);
+        for(const isle of w.islands)for(const s of [-1,1])for(const q of coasts(isle.plan,s))assert(bedGap(b,isle.at(...q))>0,label+' '+b.key+' touches '+isle.name);
+        for(const o of beds)if(o!==b)assert(Math.hypot(...bedMiddle(o).map((v,i)=>v-mid[i]))>(o.length+b.length)*.5,label+' '+b.key+' and '+o.key);
+        for(const p of sites)assert(bedGap(b,[p.x,p.z])>p.port.R,label+' '+b.key+' and the '+p.port.key+' terminal');
+        for(const s of f.spans)assert(toLine(mid,s.a,s.b)>b.deep,label+' '+b.key+' under a bridge');
+        for(const t of f.trunks)if(t.bed!==b)assert(bedGap(b,t.b)>0&&toLine(mid,t.a,t.b)>b.deep*.9,label+' '+b.key+' under the bridge to '+t.bed.key)
+      }
+      for(const t of f.trunks){assert(t.land>0&&t.land<Math.hypot(t.b[0]-t.a[0],t.b[1]-t.a[1]),label);for(const p of sites)assert(toLine([p.x,p.z],t.a,t.b)>p.port.R,label+' terminal under '+t.key)}
+    };
     for(const [name,texts] of Object.entries(samples)){
       const files=new Map(Object.entries(texts).map(([p,t])=>[p,sourceFile(p,t)])),links=connect(files);
       const world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links);
@@ -179,6 +193,7 @@ async function check() {
       const ports=portsFor(world,list),spot=JSON.stringify([...world.ports.values()]);
       placePorts(world,list);assert.equal(JSON.stringify([...world.ports.values()]),spot);
       assert.deepEqual(ports.map(p=>p.port.key).sort(),['database','docker','redis']);
+      clearOf(world,fix,ports,name);
       const harbor=sceneMesh(lots,world,{fixtures:fix,ports,night:true});
       assert(harbor.buffer.every(Number.isFinite),name+' port');
       const ships=ports.find(p=>p.port.key==='docker').berths;
@@ -194,7 +209,7 @@ async function check() {
       for(const a of pier.port.anchors)for(const b of pier.port.anchors)assert(a===b||Math.hypot(a.x-b.x,a.z-b.z)>(a.l+b.l)*.55,'anchored ships touch');
       const routes=routesFor(world,lots,fix,{});
       assert(trafficMesh(routes,2).buffer.every(Number.isFinite));
-      samples[name]={islands:world.islands.map(i=>i.name).join(),bridges:fix.spans.length,landings:fix.docks.length,models:fix.models.length,trunk:!!fix.trunk};
+      samples[name]={islands:world.islands.map(i=>i.name).join(),bridges:fix.spans.length,landings:fix.docks.length,models:fix.models.length,trunk:fix.trunks.map(t=>t.llm.key).join()};
       if(name==='full'){
         // A new API gets a bridge. Existing files keep their lots.
         const spot=world.islands[0].plan.address.get('server/app.js');
@@ -208,10 +223,39 @@ async function check() {
     }
   `);
   const seen = JSON.parse(run('JSON.stringify(samples)'));
-  assert.deepEqual(seen.full, { islands: 'server and shared,web,admin', bridges: 4, landings: 1, models: 2, trunk: true });
-  assert.deepEqual(seen['no interface'], { islands: '', bridges: 4, landings: 0, models: 2, trunk: true });
-  assert.deepEqual(seen['models only'], { islands: '', bridges: 0, landings: 0, models: 2, trunk: true });
-  assert.deepEqual(seen.plain, { islands: '', bridges: 0, landings: 0, models: 0, trunk: false });
+  assert.deepEqual(seen.full, { islands: 'server and shared,web,admin', bridges: 4, landings: 0, models: 2, trunk: 'bedrock' });
+  assert.deepEqual(seen['no interface'], { islands: '', bridges: 4, landings: 0, models: 2, trunk: 'bedrock' });
+  assert.deepEqual(seen['models only'], { islands: '', bridges: 0, landings: 0, models: 2, trunk: 'bedrock' });
+  assert.deepEqual(seen.plain, { islands: '', bridges: 0, landings: 0, models: 0, trunk: '' });
+  // A project gains a bridge to each provider once its code calls it, and the
+  // islands stay where they are. Names and comments alone build nothing.
+  run(`{
+    const calls={
+      openai:'from openai import OpenAI\\nclient = OpenAI()\\nmain_model = "gpt-5.6"\\n',
+      xai:'from xai_sdk import Client\\nclient = Client()\\nmain_model = "grok-4.7"\\n',
+      anthropic:'import anthropic\\nclient = anthropic.Anthropic()\\nmain_model = "claude-opus-5-6"\\n'
+    };
+    for(const [label,base] of [['alone',Object.fromEntries(Object.entries(shop).filter(([p])=>p.startsWith('shared/')))],['with Bedrock',shop]]){
+      const files=new Map(Object.entries(base).map(([p,t])=>[p,sourceFile(p,t)])),first=connect(files),world=cityPlan([...files.keys()],files,first);
+      const where=()=>new Map([...world.beds.values()].map(b=>[b.key,[b.x,b.z,b.turn].join()])),had=fixtures(world,first).trunks.length;
+      const shown=(l,f,w)=>{const list=outside(w,[]);placePorts(world,list);return cityPieces(null,l,world,{fixtures:f,ports:portsFor(world,list)})};
+      let n=had,scene=shown(buildLots(world,[{files}],0,false,first),fixtures(world,first),first);
+      for(const [key,text] of Object.entries(calls)){
+        const path=(label==='alone'?'shared/':'server/')+key+'_client.py';files.set(path,sourceFile(path,text));
+        const next=connect(files,world.apps?.length?world.apps:undefined);const spot=where();growCity(world,[...files.keys()],next);
+        const fix=fixtures(world,next),lots=buildLots(world,[{files}],0,false,next);
+        assert.equal(fix.trunks.length,++n,label+' '+key);for(const [k,at] of spot)assert.equal(where().get(k),at,label+' an island moved');
+        const list=outside(next,[{name:'db',image:'postgres:16',size:30,file:'compose.yaml'}]);placePorts(world,list);clearOf(world,fix,portsFor(world,list),label+' '+key);
+        // The island and its bridge are new pieces that rise.
+        const now=shown(lots,fix,next);assert(!scene.pieces.has('provider:'+key)&&!scene.pieces.has('island '+key)&&now.pieces.has('provider:'+key));
+        stir(scene,now,0);assert(now.moves.get('provider:'+key)?.rise&&now.moves.get('island '+key)?.rise,label+' the bridge to '+key+' does not rise');scene=now;
+        const trunk=fix.trunks.find(t=>t.llm.key===key);assert(trunk&&fix.models.some(m=>m.at===key&&m.road&&m.stop),label+' '+key+' has no model');
+        assert(sceneMesh(lots,world,{fixtures:fix,ports:portsFor(world,list),night:true}).buffer.every(Number.isFinite));
+        assert(trafficMesh(routesFor(world,lots,fix,{}),2).buffer.every(Number.isFinite))
+      }
+      assert.equal(n,had+3)
+    }
+  }`);
   // An older language stands in an older style, whatever borough it is in.
   run(`{
     for(const e of 'js mjs cjs jsx ts tsx mts py rs go java c h cc cpp hpp cs rb php kt kts swift scala lua ex exs dart css scss vue svelte sql sh r pl gd m mm clj fs zig astro'.split(' ')){
@@ -297,7 +341,7 @@ async function check() {
     assert(fix.models.length&&fix.models.every(m=>m.height<=world.low+.01));
     // Everything drawn without the files: streets, landmarks, port and far shore.
     const list=outside(links,[{name:'db',image:'postgres:16',size:30,file:'compose.yaml'}]);placePorts(world,list);placeSheds(world,list);
-    const bare=sceneMesh([],world,{fixtures:{...fix,spans:[],docks:[],trunk:{...fix.trunk,rise:4}},ports:portsFor(world,list),sheds:shedsFor(world,list)});
+    const bare=sceneMesh([],world,{fixtures:{...fix,spans:[],docks:[],trunks:fix.trunks.map(t=>({...t,rise:4}))},ports:portsFor(world,list),sheds:shedsFor(world,list)});
     let top=0;for(let i=1;i<bare.buffer.length;i+=STRIDE)top=Math.max(top,bare.buffer[i]);
     const tall=Math.max(...lots.filter(l=>l.code).map(l=>l.body));assert(top<=world.low*1.35,'scenery at '+top+' over '+world.low);assert(top<tall)
   }`);
@@ -400,7 +444,7 @@ async function check() {
     for(let t=0;t<6000;t+=100)moveOn(next,now+t);assert.equal(next.moves.size+next.ghosts.size,0);assert(!moveOn(next,now+6000));
     // Boats sail from place to place over water, and cars keep to the bridge.
     const shores=grid.islands.map(i=>[...coasts(i.plan,-1),...coasts(i.plan,1).reverse()].map(p=>i.at(...p))),from=new Map([...next.harbor.fleet].map(([k,b])=>[k,[b.x,b.z]])),far=new Map();
-    for(let t=0;t<400;t+=.1){sailOn(next,t);for(const [k,b] of next.harbor.fleet){if(t%1<.1)assert(!shores.some(q=>inside([b.x,b.z],q)),k+' is on land');far.set(k,Math.max(far.get(k)||0,Math.hypot(b.x-from.get(k)[0],b.z-from.get(k)[1])))}}
+    for(let t=0;t<400;t+=.1){sailOn(next,t);for(const [k,b] of next.harbor.fleet){if(t%1<.1)assert(!shores.some(q=>inside([b.x,b.z],q)),k+' is on land');if(t%1<.1)assert([...grid.beds.values()].every(q=>bedGap(q,[b.x,b.z])>0),k+' is on a provider\u2019s island');far.set(k,Math.max(far.get(k)||0,Math.hypot(b.x-from.get(k)[0],b.z-from.get(k)[1])))}}
     assert([...far.values()].every(d=>d>40),'a boat stays where it is');
     const s={...grid.islands[0].plan.bridge,key:'x',app:-1,width:6,callers:[['a',[1,2,3]]],ax:0,...gate(grid),lift:2,curve:3};
     const cars=carsMesh(next,{spans:[s]},12,true);assert(cars.buffer.length>0&&cars.buffer.every(Number.isFinite));

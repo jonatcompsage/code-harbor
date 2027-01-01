@@ -291,8 +291,8 @@ function dockMesh(m,{a,out,width:w,api}){
     m.box(L-1,4.2,0,.6,1,w*.8,steel[api.kind])
   })
 }
-function trunkMesh(m,{a,b,width:w,rise,land}){
-  const T=city.bridges.trunk;
+function trunkMesh(m,{a,b,width:w,rise,land,band}){
+  const T=band?{...city.bridges.trunk,band}:city.bridges.trunk;
   between(m,a,b,L=>{
     const edge=w/2,first=land,p=first+(L-first)*.24,q=first+(L-first)*.76;
     m.box(L/2,-1.1,0,L,1.4,w,0x39434f,0x4e5966);
@@ -315,32 +315,6 @@ function trunkMesh(m,{a,b,width:w,rise,land}){
       if(lane<1&&y(x)>2.2)m.box(x,1.2,s*(edge+lane),.24,y(x)-1.2,.24,0x66727d)
     }
   })
-}
-// Layered dark rock with the provider's models standing along the road.
-function bedrock(m,world,items,trunk){
-  const {x,z,length,deep}=world.bed,rand=randomStream(7331),cx=x+length/2,start=m.n;
-  const outline=k=>Array.from({length:18},(_,i)=>{const t=i*Math.PI/9,wob=1+.09*Math.sin(i*2.7)+.05*Math.sin(i*1.3+1);return [cx+Math.cos(t)*length*.54*k*wob,Math.sin(t)*deep*k*wob]});
-  const layer=(k,y,h,tint,cap)=>{
-    const p=outline(k);
-    for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];
-      m.quad([a[0],y,a[1]],[a[0],y+h,a[1]],[b[0],y+h,b[1]],[b[0],y,b[1]],tint,.74+.26*Math.max(0,Math.sin((i+.5)*Math.PI/9)));
-      m.tri([cx,y+h,0],[a[0],y+h,a[1]],[b[0],y+h,b[1]],cap)}
-  };
-  layer(1.12,-2.1,.75,0x3c4552,0x525d6a);layer(1.06,-1.4,.8,0x4a5461,0x606b78);layer(1,-.62,.82,0x56616e,0x7a8490);
-  // Basalt columns around the far edge.
-  for(let i=0;i<64;i++){
-    const t=Math.PI*(1.02+.96*rand())+(i%5===0?Math.PI*.55:0),k=.83+rand()*.15;
-    const px=cx+Math.cos(t)*length*.54*k,pz=Math.sin(t)*deep*k;
-    if(Math.abs(pz)<trunk.width*.5+3)continue;
-    m.drum(px,.1,pz,1.9+rand()*1.5,2+rand()*(pz<0?9:3.4),[0x4b5562,0x5c6673,0x6b7480][i%3],undefined,6)
-  }
-  m.box(x+length*.47,.16,0,length*.9,.12,trunk.width*.62,0x3f4955,0x4e5966);
-  m.turn(start,0,z);
-  for(const p of items){
-    m.box(p.x,.2,(p.z+z)*.5,3.4,.13,Math.abs(p.z-z),0xb4a58a,0xd9b678);
-    const from=m.n,k=landmarkScale(world),wide=Math.max(k,.62);shifted(m,p.x,p.z,()=>monument(m,p.model));
-    for(let i=from;i<m.n;i+=STRIDE){m.raw[i]=p.x+(m.raw[i]-p.x)*wide;m.raw[i+1]*=k;m.raw[i+2]=p.z+(m.raw[i+2]-p.z)*wide}
-  }
 }
 // One landmark per model family. Plinth steps count the major version and each
 // flag is a job the code gives that model.

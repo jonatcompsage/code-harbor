@@ -270,9 +270,9 @@ function sceneMesh(lots,world,settings,put=null){
     const options={ui,streets,quiet:ui?[-1]:[...(joined?[1]:[]),...(docked?[-1]:[]),...(fix.trunk?['tip']:[])],
       // Nothing grows through the bridge to the models or on a causeway.
       drives:isle===home?drives:[],
-      clear:(x,z)=>{const p=isle.at(x,z);return ui||!drives.some(d=>d.some((q,i)=>i&&toLine([x,z],d[i-1],q)<2.6))&&!(fix.trunk&&toLine(p,fix.trunk.a,fix.trunk.b)<fix.trunk.width/2+2.6)&&!(settings.ports||[]).some(({port})=>Math.hypot(p[0]-port.shore[0],p[1]-port.shore[1])<5)}},own=lots.filter(l=>l.isle===isle),plan=isle.plan;
+      clear:(x,z)=>{const p=isle.at(x,z);return ui||!drives.some(d=>d.some((q,i)=>i&&toLine([x,z],d[i-1],q)<2.6))&&!(fix.trunks||[]).some(t=>toLine(p,t.a,t.b)<t.width/2+2.6)&&!(settings.ports||[]).some(({port})=>Math.hypot(p[0]-port.shore[0],p[1]-port.shore[1])<5)}},own=lots.filter(l=>l.isle===isle),plan=isle.plan;
     isle.live=new Set(own.map(l=>l.stack?.token||l.path));
-    put('ground '+isle.app,[plan.mark,plan.grown,streets,options.quiet,drives,ui?0:[fix.trunk?.a,fix.trunk?.b,fix.trunk?.width,(settings.ports||[]).map(p=>p.port.shore)]],m=>groundMesh(m,isle,rand,rich,options),{rand,at:{x:isle.dx,z:isle.dz,turn:0}});
+    put('ground '+isle.app,[plan.mark,plan.grown,streets,options.quiet,drives,ui?0:[(fix.trunks||[]).map(t=>[t.a,t.b,t.width]),(settings.ports||[]).map(p=>p.port.shore)]],m=>groundMesh(m,isle,rand,rich,options),{rand,at:{x:isle.dx,z:isle.dz,turn:0}});
     const taken=new Set(plan.address.values());
     for(const p of plan.parcels)if(!p.shed&&!(taken.has(p)&&isle.live.has(p.path)))put('free '+isle.app+' '+p.cell.i+' '+p.cell.j,[p.seed,p.x,p.z,plan.mark,boroughAt(p.cell).quarter.color],m=>freeLot(m,isle,p,rich),{at:{x:isle.dx,z:isle.dz,turn:0}});
     for(const lot of own)put('lot '+isle.app+' '+lot.path,[lot,settings.ghost&&lot.old?.body,lot===settings.cut,lot===settings.pick,!!settings.only&&(!!lot.stack||!settings.only.has(lot.path)),settings.coverage,settings.changes,settings.names,settings.ghost],m=>lotMesh(m,lot,settings,rich),{lot})
@@ -297,7 +297,7 @@ function sceneMesh(lots,world,settings,put=null){
   }
   for(const p of settings.sheds||[])put('shed '+p.shed.key,p,m=>shedMesh(m,p),{built:p});
   for(const p of settings.ports||[])put('port '+p.key,[p,low],m=>{const from=m.n,k=Math.min(1,low/16);portMesh(m,p);if(k<1)for(let i=from;i<m.n;i+=STRIDE)if(m.raw[i+1]>0)m.raw[i+1]*=k},{built:p});
-  if(fix.trunk)put('trunk',[fix.trunk,fix.models,world.bed],m=>{trunkMesh(m,fix.trunk);bedrock(m,world,fix.models,fix.trunk)},{built:fix.trunk});
+  putProviders(put,world,fix);
   const [tx,tz]=home.at(main.maxX,0);
   const smoke=put('landmark',[tx,tz,low,!!fix.trunk],m=>{
     const from=m.n,tops=landmarks[city.landmark]?.(m,...(fix.trunk?[tx+44,tz-62]:[tx+30,tz+46]))||[];
@@ -369,9 +369,9 @@ function across(world,span,from,to){
   return walk([...start,...over,...onStreets(main,[[span.ax,0],...(to?toAvenue(to).reverse():[])])],lead)
 }
 function toModel(world,trunk,from,item){
-  const {z,from:gate}=world.bed,stop=[item.x,item.z-item.lane*11.5];
+  const gate=trunk.bed.from;
   const start=[...onStreets(from.isle,[...toAvenue(from),[gate,0]]),trunk.a,trunk.b];
-  return walk([...start,[item.x,z],stop],walk(start).length,{prompt:true})
+  return walk([...start,item.road,item.stop],walk(start).length,{prompt:true})
 }
 function routesFor(world,lots,fix,{counts=null,focus=null,place=null,demo=false,stores=[]}){
   const at=new Map();for(const l of lots)if(l.file&&!l.file.retired&&!(l.copy&&at.has(l.path)))at.set(l.path,l);
@@ -403,12 +403,14 @@ function routesFor(world,lots,fix,{counts=null,focus=null,place=null,demo=false,
     if(counts)files.sort((a,b)=>(counts.get(b)||0)-(counts.get(a)||0));
     for(const p of files.slice(0,place?.service?10:focus?1:3)){const r=toStore(world,at.get(p),store);if(r){r.truck=s.color;push(r,counts?counts.get(p)||0:1)}}
   }
-  if(fix.trunk)for(const item of fix.models){
-    if(place&&!place.area&&place.key!==item.key&&place.key!=='trunk')continue;
-    let callers=[...item.model.callers].filter(p=>at.has(p));
-    if(!callers.length)callers=item.model.uses.filter(u=>u.role&&at.has(u.path)).map(u=>u.path);
+  for(const trunk of fix.trunks||[])for(const item of [...fix.models.filter(p=>p.at===trunk.llm.key),...(trunk.llm.models.some(m=>m.roles.size)?[]:[{road:bedSpot(trunk.bed,30,0),stop:bedSpot(trunk.bed,34,0)}])]){
+    if(place&&!place.area&&place.key!==item.key&&place.key!==trunk.key)continue;
+    // The bridge leaves from the main island, so that is where the walkers start.
+    const here=p=>at.get(p)?.isle===world.islands[0];
+    let callers=item.model?[...item.model.callers].filter(here):trunk.llm.gateways.filter(here);
+    if(!callers.length&&item.model)callers=item.model.uses.filter(u=>u.role&&here(u.path)).map(u=>u.path);
     if(focus)callers=callers.filter(p=>p===focus);if(place?.area)callers=callers.filter(p=>place.area.set.has(p));
-    for(const p of callers.slice(0,place||focus?8:2))push(toModel(world,fix.trunk,at.get(p),item),counts?0:2)
+    for(const p of callers.slice(0,place||focus?8:2))push(toModel(world,trunk,at.get(p),item),counts?0:2)
   }
   return routes
 }

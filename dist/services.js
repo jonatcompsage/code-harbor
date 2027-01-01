@@ -24,8 +24,7 @@ const services=[
   {key:'mail',name:'Email',color:0xf4f6f8,emblem:'cubes',lib:/^(?:smtplib|aiosmtplib|sendgrid|nodemailer|@sendgrid\/mail|resend|net\/smtp)(?:$|[./])/,opens:/\b(?:SMTP(?:_SSL)?|SendGridAPIClient|createTransport|sgMail\.\w+|new Resend|smtp\.SendMail)\s*\(/},
   {key:'slack',name:'Slack',color:0xff6f91,emblem:'gate',lib:/^(?:slack_sdk|slack_bolt|@slack\/\w+)(?:$|[./-])/,opens:/\b(?:WebClient|App|new WebClient|new App)\s*\(/}
 ];
-// The model provider comes from links.js, which also finds its models.
-const providerService={key:'llm',color:0xff7a1f,emblem:'crystal'};
+// Model providers come from providers.js. Each one in use is a service as well.
 
 // Text with comments and docstrings blanked out. Line numbers stay the same.
 function codeOnly(path,text){
@@ -50,7 +49,7 @@ function serviceFacts(path,text,specs,parts){
 }
 // Who works with what, across the project. Tests and samples are left out since
 // they often use a stand-in.
-function serviceMap(files,facts,targets,llm){
+function serviceMap(files,facts,targets,llms){
   const found=new Map(),of=new Map(),quiet=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p);
   const entry=key=>{if(!found.has(key))found.set(key,{...services.find(s=>s.key===key),opens:new Map(),uses:new Map()});return found.get(key)};
   for(const [path,f] of facts)if(!quiet(path))for(const s of f.services||[]){const e=entry(s.key);if(s.open)e.opens.set(path,s.line);else e.uses.set(path,{line:s.line})}
@@ -79,10 +78,10 @@ function serviceMap(files,facts,targets,llm){
     for(const [path,f] of files)if(!quiet(path)&&f.text.length<400000)for(const m of (facts.get(path).named??={})[e.key]??=[...new Set((codeOnly(path,f.text).match(pattern)||[]).map(n=>n.toLowerCase()))])names.add(m);
     e.config=names
   }
-  if(llm){
-    const e={...providerService,name:llm.provider,opens:new Map(llm.gateways.map(p=>[p,facts.get(p).providerLine||1])),uses:new Map()};
+  for(const llm of llms){
+    const e={key:'llm:'+llm.key,at:llm.key,color:providerOf(llm.key).color,emblem:'crystal',name:llm.provider,opens:new Map(llm.lines),uses:new Map()};
     for(const p of llm.callers)if(!e.opens.has(p))e.uses.set(p,{via:llm.gateways.find(g=>[...targets.get(p).values()].some(t=>t.path===g))});
-    found.set('llm',e)
+    found.set(e.key,e)
   }
   const list=[...found.values()].filter(e=>e.opens.size||e.uses.size).sort((a,b)=>b.opens.size+b.uses.size-a.opens.size-a.uses.size||(a.key<b.key?-1:1));
   for(const e of list){
