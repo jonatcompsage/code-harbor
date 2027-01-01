@@ -15,6 +15,7 @@ const icons={
   check:'M20 12v8H4V4h12 M9 11l3 3 9-10',pulse:'M2 12h5l3-8 4 16 3-8h5',home:'M3 10l9-7 9 7v10h-6v-7H9v7H3z',
   plus:'M12 5v14 M5 12h14',minus:'M5 12h14',left:'m15 5-7 7 7 7',right:'m9 5 7 7-7 7',
   close:'m6 6 12 12 M18 6 6 18',play:'M8 5l11 7-11 7z',back:'M16 5 5 12l11 7z',pause:'M8 5v14 M16 5v14',film:'M4 5h16v14H4z M9 9.500l6 2.500-6 3.500z',help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2 M12 17h.01',
+  heli:'M2 4h16 M10 4v4 M3 14c0-3.500 3-6 7-6 4 0 5.500 2 6 4.500.4 2-.7 4-3 4H6c-2 0-3-1-3-2.500z M16 11h6 M22 8v6 M5 20.500h11',
   camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',download:'M12 3v12 M7 11l5 5 5-5 M4 20h16',copy:'M9 9h11v12H9z M15 9V3H4v12h5',
   sound:'M3 9h4l5-5v16l-5-5H3z M16 9a4 4 0 0 1 0 6 M18.500 6a8 8 0 0 1 0 12',mute:'M3 9h4l5-5v16l-5-5H3z M16 9l6 6 M22 9l-6 6',
   file:'M5 3h9l5 5v13H5z M14 3v5h5 M9 13h6 M9 17h4',aim:'M5 9V5h4 M15 5h4v4 M5 15v4h4 M15 19h4v-4 M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0'
@@ -221,6 +222,7 @@ function movePins(){
   }
 }
 function fly(dest,duration=590){
+  endFlight();
   const from={...cam,target:[...cam.target]};
   const to={...from,...dest};to.dist=clamp(to.dist,12,Math.max(330,grid.span*5,grid.depth*8));
   transition={from,to,start:performance.now(),duration:motion.matches?0:duration};dirty=true
@@ -262,6 +264,8 @@ function openingView(){
   return dest
 }
 function home(immediate=false){
+  // A new size or a new city does not end the tour.
+  if(immediate&&flight)return;
   following=true;
   const dest=openingView();
   if(immediate){transition=null;Object.assign(cam,dest);dirty=true}else fly(dest)
@@ -292,7 +296,7 @@ function zoom(factor){
   fly({...(transition?.to||{}),dist},160)
 }
 function pan(x,y){
-  following=false;
+  endFlight();following=false;
   const dx=x*cam.dist/view.f,dz=y*cam.dist/view.f/Math.max(.28,Math.sin(cam.el));
   cam.target[0]=clamp(cam.target[0]-dx*Math.cos(cam.az)-dz*Math.sin(cam.az),grid.minX-40,grid.maxX+68);
   cam.target[2]=clamp(cam.target[2]+dx*Math.sin(cam.az)-dz*Math.cos(cam.az),grid.minZ-55,grid.maxZ+110);
@@ -322,6 +326,7 @@ function render(now,[dx,dy]=lensShift()){
 function tick(now){
   requestAnimationFrame(tick);
   if(document.hidden)return;
+  if(flight)flyOn(now);
   if(transition){
     const {from,to,start,duration}=transition;
     const t=duration?clamp((now-start)/duration,0,1):1,u=t*t*(3-2*t);
@@ -378,7 +383,7 @@ function projectUI(){
 }
 // Nothing is open: an island that waits for a project.
 function noProject(){
-  epoch++;hush();endFilm();origin=whole=null;source='';paused=false;skipped=0;projectName='';
+  epoch++;hush();endFilm();showWork();endFlight();origin=whole=null;source='';paused=false;skipped=0;projectName='';
   frames=[{files:new Map(),title:'No project'}];slots=[];index=0;grid=cityPlan(slots,active().files);
   selected=hovered='';place=null;cutaway=false;hidePanel();projectUI();updateScene();home(true)
 }
@@ -684,7 +689,7 @@ function applyBatch(batch,same,history=[]){
   if(frames.length>keep){frames.shift();index=Math.max(0,index-1)}
   if(!same||follow)index=frames.length-1;
   projectUI();updateScene(same&&follow);if(was)hearChange(was,moved);
-  if(same&&follow&&moved&&following&&!selected&&!place)fly(openingView(),1700);
+  if(same&&follow&&moved&&following&&!flight&&!selected&&!place)fly(openingView(),1700);
   if(building&&(!same||!building.over)){if(!same){home(true);$('notice').hidden=true}}
   else if(!same){home(true);toast(!next.size?'No source files yet. The city grows as you save them.':next.size+' files mapped'+(skipped?' · '+skipped+' skipped':'')+(source==='watch'?' · Watching for '+(origin?.commits?'commits':'edits'):' · Snapshot loaded'),5000)}
   else{
@@ -713,6 +718,7 @@ function help(){
     part('Timelapse','Choose Timelapse at the bottom to see the project built from nothing, or taken down again. The buttons at the top work like a tape: take it down, pause, build it. Files come in the order they were first committed.')+
     part('Live changes','A new file goes up under a crane, an edited one shakes and takes its new size, and a deleted one is demolished. A folder shows saved files, and a GitHub repository shows new commits.')+
     part('Sound','Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. Sound starts muted. Turn it on, or off again, with the speaker at the right, or M. When on, changes also sound while this tab is in the background.')+
+    part('Helicopter tour','The helicopter at the right, or F, flies around the city and over its roofs, round after round. Drag, zoom, pan, pick a building or press Esc to take over from there. It waits while a window like this one is open, and it also flies during a timelapse.')+
     part('Photo','The camera at the right, or P, takes a picture of what you see, without the panels. Turn and zoom the city first. Save or copy it, with or without the names. With several islands, you can leave some of them out of the picture.')+
     part('Time and tests','Green marks new or rebuilt files. Amber marks edits and retirements. Cleared lots represent deletions. Old outlines trace the previous size. Test coverage shows tested lines as gold windows after dark. Night alone uses cool lamps, never gold.')+
     part('Data','People carry requests, and a gold badge marks arrival over the bridge. Data travels in tractor trailers. They bring answers back over the bridges, and run between warehouses and the files that open them, in the color of the store. Click a building to follow its routes. Without an activity file the traffic is only an illustration.'))
@@ -793,7 +799,7 @@ function pickAt(x,y){
 }
 canvas.onpointerdown=e=>{
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-  const p=cursor(e);pointers.set(e.pointerId,p);transition=null;
+  const p=cursor(e);pointers.set(e.pointerId,p);transition=null;endFlight();
   startPoint=p;drag=pointers.size>1||e.button!==0;hover('');canvas.style.cursor='grabbing'
 };
 canvas.onpointermove=e=>{
@@ -832,8 +838,8 @@ window.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if((e.metaKey||e.ctrlKey)&&k==='k'){e.preventDefault();searchFiles();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
-  if(k==='escape'){closePanel();return}
-  if(k==='h')$('home').click();if(k==='l')$('sideTab').click();if(k==='p'){e.preventDefault();photoDialog()}if(k==='m'&&!e.repeat)switchSound();
+  if(k==='escape'){if(flight)endFlight();else closePanel();return}
+  if(k==='h')$('home').click();if(k==='f'&&!e.repeat)takeOff();if(k==='l')$('sideTab').click();if(k==='p'){e.preventDefault();photoDialog()}if(k==='m'&&!e.repeat)switchSound();
   if(k==='+'||k==='=')zoom(.82);if(k==='-')zoom(1.24);
   if(['w','a','s','d'].includes(k)){transition=null;keys.add(k)}
   // The timeline, the lists and the panel keep the arrow keys for themselves.

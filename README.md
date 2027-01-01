@@ -84,7 +84,7 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 
 To run it without Node.js or Docker, build one file of 7 to 15 MB with `make setup`, and add `--window` to open it in a window of its own. See [Build an executable](INSTRUCTIONS.md#build-an-executable).
 
-On the page, **Timelapse** plays one at any time, and **City** switches between New York, Gotham, Steampunk and Cyberpunk, and the camera saves a photo of the view.
+On the page, **Timelapse** plays one at any time, and **City** switches between New York, Gotham, Steampunk and Cyberpunk, the helicopter flies you around and over the city, and the camera saves a photo of the view.
 
 ## More
 

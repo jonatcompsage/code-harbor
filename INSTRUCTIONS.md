@@ -238,6 +238,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Pan any way | The arrow keys, W A S D, Shift-drag, right-drag, or two fingers on a touch screen |
 | Move the map | W A S D |
 | Return to the skyline | H |
+| Fly around and over the city, round after round | The helicopter at the right, or F. Drag, zoom or press Esc to take over |
 | Take a photo of the view, to save or copy | The camera at the right, or P |
 | Turn sounds on, or mute them | The speaker at the right, or M |
 | Leave an island out of the photo | Its switch under **Islands in the photo**. The map itself stays as it is |

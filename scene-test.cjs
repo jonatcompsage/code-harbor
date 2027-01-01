@@ -98,7 +98,10 @@ async function check() {
   env.data = data;
   // A source that says what it is told to.
   run("let speak;const stub={kind:'local',name:'stub',keep:400,limits:limitsFor(3000),live:true,open:async()=>data,watch(tell){speak=tell;return ()=>{}},pace:()=>'Live'}");
+  // The message in the middle waits for a picture. Nothing is painted here.
+  run('painted=async()=>{}');
   await run('openProject(stub)');
+  assert(run("$('loading').hidden===true&&$('loadingText').textContent==='Building the city…'"));
   assert(run("frames.length===2 && active().files.size==="+data.current.files.length+" && active().files.get('plan.js').retired"));
   assert(run("active().requests.get('app.js')===2 && source==='watch'"));
   run(`
@@ -408,6 +411,45 @@ async function check() {
     assert(wheel({deltaX:60,deltaY:9})[1]<-20);assert(wheel({deltaX:-60})[1]>20);assert(wheel({deltaY:50,shiftKey:true})[1]<-10);assert.equal(transition,null);assert.equal(wheel({deltaX:3,deltaY:40})[0],true);openTest()
   }`);
   console.log('PASS panning: steps, sideways scrolling, and zoom as before');
+  // The helicopter flies a closed loop around and over the city, above every roof.
+  run(`{
+    openTest();closePanel();endFlight();
+    // Only the camera matters here, so nothing is drawn.
+    const draw=render;render=()=>view.camera(cam,...lensShift());
+    const check=()=>{
+      const path=flightPath(),n=path.eye.length,box=flightGround();let inside=0,outside=0;
+      for(let i=0;i<2400;i++){
+        const a=flightAt(path,i/2400),b=flightAt(path,(i+1)/2400),far=Math.hypot(...sub(a.eye,b.eye));assert([...a.eye,...a.look].every(Number.isFinite));
+        assert(far<path.miles[n]/2400*1.6,'a jump of '+far);assert(Math.hypot(...sub(a.look,b.look))<12,'the view jumps');
+        for(const l of lots)if(l.file&&Math.abs(l.x-a.eye[0])<9&&Math.abs(l.z-a.eye[2])<9)assert(a.eye[1]>l.height+6,'too low over '+l.path);
+        const r=Math.hypot((a.eye[0]-box.x)/box.rx,(a.eye[2]-box.z)/box.rz);if(r<.6)inside++;if(r>1)outside++
+      }
+      assert(inside>200&&outside>600,'inside '+inside+', outside '+outside);assert(path.seconds>=70&&path.seconds<=180)
+    };
+    check();
+    let now=performance.now()+1000;const go=seconds=>{for(let i=0;i<seconds*30;i++)tick(now+=1000/30)},eye=()=>cameraEye(),was=eye();
+    takeOff();assert(flight);flight.at=now;tick(now+=33);assert(Math.hypot(...sub(eye(),was))<3,'the start jumps');
+    let last=eye(),most=0;for(let i=0;i<400;i++){tick(now+=33);const at=eye();most=Math.max(most,Math.hypot(...sub(at,last)));last=at}assert(most<12,'a step of '+most);
+    const spot=flightAt(flight.path,flight.part);assert(Math.hypot(...sub(eye(),spot.eye))<4,'it joined the loop');
+    // The same round again, and a city that grows on the way.
+    const mark=flight.part;go(flight.path.seconds);assert(Math.abs(flight.part-mark)<.01);
+    const before=eye();updateScene();home(true);assert(flight);tick(now+=33);assert(Math.hypot(...sub(eye(),before))<3);
+    // A timelapse starts from nothing, and the helicopter stays in the air.
+    const full=lots,still=eye();lots=[];tick(now+=33);assert(flight);tick(now+=33);assert(Math.hypot(...sub(eye(),still))<3);lots=full;tick(now+=33);assert(flight&&Math.hypot(...sub(eye(),still))<4);
+    // It waits behind a dialog.
+    $('dialog').open=true;const held=flight.part;go(1);assert.equal(flight.part,held);$('dialog').open=false;tick(now+=33);assert(flight.part-held<.01);
+    // Any other move of the camera ends it where it is.
+    const stop=(name,act)=>{if(!flight)takeOff();assert(flight);go(1);const at=eye();act();assert.equal(flight,null,name);return at};
+    const at=stop('button',()=>takeOff());assert(Math.hypot(...sub(eye(),at))<1e-9);
+    stop('zoom',()=>zoom(.8));stop('pan',()=>pan(5,5));stop('home',()=>home());stop('file',()=>openFile(lots.find(l=>l.file).path));closePanel();
+    stop('no project',()=>noProject());takeOff();assert.equal(flight,null);openTest();
+    // Islands apart from each other.
+    const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t));
+    for(let i=0;i<60;i++)put('web/src/p'+i+'.jsx','export const a=1;\\n'.repeat(30+i*9));put('web/src/api.jsx',"fetch('/api/part1');\\n");put('web/package.json','{}');
+    for(let i=0;i<90;i++)put('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/part"+i+"',(q,r)=>r.json([]));\\n".repeat(1+i%30));
+    applyBatch({files,title:'a',skipped:0},false);check();render=draw;openTest()
+  }`);
+  console.log('PASS helicopter: a closed loop above every roof, a smooth start, and it ends when the camera is moved');
   // A photo centers the city, then leaves the screen as it was.
   let shots = 0; const pen = ctx.drawImage; ctx.drawImage = () => shots++;
   run(`{

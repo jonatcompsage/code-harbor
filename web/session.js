@@ -9,27 +9,32 @@ let origin=null,whole=null,halt=null,film=null,beat=null,stage=false,past=null,m
 const clock=()=>new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 // Stop hearing about changes, however they arrive.
 function hush(){halt?.();halt=null}
+// What is being loaded, in the middle of the map. Without a text it goes away.
 function showWork(text,part){
-  if(!text){$('notice').hidden=true;return}
-  toast(text+'…',90000);$('notice').style.setProperty('--part',part??0)
+  $('loading').hidden=!text;if(!text)return;
+  $('loadingText').textContent=text+'…';$('loadingBar').hidden=part==null;$('loadingBar').style.setProperty('--part',part??0)
 }
+// Time for the page to show a message before work that holds it up. A hidden page
+// draws nothing, so it does not wait for long.
+function painted(){return new Promise(done=>{requestAnimationFrame(()=>setTimeout(done));setTimeout(done,150)})}
 async function openProject(next,{plan=null,same=false}={}){
   const job=++epoch,mine=()=>job===epoch,note=(text,part)=>{if(mine())showWork(text,part)};
   hush();note('Opening '+(next.name||'the project'));
   try{
     const first=await next.open(note);if(!mine())return;
+    note('Building the city');await painted();if(!mine())return;
     const earlier=[];for(const frame of first.history||[])earlier.push(applyFrame(frame,earlier.at(-1)?.files));
     endFilm();whole=applyFrame(first.current,earlier.at(-1)?.files);
     origin=next;source=next.live?'watch':'snapshot';projectName=next.name;limits=next.limits;wantFiles(limits.files);paused=false;
-    projectUI();showWork();applyBatch(whole,same,earlier);keepAddress();
+    projectUI();applyBatch(whole,same,earlier);showWork();keepAddress();
     if(next.truncated)toast('This repository is too large to list in full. Open one of its folders instead.',9000);
     const wish=plan||first.film;
     if(wish){minutes=wish.seconds?wish.seconds/60:0;await play(!!wish.reverse)}
     if(mine())follow()
   }catch(err){
     if(!mine())return;
-    console.error(err);if(origin){toast(err.message,12000);return follow()}
-    noProject();showWork();projectDialog(err.message)
+    console.error(err);showWork();if(origin){toast(err.message,12000);return follow()}
+    noProject();projectDialog(err.message)
   }
 }
 // Changes wait until the one before them has been drawn. Those that arrive in
@@ -85,7 +90,7 @@ async function play(down){
   }
   const job=epoch,from=whole||stillOf(frames.at(-1));
   let born=new Map();
-  if(origin?.order){born=await origin.order((text,part)=>{if(job===epoch)showWork(text,part)});if(job!==epoch||film)return;showWork()}
+  if(origin?.order){born=await origin.order((text,part)=>{if(job===epoch)showWork(text,part)});if(job!==epoch)return;showWork();if(film)return}
   past=frames;whole=from;
   film=filmOf(whole,{seconds:minutes*60,reverse:down,born});building=film.about();following=true;stage=true;
   if(!down)applyBatch(film.batch(),false);
