@@ -173,6 +173,11 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/player.js` | The order, the steps and the clock of a timelapse, in both directions |
 | `web/session.js` | Opening a project, following it, and the timelapse controls |
 | `live.cjs` | Folder watching and server-sent events |
+| `window.cjs` | Opens the map in a window of its own, and ends with it |
+| `native/window.swift` | That window on macOS, with the system's web engine |
+| `native/direct.swift`, `native/stage.js` | A trial on macOS: the page's scripts on a stand-in page, drawn with OpenGL |
+| `desktop/main.cjs` | The same server and page as an Electron app |
+| `build.cjs`, `Makefile` | Make one executable for each system, and the Electron app |
 | `web/steampunk.js`, `web/cyberpunk.js` | Two more cities: their tables, shapes, roofs and scenery |
 | `web/xcode.js` | The targets of an Xcode project and the files in each |
 | `web/motion.js` | Turning wheels and flying craft |
@@ -191,6 +196,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
 | `source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |
 | `live-test.cjs` | Live updates over HTTP, what the page is told about a timelapse, and snapshot mode |
+| `build-test.cjs` | The joined script, the choice and the end of windows, and direct drawing without a graphics card |
 | `scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
 
 Run `npm test` in the extracted directory. The suite uses Node built-ins, Git, a disposable fixture and a loopback port. No package downloads are required. The scene suite exercises a software renderer with a minimal DOM harness. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.

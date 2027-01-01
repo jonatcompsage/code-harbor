@@ -13,5 +13,7 @@ node_modules/
 *.pem
 *.key
 
-# Files made by bundle.sh
+# Files made by bundle.sh, build.cjs and make
 /bundles/
+/bin/
+/.local/

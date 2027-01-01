@@ -42,7 +42,7 @@ You can start with an empty folder. The first building goes up when you save the
 - It starts when you open the page. You can also start one at any time with **Timelapse**, at the bottom of the page.
 - The three buttons at the top work like a tape: take it down, pause, build it. Change direction whenever you like. The list next to them sets the length, and the cross goes back to the finished city.
 - Files appear in the order Git first saw them, and go in the opposite order. Files of the same commit go up folder by folder, code first, then tests, then pages.
-- Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. They also sound while the tab is in the background. The speaker at the right, or M, mutes them, and your browser remembers that for the same address. Browsers allow sound only after you have clicked on the page or pressed a key.
+- Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. Sound starts muted: turn it on, or off again, with the speaker at the right, or M. Your browser remembers that for the same address, and allows sound only after you have clicked on the page or pressed a key. When on, changes also sound while the tab is in the background.
 - A building under a crane is a file that is still being written. Longer files go up in up to four steps.
 - It uses your real files and writes nothing. At the end the city is the same as the normal one. Edits you make on the way show up too.
 
@@ -82,6 +82,54 @@ node start.cjs "/path/to/your/project"
 The map opens in your browser. Drag to turn the city, scroll to zoom, and click a building to see its code. The address is new each time you start it, so an old tab stops working.
 
 No project at hand? Map Code Harbor itself with `node start.cjs web`.
+
+## Build an executable
+
+One file with everything in it, for computers without Node.js or Docker. Building needs Node.js 18.17 or newer and an internet connection the first time. On Windows, or without `make`, use `node build.cjs mac`, `linux`, `windows`, `pi` or `desktop` instead.
+
+```sh
+make          # all four systems, in bin/
+make mac      # or one of them: mac, linux, windows, pi
+make setup    # this computer's version, as .local/bin/code-harbor
+make clean    # remove everything that was built and downloaded
+```
+
+| File | For |
+| --- | --- |
+| `bin/mac/code-harbor` | Macs with Apple silicon. Can only be built on a Mac with Apple's command line tools (`xcode-select --install`) |
+| `bin/linux/code-harbor` | 64-bit Intel and AMD Linux |
+| `bin/windows/code-harbor.exe` | 64-bit Windows |
+| `bin/pi/code-harbor` | 64-bit Raspberry Pi OS, and other ARM Linux |
+
+```sh
+.local/bin/code-harbor                     # the folder you are in
+.local/bin/code-harbor /path/to/project    # another folder
+.local/bin/code-harbor --window            # in a window of its own
+```
+
+- It takes the same options as `node start.cjs`, and `--version` and `--licenses`.
+- Each file is 100 to 155 MB, as it contains Node.js. Downloads stay in `.local/`, inside this folder, and are checked against known checksums. Nothing is written to your home folder.
+- From your home folder or the top of the disk, it asks for a path instead of reading everything.
+- Commit history needs Git on the computer. Without it, the map shows the files only.
+- On Linux it needs `libatomic1`. If it is missing: `sudo apt install libatomic1`.
+- The files are not signed by a known developer. If macOS refuses one that you downloaded, allow it under **System Settings → Privacy & Security**. On Windows, choose **More info → Run anyway**.
+
+## Open it in its own window
+
+| Command | What opens | Where |
+| --- | --- | --- |
+| No option | The page in your browser | Everywhere |
+| `--window` | A window without a browser on a Mac, drawn by the web engine in macOS. Elsewhere the same as `--window app` | Everywhere |
+| `--window app` | Chrome, Edge or Chromium without tabs or an address bar | Where one is installed |
+| `--window direct` | A trial: the city straight on the graphics card, with no web page | Mac |
+| `make desktop` | A separate Electron app, with its own Chromium. It is about 260 MB, in `bin/desktop-mac` or the like | Mac, Linux, Windows |
+
+- Closing the window stops the map, and Ctrl+C closes the window.
+- These windows keep nothing between runs, so sound is muted each time.
+- For another browser of the Chrome family, set `CODE_HARBOR_BROWSER` to its program.
+- `--window direct` shows the city, its names and live changes. Drag, scroll, the arrow keys, + and - move the view, and H goes back. It has no panels, search, code, timelapse, photos or sound, and doesn't open GitHub repositories.
+- With `node start.cjs --window` on a Mac, run `make native` once before.
+- Started without a folder, the Electron app asks for one.
 
 ## Run it with Docker
 
@@ -189,7 +237,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Move the map | W A S D |
 | Return to the skyline | H |
 | Take a photo of the view, to save or copy | The camera at the right, or P |
-| Mute the sounds, or turn them on | The speaker at the right, or M |
+| Turn sounds on, or mute them | The speaker at the right, or M |
 | Leave an island out of the photo | Its switch under **Islands in the photo**. The map itself stays as it is |
 | Find a source file | Ctrl+K or ⌘K |
 | Read or compare code | Click a building and choose Source, Changes or History |

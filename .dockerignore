@@ -4,6 +4,7 @@
 !package.json
 !start.cjs
 !live.cjs
+!window.cjs
 !web/*.js
 !web/*.html
 !web/*.css

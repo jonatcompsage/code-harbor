@@ -48,6 +48,7 @@ function liveFeed(project, scan) {
   const tell = (data, event = 'change') => { for (const res of pages) send(res, event, data); };
   const look = () => scan().catch(() => tell({}, 'trouble'));
   return {
+    size: () => pages.size,
     add(req, res, since) {
       if (pages.size >= 24) return false;
       const known = Number(req.headers['last-event-id'] || since);

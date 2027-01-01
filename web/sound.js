@@ -94,9 +94,10 @@ function soundDesk(audio){
 }
 
 const SoundContext=window.AudioContext||window.webkitAudioContext;
-let soundOn=true,soundTouched=false,soundBox=null,soundRest=0,soundEnds=0;
+let soundOn=false,soundTouched=false,soundBox=null,soundRest=0,soundEnds=0;
 const soundLast={};
-try{soundOn=localStorage.getItem('sound')!=='off'}catch(err){}
+// Muted, unless it was turned on here before.
+try{soundOn=localStorage.getItem('sound')==='on'}catch(err){}
 function playSounds(plan){
   // Browsers stay silent until the page has been clicked or a key was pressed.
   if(!soundOn||!soundTouched||!SoundContext)return;

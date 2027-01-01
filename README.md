@@ -12,7 +12,7 @@ Code Harbor draws source code as a 3D city, in the style of New York, a dark Got
 
 - **Getting to know a project.** See its main parts, its largest files and what everything depends on, before you read any code.
 - **Seeing how it connects.** Bridges are its APIs, app clips and widgets of an Xcode project are islands, and ships, warehouses and islands are the containers, databases and AI models it uses.
-- **Watching work happen.** Save a file or push a commit, and its building changes. This also works while an AI agent writes the code. Each kind of change has its own sound, which you can mute.
+- **Watching work happen.** Save a file or push a commit, and its building changes. This also works while an AI agent writes the code. Each kind of change has its own sound, once you turn sound on.
 - **Telling its story.** Play the project as a timelapse, from the first file to today, or take it down again.
 - **Reading and comparing code.** Click a building for its source, its changes and its Git history.
 
@@ -81,6 +81,8 @@ With Docker, put it after the folder inside the container, `/project`:
 ```sh
 docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor /project --timelapse 5
 ```
+
+To run it without Node.js or Docker, build one file with `make setup`, and add `--window` to open it in a window of its own. See [Build an executable](INSTRUCTIONS.md#build-an-executable).
 
 On the page, **Timelapse** plays one at any time, and **City** switches between New York, Gotham, Steampunk and Cyberpunk, and the camera saves a photo of the view.
 

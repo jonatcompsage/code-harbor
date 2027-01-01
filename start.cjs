@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { randomBytes } = require('node:crypto');
@@ -9,8 +10,14 @@ const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, sn
 const { packFiles, difference } = require('./web/feed.js');
 const { repoFrom } = require('./web/github.js');
 const { follow, liveFeed } = require('./live.cjs');
+const { openWindow } = require('./window.cjs');
+const { version } = require('./package.json');
 
-const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
+// An executable made by build.cjs carries the page inside it.
+const packed = globalThis.codeHarborFiles;
+const pageFile = name => packed ? packed(name) : fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
+
+const usage = (packed ? 'code-harbor' : 'node start.cjs') + ' ["/path/to/project" | https://github.com/owner/name] [--window [app|direct]] [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
 const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
@@ -319,7 +326,7 @@ function createServer(project, { still = false, film = null } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map();
   for (const [name, type] of Object.entries(siteFiles)) {
-    let body = fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
+    let body = pageFile(name);
     if (project && name === 'index.html') body = body.replace('<head>', '<head><meta name="code-harbor-local" content="1">');
     assets.set(name, { type, body });
   }
@@ -365,7 +372,8 @@ function createServer(project, { still = false, film = null } = {}) {
       reply(503, 'Unable to refresh the project. Retry the scan.');
     }
   });
-  return { server, prefix };
+  // How many pages follow the project now.
+  return { server, prefix, pages: () => feed ? feed.size() : 0 };
 }
 
 // The address is always printed, so a machine without a browser still works.
@@ -378,17 +386,30 @@ function openBrowser(url) {
   child.unref();
 }
 
+// The project to map when none was named: the folder this was started in.
+function currentFolder(here = process.cwd(), home = os.homedir()) {
+  const real = folder => { try { return fs.realpathSync(folder); } catch { return path.resolve(folder); } };
+  const folder = real(here);
+  // Started by a double click, this is the home folder or the whole disk.
+  if (folder === real(home) || folder === path.parse(folder).root) throw Error('This is not a project folder. Go to one first, or name it: ' + (packed ? 'code-harbor' : 'node start.cjs') + ' "/path/to/project"');
+  return folder;
+}
+
+// Starts the map. Resolves to its address once it can be opened.
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
-  if (!args.length || args[0].startsWith('--')) throw Error(usage);
+  if (args.length === 1 && ['--version', '-v'].includes(args[0])) return console.log('Code Harbor ' + version);
+  if (args.length === 1 && args[0] === '--licenses' && packed) return console.log(packed('LICENSES'));
+  if (!args.length || args[0].startsWith('-')) args = [currentFolder(), ...args];
   // The Docker image sets both. Elsewhere only this computer can open the map.
   const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';
   let count, activity = null, maxFiles, play = false, back = false, still = false, minutes, open = !process.env.CODE_HARBOR_HOST;
-  let port = Number(process.env.CODE_HARBOR_PORT || 0);
+  let port = Number(process.env.CODE_HARBOR_PORT || 0), kind = null;
   for (let i = 1; i < args.length; i++) {
     if (args[i] === '--no-open') { open = false; continue; }
     if (args[i] === '--snapshot') { still = true; continue; }
     if (args[i] === '--reverse') { play = back = true; continue; }
+    if (args[i] === '--window') { kind = ['app', 'direct'].includes(args[i + 1]) ? args[++i] : 'view'; continue; }
     if (args[i] === '--timelapse' || args[i] === '--playback') {
       play = true;
       if (/^(\d+(\.\d+)?|\.\d+)$/.test(args[i + 1])) minutes = Number(args[++i]);
@@ -402,23 +423,33 @@ async function main(args) {
     else throw Error(usage);
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('The port must be 0 to 65535.');
+  if (kind && !open) throw Error('--window needs a screen. Leave out --no-open, and run it outside Docker.');
+  if (kind === 'direct' && (play || still)) throw Error('--window direct shows live changes only.');
   if (play && still) throw Error('Choose --timelapse or --snapshot, not both.');
   if (minutes !== undefined && (minutes < .1 || minutes > 10)) throw Error('A timelapse takes up to 10 minutes, for example --timelapse 5.');
   const film = play ? { seconds: (minutes || 0) * 60, reverse: back } : null;
   const remote = /^(https?:\/\/|git@|(www\.)?github\.com\/)/i.test(args[0]) && !fs.existsSync(args[0]);
-  const { server, prefix, query } = remote ? fromGitHub(args[0], { activity, still, count, maxFiles, film }) : await fromFolder(args[0], { count, activity, maxFiles, still, film });
-  server.on('error', error => {
-    console.error(error.code === 'EADDRINUSE' ? 'Port ' + port + ' is in use. Choose another with --port.' : error.message);
-    process.exitCode = 1;
-  });
+  if (kind === 'direct' && remote) throw Error('--window direct shows a folder on this computer only.');
+  const { server, prefix, query, pages } = remote ? fromGitHub(args[0], { activity, still, count, maxFiles, film }) : await fromFolder(args[0], { count, activity, maxFiles, still, film });
   // As the first process in a container, Node ignores Ctrl+C unless told to stop.
   if (process.pid === 1) for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
-  server.listen(port, listenOn, () => {
-    const url = 'http://127.0.0.1:' + server.address().port + prefix + (query || '');
-    console.log('Open ' + url);
-    console.log('Keep this address private. Press Ctrl+C to stop.');
-    if (open) openBrowser(url);
+  await new Promise((done, fail) => {
+    server.once('error', error => fail(error.code === 'EADDRINUSE' ? Error('Port ' + port + ' is in use. Choose another with --port.') : error));
+    server.listen(port, listenOn, done);
   });
+  const url = 'http://127.0.0.1:' + server.address().port + prefix + (query || '');
+  console.log('Open ' + url);
+  console.log('Keep this address private. Press Ctrl+C to stop.');
+  if (kind) await inWindow(kind, url, pages); else if (open) openBrowser(url);
+  return { url, server };
+}
+
+// The window and this program end together.
+async function inWindow(kind, url, pages) {
+  const shown = await openWindow(kind, url, { pages, tell: line => console.error(line) });
+  if (!shown) return console.error('Open the address above in a browser instead.');
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => shown.close().then(() => process.exit(0)));
+  shown.closed.then(() => process.exit(0));
 }
 
 // The browser reads the repository by itself. This only serves the page.
@@ -455,4 +486,4 @@ if (require.main === module) main(process.argv.slice(2)).catch(error => {
   console.error('Code Harbor — ' + error.message);
   process.exitCode = 1;
 });
-module.exports = { monitor, createServer, wanted, firstCommits };
+module.exports = { monitor, createServer, wanted, firstCommits, currentFolder, siteFiles, main };

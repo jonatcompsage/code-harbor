@@ -426,7 +426,7 @@ async function check() {
     plans.length=0;const home=Object.keys(cities).find(k=>cities[k]===city);gotoFrame(frames.length-2);setCity(Object.keys(cities).find(k=>k!==home));setCity(home);assert.equal(plans.length,0);
     const files=new Map(frames.at(-1).files);files.delete(one);applyBatch({files,skipped:0,manifests:[]},true);assert.equal(plans.length,0,'an older moment is on screen');
     playSounds=play;openTest();
-    assert.equal(soundOn,true);switchSound();assert.equal(soundOn,false);playSounds({...quiet,up:1});switchSound();assert.equal(soundOn,true)
+    assert.equal(soundOn,false,'muted until it is turned on');playSounds({...quiet,up:1});switchSound();assert.equal(soundOn,true);playSounds({...quiet,up:1});switchSound();assert.equal(soundOn,false)
   }`);
   console.log('PASS sounds: one for each kind of change, and none for the timeline');
   console.log('PASS photo: centered, islands can be left out, and the screen stays as it was');
