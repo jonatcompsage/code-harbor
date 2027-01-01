@@ -46,7 +46,7 @@ function soften(points,r){
 // Where a span touches an island: the place on the plan, and the shore.
 const landOf=(s,isle)=>isle.app>=0?{x:s.bx,s:-1}:{x:s.ax,s:s.side||1};
 function roadsOf(isle,spans,gates=[]){
-  const out=spans.filter(s=>isle.app<0||s.app===isle.app).map(s=>{const l=landOf(s,isle);return {...l,...landRoad(isle.plan,l.x,l.s,s.width,s.gap)}});
+  const out=spans.filter(s=>!s.avenue&&(isle.app<0||s.app===isle.app)).map(s=>{const l=landOf(s,isle);return {...l,...landRoad(isle.plan,l.x,l.s,s.width,s.gap)}});
   for(const g of gates)out.push({x:g.ax,s:g.side,...landRoad(isle.plan,g.ax,g.side,6.4)});
   return out
 }

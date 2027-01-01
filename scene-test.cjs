@@ -242,6 +242,53 @@ async function check() {
       }
     }
   `);
+  // Every island is joined to the main one: by an API bridge, or else by land.
+  const hush = t => t.replace(/\bfetch\(/g, 'later(').replace(/axios\.\w+\(/g, 'later(').replace(/(['"`])\/api\//g, '$1/nothing/').replace(/EventSource|WebSocket/g, 'Later');
+  const quiet = where => Object.fromEntries(Object.entries(env.shop).map(([p, t]) => [p, where.test(p) ? hush(t) : t]));
+  const papers = Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['tests/test_' + i + '.js', "import x from '../server/app.js';\n" + 'check(1);\n'.repeat(40 + i * 9)]));
+  env.apart = { 'one without calls': quiet(/^admin\//), 'no calls at all': quiet(/^(?:admin|web)\//), 'with tests': { ...env.shop, ...papers } };
+  run(`
+    for(const [name,texts] of Object.entries(apart)){
+      const files=new Map(Object.entries(texts).map(([p,t])=>[p,sourceFile(p,t)])),links=connect(files),world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links),lots=buildLots(world,[{files}],0,links);
+      assert(world.islands.length>2,name);assert.equal(fix.necks.length,{'one without calls':1,'no calls at all':2,'with tests':1}[name],name);
+      const joined=(f,w)=>{for(const o of w.islands.slice(1))assert.equal(f.necks.some(n=>n.app===o.app),!f.spans.some(s=>s.app===o.app),name+': '+o.name)};
+      joined(fix,world);
+      const ringOf=o=>[...coasts(o.plan,-1),...coasts(o.plan,1).reverse()].map(p=>o.at(...p));
+      for(const n of fix.necks){
+        // It starts and ends on land, keeps off every other island and crosses no bridge.
+        const line=spanLine(n,40),own=world.islands[n.app+1];
+        assert(inside(line[0],ringOf(world.islands[0]))&&inside(line.at(-1),ringOf(own)),name+' ends in the water');
+        for(const o of world.islands)if(o!==own&&o.app>=0)for(const p of line)assert(!inside(p,ringOf(o)),name+' runs over '+o.name);
+        for(const s of fix.spans)for(const p of line)for(const q of spanLine(s))assert(Math.hypot(p[0]-q[0],p[1]-q[1])>s.width/2+n.wide/2,name+' meets a bridge');
+        for(const way of carWays(world,n))assert(way.length>Math.hypot(n.b[0]-n.a[0],n.b[1]-n.a[1]),name);
+        assert(n.shared.length,name+' shares code')
+      }
+      const list=outside(links,[{name:'db',image:'postgres:16',size:30,file:'compose.yaml'}]);placePorts(world,list);
+      for(const p of portsFor(world,list))for(const n of fix.necks)assert(toLine([p.x,p.z],n.a,n.b)>p.port.R,name+' terminal on the land bridge');
+      assert(sceneMesh(lots,world,{fixtures:fix}).buffer.every(Number.isFinite),name);
+      // At a time when nothing was called yet, land stands in for every bridge.
+      const before=new Map([...files].map(([p,f])=>[p,/^(?:web|admin)[/]/.test(p)?sourceFile(p,'export const a=1;'):f])),then=fixtures(world,connect(before,world.apps));joined(then,world);assert.equal(then.necks.length,world.islands.length-1,name);
+      // Once a call is found, the bridge takes over.
+      if(name==='one without calls'){
+        const now=new Map(Object.entries(shop).map(([p,t])=>[p,sourceFile(p,t)])),next=connect(now,world.apps);growCity(world,[...now.keys()],next);
+        const later=fixtures(world,next);joined(later,world);assert.equal(later.necks.length,0);assert.equal(world.necks.size,0)
+      }
+    }
+    // Police go where the code guards something. Words in comments, patterns and tests do not count.
+    const guard=(p,t)=>guardsOf(p,sourceFile(p,t)).join();
+    assert.equal(guard('a/login.js',"const b=require('bcrypt'),j=require('jsonwebtoken');"),'passwords,signing in');
+    assert.equal(guard('a/deploy.py','import paramiko\\nc = paramiko.SSHClient()'),'SSH');assert.equal(guard('deploy.sh','ssh me@host ls'),'SSH');
+    assert.equal(guard('a/keys.ts',"import {randomBytes} from 'node:crypto';export const k=()=>randomBytes(9);"),'secrets');
+    for(const [p,t] of [['a/x.js','// check_password(a) with bcrypt.hash(b)'],['a/x.js','const words=/bcrypt\\\\.hash\\\\(|known_hosts/;'],['tests/login.js',"require('bcrypt')"],['a/form.jsx','<input type="password" />']])assert.equal(guard(p,t),'',p+' '+t);
+    {
+      const texts={...shop,'server/login.js':"const bcrypt=require('bcrypt');module.exports=bcrypt;"},files=new Map(Object.entries(texts).map(([p,t])=>[p,sourceFile(p,t)])),links=connect(files),world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links),lots=buildLots(world,[{files}],0,links);
+      const cars=patrolsFor(world,lots,fix.spans),again=patrolsFor(world,lots,fix.spans);
+      assert.deepEqual(cars.map(c=>c.key+c.cars),city.nightCar?['police2','night car1']:['police2']);cars.forEach((c,i)=>assert.equal(c.way,again[i].way));
+      for(const c of cars)for(let d=0;d<c.way.length;d+=1){const [x,z]=pointOn(c.way,d);for(const l of lots){const u=x-l.x,v=z-l.z,a=Math.cos(l.turn),b=Math.sin(l.turn);assert(Math.abs(u*a+v*b)>5.4*l.sx||Math.abs(v*a-u*b)>5.2*l.sz,c.key+' drives through '+l.path)}}
+      assert.equal(patrolsFor(world,lots.filter(l=>l.path!=='server/login.js'),fix.spans).some(c=>c.key==='police'),false)
+    }
+  `);
+  console.log('PASS every island is joined, by a bridge or by land, and police go where the code guards something');
   const seen = JSON.parse(run('JSON.stringify(samples)'));
   assert.deepEqual(seen.full, { islands: 'server and shared,web,admin', bridges: 4, landings: 0, models: 2, trunk: 'bedrock' });
   assert.deepEqual(seen['no interface'], { islands: '', bridges: 4, landings: 0, models: 2, trunk: 'bedrock' });

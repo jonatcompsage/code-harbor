@@ -61,7 +61,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 .marker.service{padding:4px 11px;font-size:.82rem;font-weight:680;background:var(--sign);color:var(--sign-ink)}.marker.service::before{border-radius:2px;width:10px;height:10px}
 .marker.sign{background:var(--sign);color:var(--sign-ink);font:700 .98rem/1.3 var(--title);padding:6px 13px;border-bottom:2px solid var(--gold)}.marker.sign::before,.marker.sign::after{display:none}
 .marker.service:hover,.marker.sign:hover{background:color-mix(in srgb,var(--sign),white 16%)}
-.marker.api{padding:3px 8px;font-size:.74rem;--mark:#c79a55}.marker.api.read{--mark:#2c8d86}.marker.api.stream{--mark:#1fb6d0}.marker.api::before{border-radius:1px;height:5px;width:11px}.marker.api::after,.marker.model::after{height:8px}
+.marker.api{padding:3px 8px;font-size:.74rem;--mark:#c79a55}.marker.api.read{--mark:#2c8d86}.marker.api.stream{--mark:#1fb6d0}.marker.api.land{--mark:#6f8f4e}.marker.api::before{border-radius:1px;height:5px;width:11px}.marker.api::after,.marker.model::after{height:8px}
 .marker.model{padding:4px 9px;font-size:.77rem;background:color-mix(in srgb,var(--wall),var(--gold) 26%);--mark:#cc6b49}
 .marker.signal{padding:3px 9px;font-size:.76rem;background:var(--sign);color:#ffe6ae}.marker.signal::before,.marker.signal::after{display:none}.marker.signal:hover{background:#33373d}
 .marker.focus,.marker.focus:hover{color:var(--gold-ink);background:var(--gold);--mark:var(--gold-ink)}

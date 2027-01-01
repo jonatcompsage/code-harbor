@@ -173,6 +173,8 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `live.cjs` | Folder watching and server-sent events |
 | `web/live.js` | The city in pieces, movements, cranes and dust |
 | `web/wreck.js` | Demolition, rubble and the bulldozer |
+| `web/land.js` | Land bridges to islands that no API bridge reaches: their place, shape, road and list of shared code |
+| `web/patrol.js` | Police cars for code that guards something, the Batmobile in Gotham, and the streets they go round |
 | `web/roads.js` | The ways from each bridge into the streets, for the paving and the cars |
 | `web/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
 | `web/rails.js` | Elevated lines, stations and trains for live updates |

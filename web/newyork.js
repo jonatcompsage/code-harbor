@@ -13,7 +13,8 @@ cities['new-york']={
     day:{sunTone:[2.75,1.86,1.08],zenith:[.13,.27,.47],horizon:[.62,.55,.55],glow:[1,.46,.18],skyFill:[.25,.33,.49],groundFill:[.21,.18,.17],deep:[.016,.083,.106]},
     night:{sunTone:[.3,.36,.55],zenith:[.012,.02,.05],horizon:[.06,.085,.15],glow:[.05,.05,.09],skyFill:[.1,.13,.22],groundFill:[.05,.055,.08],deep:[.006,.018,.035]}
   },
-  ground:{land:0x4e5b3b,uiLand:0x536140,walk:0x8f8b83,road:0x3f434a,avenue:0x363a41,line:0xb79a5c,quay:0x9c968a,wall:0x5c5a55,lawn:0x4d6a35,path:0xa89a7c,deck:0x7f6a54,far:0x65684f},
+  police:0xf1f3f4,
+  ground:{land:0x4e5b3b,uiLand:0x536140,walk:0x8f8b83,road:0x3f434a,avenue:0x363a41,line:0xb79a5c,quay:0x9c968a,wall:0x5c5a55,lawn:0x4d6a35,path:0xa89a7c,sand:0xb7a684,deck:0x7f6a54,far:0x65684f},
   // Units along the island (block) and across it (row). The island bends by
   // `bend` radians either way. A diagonal avenue cuts through larger grids.
   streets:{block:[14.2,21],row:[12,16],side:1.45,avenue:2.7,bend:.23,edge:1.6,diagonal:[[.14,-.62],[.93,.5]],diagonalRows:7},

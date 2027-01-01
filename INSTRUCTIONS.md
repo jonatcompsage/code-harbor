@@ -217,7 +217,7 @@ What depends on a file is counted from the files that import it, leaving out tes
 
 Code is always the tallest. Pages, style sheets, generated files, terminals, model landmarks and scenery stay under the typical code building.
 
-Docs, tests, tools and examples in their own top-level folders get an island of their own when the running code never imports them.
+Docs, tests, tools and examples in their own top-level folders get an island of their own when the running code never imports them. A land bridge joins it to the main island.
 
 ## What the code is built from
 
@@ -310,6 +310,7 @@ When a project has a server with recognizable API routes, the map splits into is
 | What you see | What it means |
 | --- | --- |
 | Separate island | A user interface kept apart from the server. Two interfaces make two islands |
+| Land bridge | Joins an island that no API call reaches to the main one, so no island stands alone. Docs and tools are where the avenue runs on, upstream. The cars are for the code both sides share. With nothing shared, the road is empty. Click it for the list |
 | Bridge | One API, such as everything under `/api/v1/graph`, between the server and an interface that calls it |
 | Bridge width | Number of endpoints |
 | Bridge height | Layers of code behind the endpoints, counted in files |
@@ -346,6 +347,20 @@ Cars stay on the streets, the waterfront and the bridges. Those that cross a bri
 
 - More vehicles mean more places in the code that make the call. Calls repeated on a timer count three times.
 - These are estimates, read from the code. Nothing is measured. Click a bridge to see the reason for each endpoint.
+
+### Police cars and the Batmobile
+
+Two police cars with flashing lights go round the streets when the code guards something. They pass close to the buildings that do it:
+
+| What counts | Examples |
+| --- | --- |
+| Passwords | bcrypt, argon2, a function that checks or hashes a password |
+| SSH | paramiko, ssh2, an `ssh` command, key files |
+| Signing in | jsonwebtoken, passport, OAuth, NextAuth |
+| Secrets | encryption, signatures, random keys |
+| Safe requests | CSRF checks, a content security policy |
+
+A word in a comment doesn't count, and neither do tests and docs. In Gotham, one Batmobile also drives around the main island at all hours, whatever the code does.
 
 ## The cities
 
