@@ -13,11 +13,11 @@ Code Harbor draws source code as a 3D city, in the style of New York or a dark G
 - **Play the whole project as a timelapse,** built from nothing or taken down again.
 - **Click a building** to read its source, compare saved edits and go back through its Git history.
 
-![The built-in demo in New York](docs/demo-city.jpg)
+![Code Harbor's own source code in New York](docs/new-york.jpg)
 
-![The same demo in Gotham](docs/demo-gotham.jpg)
+![The same code in Gotham](docs/gotham.jpg)
 
-*The built-in demo, a small made-up store.*
+*Code Harbor drawing itself. The page opens with this until you choose a project.*
 
 It only reads your files, and needs no account or API key. Source from your computer never leaves it.
 
@@ -236,7 +236,7 @@ Keep the printed address private. A saved file shows on the map in well under a 
 node start.cjs web --activity examples/activity.json
 ```
 
-This maps Code Harbor's own front-end source. The supplied example marks `plan.js` as retired and gives four files illustrative traffic counts. In the browser, switch on Data and select `island.js`. To explore the larger fictional Storefront city, choose Project → Demo city. Its last five snapshots show the checkout building being retired, cleared and rebuilt.
+This maps Code Harbor's own front-end source. The supplied example marks `plan.js` as retired and gives four files illustrative traffic counts. In the browser, switch on Data and select `island.js`.
 
 ## Explore
 

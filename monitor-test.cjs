@@ -1,8 +1,8 @@
 const fs=require('fs'),assert=require('node:assert/strict');
 const files=['city','services','project','app'].map(n=>fs.readFileSync('web/'+n+'.js','utf8'));
-const run=`
+const run=require('./test-project.cjs')+`
 (async()=>{
- const sample=storefront();const path='payments/checkout.js';
+ const sample=testProject();const path='payments/checkout.js';
  assert.deepEqual(sample.frames.map((f,i)=>statusAt(sample.frames,i,path)),['same','changed','retired','deleted','rebuilt']);
  assert.equal(changesAt(sample.frames,4).length,3);
  const inputs=(name,text,ts=0)=>({path:name,get:async()=>({size:text.length,lastModified:ts,text:async()=>text})});

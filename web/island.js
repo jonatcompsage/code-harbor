@@ -381,13 +381,12 @@ function toModel(world,trunk,from,item){
   const start=[...onStreets(from.isle,[...toAvenue(from),[gate,0]]),trunk.a,trunk.b];
   return walk([...start,item.road,item.stop],walk(start).length,{prompt:true})
 }
-function routesFor(world,lots,fix,{counts=null,focus=null,place=null,demo=false,stores=[]}){
+function routesFor(world,lots,fix,{counts=null,focus=null,place=null,stores=[]}){
   const at=new Map();for(const l of lots)if(l.file&&!l.file.retired&&!(l.copy&&at.has(l.path)))at.set(l.path,l);
   const routes=[],push=(r,weight)=>{r.weight=weight;if(weight>0&&r.length)routes.push(r)};
   if(world.solo||!fix.spans.length){
     let live=[...at.values()].filter(l=>l.isle.app<0);
     if(focus)live=live.filter(l=>l.path===focus);
-    else if(demo)live=live.filter(l=>l.path==='payments/checkout.js'||l.path==='payments/gateway.js');
     else live=counts?live.filter(l=>counts.get(l.path)):live.slice(0,6);
     for(const l of live)push(gateway(world,l),counts?counts.get(l.path)||0:1)
   }else for(const s of fix.spans){

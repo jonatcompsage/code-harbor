@@ -11,7 +11,6 @@ Code Harbor maps a source tree to an interactive, Manhattan-inspired island. A d
 | GitHub repository | `?repo=owner/name`, the Project window, or `node start.cjs https://github.com/owner/name` | Look for commits every two minutes | The last five commits, and each new one |
 | Browser watch | A permitted directory handle | File change events where the browser has them, and a look every five seconds | In-memory edits |
 | Browser snapshot | A directory of files selected in the browser | Reselect a folder with the same name | Compare manual snapshots |
-| Storefront demo | 35 fictional JavaScript files | Move the timeline | Five authored snapshots |
 
 The CLI accepts one directory or one GitHub address. Paths with spaces must be quoted. The optional Git count is an integer from 0 to 10 and defaults to 0. The optional activity path is resolved relative to the terminal's current directory. The reader prints a fresh address on every launch and listens on an operating-system-assigned IPv4 loopback port. Ctrl+C ends the process.
 
@@ -27,7 +26,7 @@ The CLI accepts one directory or one GitHub address. Paths with spaces must be q
 | Connected wings | Strategy hint | A whole-word Strategy match in the text |
 | Radio mast | Observer hint | Observer or subscription hints in the text |
 | Sawtooth workshop | Factory hint | Factory in the filename |
-| Boarded building | Explicit retirement flag | Shown in the demo or supplied activity data |
+| Boarded building | Explicit retirement flag | Shown in supplied activity data |
 | Cleared lot | Path removed since a retained snapshot | Last known source is still readable |
 | Green change marker | Appeared or rebuilt | Rebuilt requires the same path to have disappeared |
 | Amber change marker | Changed or newly retired | Compare with the previous available source |
@@ -45,7 +44,7 @@ The long axis of the island is X. Y points upward. Streets run along the island 
 
 For `n` distinct paths at load time, the starting number of strips is `max(12, ceil(sqrt(3.5 n)))`. Depth starts at `max(5, ceil((1.2 n + 4) / (0.84 strips)))`. A seeded path hash controls architectural details. Groups are ranked by the size of their largest member. Files within each group are placed in descending size order near an anchor. Relative paths retain addresses through changes in a session. New paths occupy free parcels. When none are left the planner extends the island upstream. Reopening the project can produce a different layout if the file set, file sizes or selected history changed.
 
-For imported files, body height in world units is `3.6 + min(56, 1.61 × sqrt(nonblank lines))`. The demo uses `3 + min(57, 2.46 × nonblank lines)` to make short snippets readable. The rooftop, spire and branch details contribute separately. The decision estimate counts selected control-flow keywords, logical operators and question marks after removing some comments. It is a lexical heuristic. It does not parse an abstract syntax tree or calculate a formal complexity score.
+For imported files, body height in world units is `3.6 + min(44, 1.35 × sqrt(nonblank lines))`, and more for a file that other code depends on. The rooftop, spire and branch details contribute separately. The decision estimate counts selected control-flow keywords, logical operators and question marks after removing some comments. It is a lexical heuristic. It does not parse an abstract syntax tree or calculate a formal complexity score.
 
 The renderer generates colored triangles procedurally, projects them through a perspective camera and performs depth testing. WebGL is the primary path. A Canvas 2D CPU rasterizer handles browsers without a WebGL context. The city mesh is rebuilt on relevant state changes. The pedestrian mesh moves independently. Above 96 visible lots the renderer simplifies regular facades and retains detail for the selected file. A ray against each scaled building box picks the closest file. Roof and spire silhouettes can have a larger click target than their visible geometry.
 
@@ -119,7 +118,7 @@ An optional UTF-8 JSON file lets an application supply aggregate counts and expl
 - Use case-sensitive, forward-slash paths relative to the monitored directory. Unmatched paths are ignored.
 - `requests` maps each path to an integer from 0 to 1,000,000,000. Use a consistent reporting window. An empty object means zero traffic. An absent or null field enables simulated traffic.
 - `retired` is an optional array of paths. Zero traffic alone never marks a building abandoned. Explicitly retired files stay inspectable and receive no pedestrians.
-- With counts, the city distributes up to 72 walkers across live destinations in proportion to volume. Selecting a live building isolates that route. Without counts, 48 simulated walkers visit up to six mapped files, or the two payment destinations in the demo. Reduced-motion preferences hold the walkers still.
+- With counts, the city distributes up to 72 walkers across live destinations in proportion to volume. Selecting a live building isolates that route. Without counts, 48 simulated walkers visit up to six mapped files. Reduced-motion preferences hold the walkers still.
 - Routes use the bridge, avenue and cross streets. People gain a badge, disappear briefly at the entrance and return carrying a parcel. The animation illustrates aggregate input and output. It cannot recover call stacks, payload transformations, latency or security properties.
 - Produce a complete replacement file, preferably by renaming a finished temporary file. Do not include request bodies, tokens, IP addresses or user identifiers.
 
@@ -152,7 +151,7 @@ The local reader binds only to `127.0.0.1` and creates a random, 24-byte URL tok
 
 Each frame carries `title`, `skipped` and `files`. Each file is a tuple of path, full source and optional line/hit pairs. Current frames may include `requests` pairs and `retired` paths. The client escapes text before displaying it and does not evaluate the scanned project. A failed scan returns HTTP 503 and pauses monitoring. The viewer does not require an external network service, and the local reader's content policy lets its page reach nothing but itself. Started with a GitHub address, the command reads no folder and serves only the page, which may then reach `api.github.com` and `raw.githubusercontent.com`. The same policy is in `web/index.html` for web hosts. The local reader does not serve arbitrary paths, edit the project or install dependencies.
 
-The source may contain sensitive literals or previously committed secrets. Git filtering is not secret detection. Do not share the displayed address. Names and text from a repository are shown as text and never run. The packaged demo and test data are fictional. The optional reporter is separate from the reader and writes only the file you configure and its temporary replacement.
+The source may contain sensitive literals or previously committed secrets. Git filtering is not secret detection. Do not share the displayed address. Names and text from a repository are shown as text and never run. The test data is made up. The optional reporter is separate from the reader and writes only the file you configure and its temporary replacement.
 
 ### 9. Source map and verification
 
@@ -161,7 +160,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `start.cjs` | CLI, scanner, Git history, activity adapter and loopback server |
 | `web/index.html`, `web/style.css`, `web/mark.svg` | Controls, responsive panels and original mark |
 | `web/cornice.svg`, `web/arches.svg` | The carved band under each panel title, one for each city |
-| `web/project.js` | Sample data, filters, coverage, analysis, change states and diff |
+| `web/project.js` | Filters, reading, coverage, analysis, change states and diff |
 | `web/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
 | `web/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
 | `web/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
@@ -178,6 +177,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/rails.js` | Elevated lines, stations and trains for live updates |
 | `web/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
+| `test-project.cjs` | A small generated project for the tests |
 | `test.cjs` | Runs every test file below at the same time |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |

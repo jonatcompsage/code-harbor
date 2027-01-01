@@ -5,6 +5,8 @@
 // commits and passes on what each one changed.
 if(typeof require!=='undefined'){const p=require('./project.js');globalThis.wanted??=p.wanted;globalThis.readBatch??=p.readBatch;globalThis.snapshotLimits??=p.snapshotLimits;globalThis.difference??=require('./feed.js').difference}
 
+// What the page opens with when nobody names a repository.
+const ownRepo='jonatcompsage/code-harbor';
 // A copy on GitHub Pages shows the repository it was published from, so a fork
 // shows itself: owner.github.io/name/… is owner/name.
 function pagesRepo({hostname,pathname}){

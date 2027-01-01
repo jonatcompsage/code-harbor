@@ -23,7 +23,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const canvas=$('city'),view=new HarborRenderer(canvas),motion=matchMedia('(prefers-reduced-motion: reduce)');
 const short=p=>p.split('/').pop(),dir=p=>p.split('/').slice(0,-1).join('/')||'Project root';
 const mobile=()=>innerWidth<=720;
-let frames=[],index=0,slots=[],grid={},lots=[],mesh,highlight,selected='',hovered='',cutaway=false,mode='',tab='code',projectName='',source='demo';
+let frames=[],index=0,slots=[],grid={},lots=[],mesh,highlight,selected='',hovered='',cutaway=false,mode='',tab='code',projectName='',source='';
 let building=null,following=true,epoch=0,lastScan='',skipped=0,paused=false,noticeTimer,dirty=true,transition=null,markers=[],sim=0,last=0;
 let limits=snapshotLimits;
 // Connections in the selected snapshot, what they look like, and the picked one.
@@ -54,12 +54,12 @@ function prior(path){
   for(let i=index-1;i>=0;i--){let p=frames[i].files.get(path);if(p)return p}
 }
 function makeLots(moving=false){
-  web=webOf(active());links=linksOf(active());grid.bare=!!building;weigh(grid,active().files,web);setLimits(grid,active().files,source==='demo');
+  web=webOf(active());links=linksOf(active());grid.bare=!!building;weigh(grid,active().files,web);setLimits(grid,active().files);
   if(moving&&!(Math.abs(grid.low/grid.steady-1)<.25))grid.steady=grid.low;
   fix=fixtures(grid,links);
   const shown=$('services').checked,list=outside(web,composeOf(active()));const library=placeLibrary(grid,shelfOf(active()));placePorts(grid,list);placeSheds(grid,list);
   sites={list,library,ports:shown?portsFor(grid,list):[],sheds:shown?shedsFor(grid,list):[]};
-  lots=buildLots(grid,frames,index,source==='demo',links,shown?web.services.of:null);
+  lots=buildLots(grid,frames,index,links,shown?web.services.of:null);
   if($('titles').checked)giveTitles(lots);
   if($('shops').checked)giveShops(lots,web);
   if(selected&&!focusLot()){selected='';mode='';cutaway=false;hidePanel()}
@@ -70,7 +70,7 @@ function makeLots(moving=false){
 function reroute(){
   if(!$('flow').checked){routes=[];return}
   const l=focusLot();
-  routes=l&&(!l.file||l.file.retired)?[]:routesFor(grid,lots,fix,{counts:active().requests,focus:selected||null,place:spread(place)||place?.shelf?null:place,demo:source==='demo',stores:[...sites.ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sites.sheds].map(p=>({...p,here:p.here.filter(s=>holds.has(s.key))}))})
+  routes=l&&(!l.file||l.file.retired)?[]:routesFor(grid,lots,fix,{counts:active().requests,focus:selected||null,place:spread(place)||place?.shelf?null:place,stores:[...sites.ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sites.sheds].map(p=>({...p,here:p.here.filter(s=>holds.has(s.key))}))})
 }
 // What hangs in the air of a city that has any: smoke, steam and the signal.
 let weather=null;
@@ -337,13 +337,13 @@ function showLayerKey(){
   if(!grid.solo&&$('names').checked)hints.push('Bridges: wide has more endpoints, tall has deeper code. Arch reads, towers also write, mast streams.');
   if($('ghost').checked)hints.push('Orange outlines show past sizes.');
   if(weather?.signal){const {borough:b,files}=weather.signal;hints.push(b?'Signal: shines from '+b.name+', the borough with the most changed files ('+files+').':'Signal: dim, because nothing changed in this snapshot.')}
-  if($('coverage').checked)hints.push(source==='demo'?'Sample coverage · gold is tested':lots.some(l=>l.cover!=null)?'Gold shows LCOV line coverage.':'No lcov.info in this snapshot.');
+  if($('coverage').checked)hints.push(lots.some(l=>l.cover!=null)?'Gold shows LCOV line coverage.':'No lcov.info in this snapshot.');
   $('layerKey').textContent=hints.join('  ·  ');$('layerKey').hidden=!hints.length;
 }
 function updateScene(moving=false){
   makeLots(moving);for(const l of lots)l.cover=coverageOf(l.file);
   rebuild(moving);showLayerKey();listAreas();listServices();
-  $('when').textContent=(source==='demo'?'v1.'+index+' · ':'')+active().title;
+  $('when').textContent=active().title;
   $('time').max=Math.max(1,frames.length-1);$('time').disabled=frames.length<2;$('time').value=index;$('time').setAttribute('aria-valuetext',active().title);
   $('prev').disabled=!index;$('next').disabled=isLatest();$('latest').disabled=isLatest();$('latest').textContent=source==='watch'&&!paused?'Live':'Latest';
   $('count').textContent=changesAt(frames,index).length;
@@ -354,14 +354,15 @@ function gotoFrame(n){
   if(cutaway)focusBuilding();
 }
 function projectUI(){
-  $('repo').textContent=projectName;$('kind').textContent=!origin?'Demo':source==='watch'?(paused?'Paused':'Watching'):'Snapshot';
+  $('repo').textContent=projectName||'No project';$('kind').hidden=!origin;$('kind').textContent=source==='watch'?(paused?'Paused':'Watching'):'Snapshot';
   $('kind').className=source==='watch'?(paused?'warn':'live'):'';
   $('connect').querySelector('span').textContent=origin?'Project':'Open project';
   $('connect').setAttribute('aria-label',origin?'Project options':'Open project');
 }
-function demo(){
-  epoch++;hush();endFilm();origin=whole=null;keepAddress();source='demo';paused=false;limits=snapshotLimits;skipped=0;projectName='Storefront';
-  const demo=storefront();frames=demo.frames;slots=demo.paths;index=4;grid=cityPlan(slots,active().files);
+// Nothing is open: an island that waits for a project.
+function noProject(){
+  epoch++;hush();endFilm();origin=whole=null;source='';paused=false;skipped=0;projectName='';
+  frames=[{files:new Map(),title:'No project'}];slots=[];index=0;grid=cityPlan(slots,active().files);
   selected=hovered='';place=null;cutaway=false;hidePanel();projectUI();updateScene();home(true)
 }
 function hidePanel(){
@@ -401,7 +402,7 @@ function showFile(){
   const extra=(file.retired?' · retired':'')+(l.made?' · written by '+esc(l.made):'')+'</span><span id="requestCount"'+(requests!=null?'>'+requests+' requests':' hidden>');
   panel('file','<small>'+esc(dir(l.path))+'</small><h2>'+esc(short(l.path))+'</h2>',l.borough?.quarter?.color);
   const content=$('content');
-  content.innerHTML='<div class="pad facts">'+statusPill(l.status==='absent'?'deleted':l.status)+'<span>'+file.count+' lines'+extra+'</span>'+(l.code&&l.file?'<span>'+(l.weight?.users?'used by '+count(l.weight.users,'file'):'no file imports it')+'</span>':'')+(l.stack?'':'<span>~'+file.branches+' decisions</span>')+(l.code&&!file.retired&&madeOf(l.path,file)?'<span title="A guess from the words in the code">'+esc(madeOf(l.path,file))+'</span>':'')+(l.lang?'<span title="The year the language was first released, not the age of this file">'+l.lang.name+' · language from '+l.lang.year+'</span>':'')+(l.shop?'<span title="A guess from its name, what it uses and who calls it">'+l.shop.name+' · '+l.shop.means+'</span>':'')+(cov!=null?'<span>'+cov+'% '+(source==='demo'?'sample ':'')+'coverage</span>':'')+(style&&!l.stack?'<span>'+style+(source==='demo'?'':' · inferred')+'</span>':'')+'</div>'+
+  content.innerHTML='<div class="pad facts">'+statusPill(l.status==='absent'?'deleted':l.status)+'<span>'+file.count+' lines'+extra+'</span>'+(l.code&&l.file?'<span>'+(l.weight?.users?'used by '+count(l.weight.users,'file'):'no file imports it')+'</span>':'')+(l.stack?'':'<span>~'+file.branches+' decisions</span>')+(l.code&&!file.retired&&madeOf(l.path,file)?'<span title="A guess from the words in the code">'+esc(madeOf(l.path,file))+'</span>':'')+(l.lang?'<span title="The year the language was first released, not the age of this file">'+l.lang.name+' · language from '+l.lang.year+'</span>':'')+(l.shop?'<span title="A guess from its name, what it uses and who calls it">'+l.shop.name+' · '+l.shop.means+'</span>':'')+(cov!=null?'<span>'+cov+'% coverage</span>':'')+(style&&!l.stack?'<span>'+style+' · inferred'+'</span>':'')+'</div>'+
     '<div class="pad facts"><button class="focusBtn" id="focus">'+icon('aim')+' Focus</button>'+(l.file&&!l.stack?'<button class="focusBtn" id="inside">'+icon('cube')+(cutaway?'Restore roof':'Cutaway')+'</button>':'')+(l.file&&origin?.link?'<a class="focusBtn" href="'+esc(origin.link(l.path))+'" target="_blank" rel="noreferrer">'+icon('code')+' GitHub</a>':'')+'</div>'+
     '<div class="tabs"><button data-tab="code">'+(l.file?'Source':'Last source')+'</button><button data-tab="diff">Changes</button><button data-tab="past">History</button></div><section id="read"></section>';
   $('focus').onclick=()=>focusBuilding(true);

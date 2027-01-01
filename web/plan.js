@@ -455,20 +455,20 @@ function weigh(world,files,web){
 // Height adds the two, both damped: length, then what depends on it. A short
 // file that everything needs stands well above others of its length.
 const boost=w=>w?Math.min(24,2.9*Math.sqrt(w.score)):0;
-const bodyOf=(file,isDemo,w)=>isDemo?3+Math.min(57,2.46*file.count)+boost(w)*.4:3.6+Math.min(44,1.35*Math.sqrt(file.count))+boost(w);
+const bodyOf=(file,w)=>3.6+Math.min(44,1.35*Math.sqrt(file.count))+boost(w);
 // Files that nothing needs are slim. The ones that matter fill their lot.
 const girthOf=w=>.8+.2*Math.min(1,Math.sqrt((w?.score||0)/9)),isGrand=w=>w?.score>=14;
-function setLimits(world,files,isDemo=false){
+function setLimits(world,files){
   const typical=isles=>{
-    const tall=isles.flatMap(i=>[...i.plan.address.keys()]).filter(p=>files.has(p)&&isCode(p,files.get(p))).map(p=>bodyOf(files.get(p),isDemo,world.weight?.get(p))).sort((a,b)=>a-b);
+    const tall=isles.flatMap(i=>[...i.plan.address.keys()]).filter(p=>files.has(p)&&isCode(p,files.get(p))).map(p=>bodyOf(files.get(p),world.weight?.get(p))).sort((a,b)=>a-b);
     return tall.length?Math.max(4,.8*tall[Math.floor((tall.length-1)/2)]):0
   };
   const all=typical(world.islands)||12;
   for(const isle of world.islands)isle.low=typical([isle])||all;
   world.low=Math.min(all,world.islands[0].low)
 }
-function buildLots(world,frames,index,isDemo,links=null,served=null){
-  const lots=[],current=frames[index].files;setLimits(world,current,isDemo);
+function buildLots(world,frames,index,links=null,served=null){
+  const lots=[],current=frames[index].files;setLimits(world,current);
   let id=0;
   const looks=new Map();for(const isle of world.islands)for(const [p,a] of isle.plan.owner)if(!looks.has(p)||!isle.copies.has(p))looks.set(p,a.in.quarter);
   // Reused files share one design, so they share the seed that shapes it.
@@ -492,7 +492,7 @@ function buildLots(world,frames,index,isDemo,links=null,served=null){
     if(code){parcel.weight=weight;parcel.grand=grand;parcel.sx*=girthOf(weight);parcel.sz*=girthOf(weight)}
     parcel.made=file?.made;parcel.lang=languageOf(path);
     const dimensions=f=>{
-const h=code?bodyOf(f,isDemo,weight):Math.min(bodyOf(f,isDemo),isle.low-2),design=designOf(parcel.id,h,code?f.style:'',quarter,grand,eraOf(parcel.lang),code?makeOf(path,f):null);
+const h=code?bodyOf(f,weight):Math.min(bodyOf(f),isle.low-2),design=designOf(parcel.id,h,code?f.style:'',quarter,grand,eraOf(parcel.lang),code?makeOf(path,f):null);
       if(!code){design.top='flat';design.crown=2}
       if(parcel.services){if(design.top==='slope')design.top='flat';if(parcel.services.some(s=>s.open)&&f.style!=='Observer'){design.top='bare';design.crown=5}}
       return {body:h,height:h+design.crown,design}

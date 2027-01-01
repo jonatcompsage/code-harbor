@@ -28,8 +28,8 @@ async function openProject(next,{plan=null,same=false}={}){
     if(mine())follow()
   }catch(err){
     if(!mine())return;
-    console.error(err);if(!origin)demo();
-    toast(err.message,12000);follow()
+    console.error(err);if(origin){toast(err.message,12000);return follow()}
+    noProject();showWork();projectDialog(err.message)
   }
 }
 // Changes wait until the one before them has been drawn. Those that arrive in
@@ -63,7 +63,8 @@ function showWhole(){
 // One line about the moment on the screen, for the activity list.
 function momentLine(){
   const frame=active();
-  if(source==='demo'||film&&!film.about().over||origin?.commits&&frame.detail)
+  if(!origin)return 'Open a project to see its changes.';
+  if(film&&!film.about().over||origin?.commits&&frame.detail)
     return esc(frame.detail||'')+(/^https:\/\/github\.com\//.test(frame.link||'')?' · <a href="'+esc(frame.link)+'" target="_blank" rel="noreferrer">Open on GitHub</a>':'');
   if(source==='snapshot')return 'Folder snapshot · choose it again to compare';
   return paused?'Monitoring paused.':esc(origin.pace()+' · last update '+lastScan)
@@ -74,6 +75,7 @@ function showMoment(){const line=$('content').querySelector('.muted');if(line)li
 const filmLengths=[.5,1,2,5,10],filmBeat=420;
 function endFilm(){clearInterval(beat);beat=null;film=null;building=null;past=null;stage=false;showFilm()}
 async function play(down){
+  if(!origin)return projectDialog();
   if(film){
     // At either end it starts over from the other one.
     const {over,empty}=film.about();
@@ -84,7 +86,7 @@ async function play(down){
   const job=epoch,from=whole||stillOf(frames.at(-1));
   let born=new Map();
   if(origin?.order){born=await origin.order((text,part)=>{if(job===epoch)showWork(text,part)});if(job!==epoch||film)return;showWork()}
-  past=frames;whole=from;if(source==='demo')source='snapshot';
+  past=frames;whole=from;
   film=filmOf(whole,{seconds:minutes*60,reverse:down,born});building=film.about();following=true;stage=true;
   if(!down)applyBatch(film.batch(),false);
   projectUI();showFilm();
@@ -104,7 +106,6 @@ function holdFilm(){if(!film)return;const {held,back}=film.about();if(held)film.
 // Back to the finished city, with the timeline it had before.
 function closeFilm(){
   const before=past,had=film;endFilm();
-  if(!origin){if(had)demo();return}
   if(had)applyBatch(whole,false,before.slice(0,-1))
 }
 function showFilm(){
@@ -139,12 +140,13 @@ function keepAddress(){
   }
   try{window.history.replaceState(null,'',location.pathname+(text?'?'+text:''))}catch(err){/* A page opened as a file keeps its address. */}
 }
-function projectDialog(){
+// `trouble` says why a project could not be opened.
+function projectDialog(trouble=''){
   const canWatch=typeof window.showDirectoryPicker==='function',left=active().skipped??skipped,kind=origin?.kind;
-  const facts=[active().files.size+' files',count(frames.length,'snapshot'),source==='demo'&&'Sample project'].filter(Boolean).join(' · ');
+  const facts=[active().files.size+' files',count(frames.length,'snapshot')].join(' · ');
   const state=source!=='watch'?'':paused?'Monitoring paused.':kind==='local'?'A saved file shows here at once. Last update '+lastScan+'.':origin.pace()+' while this page is open. Last look '+lastScan+'.';
   const sizes=[480,1000,2000,mostFiles];
-  dialog('Project','<p><strong>'+esc(projectName)+'</strong> · '+facts+'</p>'+(state?'<p>'+esc(state)+'</p>':'')+
+  dialog(origin?'Project':'Open project',(trouble?'<p role="alert"><strong>'+esc(trouble)+'</strong></p>':'')+(origin?'<p><strong>'+esc(projectName)+'</strong> · '+facts+'</p>':'')+(state?'<p>'+esc(state)+'</p>':'')+
     (left?'<p>'+left+' files are over the limits and not on the map.'+(kind==='local'?' Restart the command with a larger --max-files to map more.':' Map more files below, or open one folder of the project.')+'</p>':'')+
     (isLocal?'<p>The local reader watches the folder you passed to Node, and this page can reach nothing else. For a GitHub repository, run <code>node start.cjs https://github.com/owner/name</code>.</p>':
       '<form id="repoForm"><label for="repoUrl">Public GitHub repository</label><div class="field"><input id="repoUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="github.com/owner/name"><button class="primary">Open</button></div>'+
@@ -153,12 +155,12 @@ function projectDialog(){
     '<p>'+(canWatch?'You can also open a folder on this computer. Saved changes show while the page is open.':'You can also load a folder on this computer. This browser cannot watch it for changes. Chrome and Edge can.')+' Your source stays on this device.</p>'+
     '<div class="choices">'+(canWatch?'<button id="watchNow">Watch folder</button>':'')+'<button id="snap">Load folder once</button>'+
     (isLocal&&kind!=='local'?'<button id="local" class="primary">Connect to local reader</button>':'')+
-    (source==='watch'?'<button id="pause">'+(paused?'Resume':'Pause')+' monitoring</button>':'')+(source!=='demo'?'<button id="demo">Demo city</button>':'')+'</div>'+
+    (source==='watch'?'<button id="pause">'+(paused?'Resume':'Pause')+' monitoring</button>':'')+'</div>'+
     '<details><summary>What gets mapped</summary><p>Up to '+limits.files.toLocaleString()+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB in all. When there are more, code comes before tests, and tests before pages and examples. Hidden folders, dependencies and common build outputs are left out. Files that list packages, such as package.json, are read but get no building, and passwords in their addresses are left out. Include lcov.info to show line coverage. The timeline is kept in memory until the page closes. Routes are illustrative. An optional activity file can add request counts.</p></details>');
   const close=()=>$('dialog').close(),on=(id,run)=>{if($(id))$(id).onclick=()=>{close();run()}};
   if($('repoForm'))$('repoForm').onsubmit=e=>{e.preventDefault();if(openRepo($('repoUrl').value))close()};
   if($('most'))$('most').onchange=e=>{mostFilesWanted=Number(e.target.value)};
-  on('local',()=>openProject(localSource()));on('snap',()=>$('folder').click());on('demo',demo);
+  on('local',()=>openProject(localSource()));on('snap',()=>$('folder').click());
   on('pause',()=>{paused=!paused;hush();projectUI();updateScene();follow()});
   if($('watchNow'))$('watchNow').onclick=async()=>{
     try{
@@ -172,17 +174,18 @@ $('folder').onchange=e=>{
   const next=pickedSource(files,isLocal?snapshotLimits:limitsFor(mostFilesWanted));
   openProject(next,{same:origin?.kind==='picked'&&!film&&next.name===projectName})
 };
-$('project').onclick=$('connect').onclick=projectDialog;
+$('project').onclick=$('connect').onclick=()=>projectDialog();
 
 // What the page opens with: the local reader, a repository in the address, or
-// the demo. `?repo=owner/name&timelapse=5&reverse` also starts the timelapse.
+// Code Harbor itself. `?repo=owner/name&timelapse=5&reverse` also starts the timelapse.
 function start(){
   const q=new URLSearchParams(location.search),most=Number(q.get('max'));
   if(Number.isInteger(most)&&most>0)mostFilesWanted=Math.min(mostFiles,most);
   if(q.has('city'))setCity(q.get('city'));
   if(isLocal){document.body.inert=true;openProject(localSource()).finally(()=>{document.body.inert=false;requestAnimationFrame(tick)});return}
-  demo();requestAnimationFrame(tick);
-  const repo=q.get('repo')||pagesRepo(location);
-  if(repo)openRepo(repo,{history:q.has('history')?Math.min(10,Number(q.get('history'))||0):undefined,plan:q.has('timelapse')||q.has('reverse')?{seconds:(Number(q.get('timelapse'))||0)*60,reverse:q.has('reverse')}:null})
+  noProject();requestAnimationFrame(tick);
+  const asked=q.get('repo')||'',repo=repoFrom(asked)?asked:pagesRepo(location)||ownRepo;
+  if(asked&&repo!==asked)return projectDialog('That is not a GitHub repository. Use an address such as github.com/owner/name.');
+  openRepo(repo,{history:q.has('history')?Math.min(10,Number(q.get('history'))||0):undefined,plan:q.has('timelapse')||q.has('reverse')?{seconds:(Number(q.get('timelapse'))||0)*60,reverse:q.has('reverse')}:null})
 }
 start();

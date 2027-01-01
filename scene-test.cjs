@@ -49,6 +49,14 @@ for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
 // Every check below also holds in the other cities. Name one to run them there.
 const where = process.argv[2];
 if (where) run(`setCity('${where}');assert.equal(city,cities['${where}'])`);
+// What the page shows before a project opens, and a project to check it with.
+run('var testProject=' + require('./test-project.cjs'));
+run(`assert.equal(lots.length,0);assert.equal(source,'');
+function openTest(){
+  noProject();const sample=testProject();source='snapshot';frames=sample.frames;slots=sample.paths;index=4;
+  grid=cityPlan(slots,active().files);updateScene();home(true)
+}
+openTest()`);
 async function check() {
   assert.equal(run('lots.length'), 40);
   run('tick(performance.now())');
@@ -60,7 +68,7 @@ async function check() {
   run('closePanel(); activity();');
   assert.equal(run('mode'), 'activity');
   run("closePanel();gotoFrame(4);$('flow').checked=true;reroute();");
-  assert.equal(run('routes.length'), 2);
+  assert.equal(run('routes.length'), 6);
   run(`
     const testPlan=districtPlan(slots, active().files);
     assert.equal(testPlan.address.size, slots.length);
@@ -78,7 +86,7 @@ async function check() {
     assert(visits(new Map([[l.path,10]]))>0);
     assert(mesh.buffer.every(Number.isFinite));
   `);
-  console.log('PASS renderer, selection, cutaway, sample timeline, activity, routes and lot stability');
+  console.log('PASS renderer, selection, cutaway, timeline, activity, routes and lot stability');
   // Run on the scanner's own front-end source. This works after unzipping too.
   const real = await monitor('web');
   const data = real.snapshot(true);
@@ -106,7 +114,7 @@ async function check() {
       f.set(key,sourceFile(key,'const n = 1;\\n'.repeat(25+i%200)));
     }
     const world=cityPlan([...f.keys()],f),layout=world.islands[0].plan;
-    const buildings=buildLots(world,[{files:f}],0,false);
+    const buildings=buildLots(world,[{files:f}],0);
     const triangleData=sceneMesh(buildings,world,{changes:true,coverage:true});
     assert.equal(new Set(buildings.map(b=>b.x+','+b.z)).size,480);
     assert(triangleData.buffer.every(Number.isFinite));
@@ -135,7 +143,7 @@ async function check() {
     };
     checkAreas(layout,'480 files');
     // A building looks the same on every scan, and no type takes over.
-    const again=buildLots(cityPlan([...f.keys()],f),[{files:f}],0,false),kinds={};
+    const again=buildLots(cityPlan([...f.keys()],f),[{files:f}],0),kinds={};
     buildings.forEach((b,i)=>{assert.equal(JSON.stringify(b.design),JSON.stringify(again[i].design));assert.equal(b.x,again[i].x);kinds[b.design.type]=(kinds[b.design.type]||0)+1});
     assert(Object.keys(kinds).length>=4,'too few types');assert(Math.max(...Object.values(kinds))<240,JSON.stringify(kinds));
     assert(new Set(buildings.map(b=>b.turn.toFixed(2))).size>8);
@@ -181,7 +189,7 @@ async function check() {
     for(const [name,texts] of Object.entries(samples)){
       const files=new Map(Object.entries(texts).map(([p,t])=>[p,sourceFile(p,t)])),links=connect(files);
       const world=cityPlan([...files.keys()],files,links),fix=fixtures(world,links);
-      const lots=buildLots(world,[{files}],0,false,links);
+      const lots=buildLots(world,[{files}],0,links);
       assert.equal(new Set(lots.map(l=>l.x+','+l.z+','+(l.order||0))).size,lots.length);
       assert(new Set(lots.filter(l=>l.stack).map(l=>l.x+','+l.z)).size<=2);
       for(const isle of world.islands)checkAreas(isle.plan,name);
@@ -250,11 +258,11 @@ async function check() {
       const files=new Map(Object.entries(base).map(([p,t])=>[p,sourceFile(p,t)])),first=connect(files),world=cityPlan([...files.keys()],files,first);
       const where=()=>new Map([...world.beds.values()].map(b=>[b.key,[b.x,b.z,b.turn].join()])),had=fixtures(world,first).trunks.length;
       const shown=(l,f,w)=>{const list=outside(w,[]);placePorts(world,list);return cityPieces(null,l,world,{fixtures:f,ports:portsFor(world,list)})};
-      let n=had,scene=shown(buildLots(world,[{files}],0,false,first),fixtures(world,first),first);
+      let n=had,scene=shown(buildLots(world,[{files}],0,first),fixtures(world,first),first);
       for(const [key,text] of Object.entries(calls)){
         const path=(label==='alone'?'shared/':'server/')+key+'_client.py';files.set(path,sourceFile(path,text));
         const next=connect(files,world.apps?.length?world.apps:undefined);const spot=where();growCity(world,[...files.keys()],next);
-        const fix=fixtures(world,next),lots=buildLots(world,[{files}],0,false,next);
+        const fix=fixtures(world,next),lots=buildLots(world,[{files}],0,next);
         assert.equal(fix.trunks.length,++n,label+' '+key);for(const [k,at] of spot)assert.equal(where().get(k),at,label+' an island moved');
         const list=outside(next,[{name:'db',image:'postgres:16',size:30,file:'compose.yaml'}]);placePorts(world,list);clearOf(world,fix,portsFor(world,list),label+' '+key);
         // The island and its bridge are new pieces that rise.
@@ -276,7 +284,7 @@ async function check() {
     const names=l=>eraOf(languageOf(l)).name;assert.deepEqual(['a.sh','a.cpp','a.py','a.js','a.ts','a.rs'].map(names),city.eras.map(e=>e.name));
     const files=new Map(),kinds=new Map();
     for(const [i,e] of ['sh','cpp','py','js','ts','rs'].entries())for(let k=0;k<30;k++)files.set('src/part'+k%5+'/f'+k+'.'+e,sourceFile('f.'+e,'x = 1\\n'.repeat(12+k*k)));
-    const lots=buildLots(cityPlan([...files.keys()],files),[{files}],0,false);
+    const lots=buildLots(cityPlan([...files.keys()],files),[{files}],0);
     for(const l of lots){
       const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>city.spare[t[0]]||t[0]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
       if(!kinds.has(era))kinds.set(era,new Set());kinds.get(era).add(l.design.type);
@@ -303,7 +311,7 @@ async function check() {
     // A new file does not take a warehouse's lot.
     for(let i=0;i<30;i++)put('server/part0/new'+i+'.js','const z = 3;\\n'.repeat(70));
     growCity(world,[...files.keys()],connect(files));assert.equal(spot(),was);for(const s of world.sheds.values())assert(!s.lot.path,'lot taken');
-    const lots=buildLots(world,[{files}],0,false);giveShops(lots,web);
+    const lots=buildLots(world,[{files}],0);giveShops(lots,web);
     assert.deepEqual(['server/mail/messages.js','server/library/documents.js'].map(p=>lots.find(l=>l.path===p).shop?.key).join(),'post,books');
     const fix=fixtures(world,web),mesh=sceneMesh(lots,world,{fixtures:fix,ports,sheds,rich:true,night:true});assert(mesh.buffer.every(Number.isFinite));
     const stores=[...ports.filter(p=>p.here.some(s=>holds.has(s.key))),...sheds],routes=routesFor(world,lots,fix,{stores}),trucks=routes.filter(r=>r.truck);
@@ -319,7 +327,7 @@ async function check() {
     put('web/index.html','<div id=root></div>');put('reports/a.html','<p>a</p>');for(let i=0;i<30;i++)put('src/part'+i%4+'/f'+i+'.js','export const a=1;\\n'.repeat(240+i));
     const world=cityPlan([...files.keys()],files),plan=world.islands[0].plan,frames=[{files}];checkAreas(plan,'pages');
     assert.deepEqual(world.stacks.map(s=>[s.name,s.files.length]),[['Python docs',40],['Other pages',2]]);
-    let lots=buildLots(world,frames,0,false);const floors=lots.filter(l=>l.stack);
+    let lots=buildLots(world,frames,0);const floors=lots.filter(l=>l.stack);
     assert.equal(lots.length,files.size);assert.equal(floors.length,42);assert(lots.every(l=>isPage(l.path)===!!l.stack));
     // A click finds the right page, and pages do not overlap.
     const docs=floors.filter(l=>l.stack.name==='Python docs');
@@ -330,7 +338,7 @@ async function check() {
     // One page changes, one goes and one arrives.
     const next=new Map(files);next.delete('docs/api/mod3.html');next.set('docs/api/mod4.html',sourceFile('docs/api/mod4.html','new'));next.set('docs/api/zz.html',sourceFile('docs/api/zz.html','x'));
     const spot=plan.address.get('html:Python docs');growCity(world,[...files.keys(),'docs/api/zz.html'],null);frames.push({files:next});
-    lots=buildLots(world,frames,1,false);const by=p=>lots.find(l=>l.path===p);
+    lots=buildLots(world,frames,1);const by=p=>lots.find(l=>l.path===p);
     assert.equal(plan.address.get('html:Python docs'),spot);assert.equal(by('docs/api/zz.html').order,40);
     assert.deepEqual(['docs/api/mod3.html','docs/api/mod4.html','docs/api/mod5.html','docs/api/zz.html'].map(p=>by(p).status),['deleted','changed','same','added']);
     giveTitles(lots);assert(sceneMesh(lots,world,{changes:true}).buffer.every(Number.isFinite));
@@ -343,7 +351,7 @@ async function check() {
     for(const [p,t] of Object.entries(shop))files.set(p,sourceFile(p,t));
     for(let i=0;i<24;i++){put('server/lib/a'+i+'.js',60+i*30);put('web/src/b'+i+'.jsx',40+i*20)}
     put('web/src/huge.css',9000);put('server/huge.html',9000);put('server/gen.py',9000,'# Code generated by protoc. DO NOT EDIT.');put('docs/tiny.py',3);
-    const links=connect(files),world=cityPlan([...files.keys()],files,links),lots=buildLots(world,[{files}],0,false,links),fix=fixtures(world,links);giveTitles(lots);
+    const links=connect(files),world=cityPlan([...files.keys()],files,links),lots=buildLots(world,[{files}],0,links),fix=fixtures(world,links);giveTitles(lots);
     for(const isle of world.islands){
       const own=lots.filter(l=>l.isle===isle),code=own.filter(l=>l.code).map(l=>l.body).sort((a,b)=>a-b),mid=code[Math.floor((code.length-1)/2)];
       if(code.length>3)for(const l of own)if(!l.code)assert((l.stack?l.roof+(l.title?3.4:0):l.height)<=Math.max(4,mid*.81),l.path+' is above the code')
@@ -362,7 +370,7 @@ async function check() {
     put('src/base/contracts.js',lines(60)+'export const a=1');put('src/base/plain.js',lines(61));put('src/base/long.js',lines(1900));put('src/base/hub.js',lines(900)+'export const b=1');
     for(let i=0;i<40;i++)put('src/use'+i%5+'/f'+i+'.js',"import {a} from '../base/contracts.js';\\nimport {b} from '../base/hub.js';\\n"+lines(80));
     for(let i=0;i<9;i++)put('tests/t'+i+'.test.js',"import '../src/base/plain.js';\\n");
-    const world=cityPlan([...files.keys()],files),lots=buildLots(world,[{files}],0,false),by=p=>lots.find(l=>l.path==='src/base/'+p+'.js');
+    const world=cityPlan([...files.keys()],files),lots=buildLots(world,[{files}],0),by=p=>lots.find(l=>l.path==='src/base/'+p+'.js');
     assert.equal(by('contracts').weight.users,40);assert(!by('plain').weight?.users);
     assert(by('contracts').body>by('plain').body*1.6&&by('contracts').body<by('hub').body);
     assert(by('long').body>by('contracts').body);assert(by('long').sx/by('long').flat.sx<.85&&by('contracts').sx===by('contracts').flat.sx);
@@ -370,7 +378,7 @@ async function check() {
     giveTitles(lots);assert(by('hub').title);
     // The users go away. The building shrinks where it stands.
     const alone=new Map([...files].filter(([p])=>!/use/.test(p)));weigh(world,alone,connect(alone));
-    const after=buildLots(world,[{files},{files:alone}],1,false).find(l=>l.path==='src/base/contracts.js');
+    const after=buildLots(world,[{files},{files:alone}],1).find(l=>l.path==='src/base/contracts.js');
     assert(after.body<by('contracts').body&&after.x===by('contracts').x&&after.z===by('contracts').z);
     assert(sceneMesh(lots,world,{}).buffer.every(Number.isFinite))
   }`);
@@ -438,7 +446,7 @@ async function check() {
   run(`{
     const words=m=>{const n=m.length/24,out=new Array(n);for(let i=0;i<n;i++)out[i]=Buffer.from(m.buffer,m.byteOffset+i*96,96).toString('latin1');return out.sort().join('')};
     const whole=m=>{const all=[...m.pieces.values()],out=new Float32Array(all.reduce((n,p)=>n+p.buffer.length,0));let i=0;for(const p of all){out.set(p.buffer,i);i+=p.buffer.length}return out};
-    const keep=Mesh.baked;Mesh.baked=false;demo();gotoFrame(4);
+    const keep=Mesh.baked;Mesh.baked=false;openTest();gotoFrame(4);
     const first=cityPieces(null,lots,grid,layerOptions());assert.equal(words(whole(first)),words(sceneMesh(lots,grid,layerOptions()).buffer));settleDown(first);
     const same=cityPieces(first,lots,grid,layerOptions());assert.equal(same.drawn,0);
     // A draft stops when its time is up, and goes on where it was.
@@ -477,7 +485,7 @@ async function check() {
       const n=coachesOf(load),count=spots[0].length/n;assert(Number.isInteger(count)&&count>=1);assert(spots.every(l=>l.every(p=>p.every(Number.isFinite))));
       const m=new Mesh();railMesh(m,line,load,way);trainMesh(m,line,load,way,8,true);assert(m.done().buffer.every(Number.isFinite))
     }
-    Mesh.baked=keep;demo()
+    Mesh.baked=keep;openTest()
   }`);
   console.log('PASS live city: pieces, shaking, sinking, drafts, boats and cars');
 }
@@ -487,7 +495,7 @@ function forms() {
     const keep=Mesh.baked;Mesh.baked=false;const solid=(text,n)=>Array.from({length:n},(_,i)=>text.replaceAll('#',i)).join('\\n'),empty=solid('x# = 1',40);
     const shape=key=>({main:key,parts:[],found:[],pattern:[],units:4,deep:0}),file=sourceFile('src/a.py',empty);
     const lotOf=(made,lines=200,style='',era=eraOf(languageOf('a.py')),id=7)=>{
-      const f=sourceFile('src/a.py',solid('x# = 1',lines));f.style=style;const h=bodyOf(f,false,null),design=designOf(id,h,style,city.quarters[id%city.quarters.length],false,era,made);
+      const f=sourceFile('src/a.py',solid('x# = 1',lines));f.style=style;const h=bodyOf(f,null),design=designOf(id,h,style,city.quarters[id%city.quarters.length],false,era,made);
       return {path:'src/a.py',file:f,body:h,height:h+design.crown,design,lang:languageOf('a.py'),sx:1,sz:1,x:0,z:0}
     };
     const draw=l=>{const m=new Mesh();addBuilding(m,l,false,false,true);return m};
@@ -519,7 +527,7 @@ function forms() {
     finally{[now.files,now.forms]=had}
     // Walkways join close files that use each other a lot, and pass no other building.
     const names=['a','b','c','d','e','f','g','h'].map(n=>'src/'+n+'.py'),near=new Map(names.map((p,i)=>[p,sourceFile(p,(i?'from .'+p.replace(names[i],names[i-1]).slice(4,5)+' import go\\n'+'go()\\n'.repeat(5+i*8):'')+solid('x# = 1',150)+'\\ndef go():\\n    return 1\\n')]));
-    const web=connect(near),world=cityPlan(names,near,web),lots=buildLots(world,[{files:near}],0,false,web),walks=walksOf(lots,web);
+    const web=connect(near),world=cityPlan(names,near,web),lots=buildLots(world,[{files:near}],0,web),walks=walksOf(lots,web);
     assert.equal(web.talk.length,7);assert(walks.length>=2,'no walkways');assert.deepEqual(walksOf(lots,null),[]);
     for(const w of walks){
       const [p,q]=[w.a,w.b].map(k=>lots.find(l=>l.path===k));assert(w.n>=walkFrom&&w.y+w.floors*2<=Math.min(p.body,q.body)+.01&&w.y>3);
@@ -534,9 +542,9 @@ function forms() {
 // One building holds the outside libraries, in the park, and only when there are some.
 function library() {
   run(`{
-    const keep=Mesh.baked;Mesh.baked=false;demo();
+    const keep=Mesh.baked;Mesh.baked=false;openTest();
     assert.deepEqual(shelfOf(active()).list.map(b=>b.name+' '+b.users.length),['dayjs 3','jsonwebtoken 1','lodash 1']);assert.equal(shelfOf(active()).list[0].version,'1.11.13');
-    const site=sites.library,plan=grid.islands[0].plan;assert(site&&site.count===3&&plan.shelf,'the demo has no library');
+    const site=sites.library,plan=grid.islands[0].plan;assert(site&&site.count===3&&plan.shelf,'there is no library');
     assert.deepEqual(booksOf('identity/access.js').map(b=>b.name),['jsonwebtoken']);assert.equal(libraryPlaces().length,4);
     // It stays on its own ground, whatever it holds, and a bigger shelf is a bigger building.
     let was=0;
@@ -551,7 +559,7 @@ function library() {
     const scene=cityPieces(null,lots,grid,layerOptions());assert(scene.pieces.has('library'));
     // Without libraries the place is a park again.
     const grown=plan.grown;assert.equal(placeLibrary(grid,{list:[]}),null);assert(!plan.shelf&&plan.grown===grown+1&&!grid.library);assert(!cityPieces(null,lots,grid,{...layerOptions(),library:null}).pieces.has('library'));
-    Mesh.baked=keep;demo()
+    Mesh.baked=keep;openTest()
   }`);
   console.log('PASS library: the building, its place in the park and its books');
 }
