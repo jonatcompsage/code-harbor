@@ -9,7 +9,7 @@ const icons={
   ship:'M3 15h18l-3 5H6z M7 15v-4h10v4 M12 11V5h4',
   link:'M3 17V9 M21 17V9 M3 12c6 5 12 5 18 0 M2 17h20 M8 15v2 M12 15.700v1.300 M16 15v2',
   cube:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10',
-  down:'m6 9 6 6 6-6',search:'M17 10A7 7 0 1 1 3 10a7 7 0 0 1 14 0 M15 15l6 6',
+  down:'m6 9 6 6 6-6',side:'M3 5h18v14H3z M9 5v14',search:'M17 10A7 7 0 1 1 3 10a7 7 0 0 1 14 0 M15 15l6 6',
   folder:'M3 5h7l2 3h9v12H3z M4 11h16',layers:'m12 3 10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5',
   walk:'M14.5 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M5 13l2-4 5-2 3 5 4 1 M12 8l-2 6 5 3 1 5 M10 14l-2 5-4 2',
   check:'M20 12v8H4V4h12 M9 11l3 3 9-10',pulse:'M2 12h5l3-8 4 16 3-8h5',home:'M3 10l9-7 9 7v10h-6v-7H9v7H3z',
@@ -222,7 +222,7 @@ function fly(dest,duration=590){
   transition={from,to,start:performance.now(),duration:motion.matches?0:duration};dirty=true
 }
 // Room taken by the lists at the left, when they are open.
-const sideWidth=()=>mobile()||$('areaBody').hidden&&$('layerBody').hidden?0:$('side').offsetWidth*.86;
+const sideWidth=()=>mobile()||$('side').hidden||$('areaBody').hidden&&$('layerBody').hidden?0:$('side').offsetWidth*.86;
 // Center islands and boxes in the clear part of the view, as close as they fit.
 function frameBoxes(boxes,az,el){
   const back=[Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)],right=[Math.cos(az),0,-Math.sin(az)],up=cross(back,right);
@@ -665,7 +665,7 @@ function applyBatch(batch,same,history=[]){
 function help(){
   const part=(title,text)=>'<p><strong>'+title+'</strong> · '+text+'</p>';
   dialog('Explore Code Harbor',
-    part('Move around','Drag to orbit. Shift-drag, right-drag or use W A S D to pan. Scroll or pinch to zoom. Press H to return to the skyline.')+
+    part('Move around','Drag to orbit. Shift-drag, right-drag or use W A S D to pan. Scroll or pinch to zoom. Press H to return to the skyline, and L to hide or show the lists at the left.')+
     part('Inspect a file','Click a building or use Ctrl/⌘ K. Open Cutaway for the office floor. Choose Changes for a line comparison or History to revisit the file.')+
     part('Boroughs','A borough is a folder. It is one connected area, sized by its files, with its own colors. Smaller names on zoom are its subfolders. Files loose in a large folder are grouped by name and use. Those groups carry a ~ and are not folders. Click a name to outline a borough and see what it imports and what imports it.')+
     part('Read the skyline','Size comes from two things: how long a file is, and how much depends on it. That second part counts the files that import it, tests aside, then the endpoints it serves, the connections it opens and whether it is a way in. So a short file that everything needs is broad and tall with columns at the door, and a long file nothing needs is slim. The biggest in each borough carry their name on the roof. HTML is about how things look, so its pages are stacked in one or two wide white buildings, a pane for each. Click the building for the list, then a pane for its page. Code is always the tallest. Styles, pages, terminals, landmarks and scenery stay under the typical code building. Exterior stairs suggest decision points, capped at 11 flights and by the height of the front. These are visual estimates. Low houses, parks, boats at sea and the far shore are scenery.')+
@@ -689,6 +689,16 @@ $('find').onclick=searchFiles;$('help').onclick=help;$('activity').onclick=()=>m
 $('dismiss').onclick=()=>$('dialog').close();
 $('dialog').onclick=e=>{if(e.target===$('dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 $('closePanel').onclick=closePanel;
+// Slides the lists at the left in or out. The choice lasts as long as the tab.
+function toggleSide(show){
+  $('side').hidden=!show;
+  const tab=$('sideTab'),label=(show?'Hide':'Show')+' the lists';
+  tab.setAttribute('aria-expanded',String(show));tab.setAttribute('aria-label',label);tab.title=label+' (L)';
+  try{sessionStorage.setItem('side',show?'open':'closed')}catch(err){}
+  dirty=true
+}
+// A narrow window has room for the lists or the panel, but not for both.
+$('sideTab').onclick=()=>{const covered=!$('side').hidden&&!$('side').offsetWidth;if(covered)closePanel();toggleSide(covered||$('side').hidden)};
 function toggleLayers(expand){
   if(!expand!==$('layerBody').hidden&&expand&&innerHeight<1100)toggleAreas(false);
   $('layerBody').hidden=!expand;$('layerTitle').setAttribute('aria-expanded',String(expand));dirty=true
@@ -785,7 +795,7 @@ window.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&k==='k'){e.preventDefault();searchFiles();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(k==='escape'){closePanel();return}
-  if(k==='h')$('home').click();
+  if(k==='h')$('home').click();if(k==='l')$('sideTab').click();
   if(k==='+'||k==='=')zoom(.82);if(k==='-')zoom(1.24);
   if(['w','a','s','d'].includes(k)){transition=null;keys.add(k)}
 });
@@ -795,6 +805,7 @@ window.addEventListener('resize',()=>{resize();if(!mode&&frames.length)home(true
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();toast('Graphics paused. Waiting for the display to reconnect.')});
 canvas.addEventListener('webglcontextrestored',()=>{Object.assign(view,new HarborRenderer(canvas));resize();rebuild()});
 try{setCity(sessionStorage.getItem('city'))}catch(err){}
+{let was=null;try{was=sessionStorage.getItem('side')}catch(err){}toggleSide(was?was==='open':!mobile())}
 resize();if(mobile()||innerHeight<800)for(const k of ['service','tongue','form'])$(k+'Title').onclick();
 else if(innerHeight<1080)$('tongueTitle').onclick();
 toggleLayers(!mobile()&&innerHeight>=1100);toggleAreas(!mobile()&&innerHeight>540);if(innerHeight>=1100&&!mobile())toggleLayers(true);

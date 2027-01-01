@@ -5,6 +5,13 @@
 // commits and passes on what each one changed.
 if(typeof require!=='undefined'){const p=require('./project.js');globalThis.wanted??=p.wanted;globalThis.readBatch??=p.readBatch;globalThis.snapshotLimits??=p.snapshotLimits;globalThis.difference??=require('./feed.js').difference}
 
+// A copy on GitHub Pages shows the repository it was published from, so a fork
+// shows itself: owner.github.io/name/… is owner/name.
+function pagesRepo({hostname,pathname}){
+  const owner=/^([\w-]+)\.github\.io$/i.exec(hostname)?.[1],name=pathname.split('/')[1];
+  return owner&&name&&!/\.html?$/i.test(name)?owner+'/'+name:null
+}
+
 const githubApi='https://api.github.com/repos/',githubRaw='https://raw.githubusercontent.com/';
 // Takes an address from the browser, a clone address or owner/name.
 function repoFrom(text){
@@ -175,4 +182,4 @@ function githubSource(repo,{limits=snapshotLimits,history=5,get=(...a)=>fetch(..
   };
   return source
 }
-if(typeof module!=='undefined')module.exports={repoFrom,githubSource};
+if(typeof module!=='undefined')module.exports={pagesRepo,repoFrom,githubSource};

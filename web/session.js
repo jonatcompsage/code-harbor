@@ -182,6 +182,7 @@ function start(){
   if(q.has('city'))setCity(q.get('city'));
   if(isLocal){document.body.inert=true;openProject(localSource()).finally(()=>{document.body.inert=false;requestAnimationFrame(tick)});return}
   demo();requestAnimationFrame(tick);
-  if(q.get('repo'))openRepo(q.get('repo'),{history:q.has('history')?Math.min(10,Number(q.get('history'))||0):undefined,plan:q.has('timelapse')||q.has('reverse')?{seconds:(Number(q.get('timelapse'))||0)*60,reverse:q.has('reverse')}:null})
+  const repo=q.get('repo')||pagesRepo(location);
+  if(repo)openRepo(repo,{history:q.has('history')?Math.min(10,Number(q.get('history'))||0):undefined,plan:q.has('timelapse')||q.has('reverse')?{seconds:(Number(q.get('timelapse'))||0)*60,reverse:q.has('reverse')}:null})
 }
 start();

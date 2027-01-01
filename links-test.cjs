@@ -1,9 +1,9 @@
 'use strict';
 // Connection detection on a small fictional shop with two interfaces.
 const assert = require('node:assert/strict');
-const { sourceFile } = require('./dist/project.js');
-const { connect, apiKey, modelName } = require('./dist/links.js');
-const { readCompose } = require('./dist/services.js');
+const { sourceFile } = require('./web/project.js');
+const { connect, apiKey, modelName } = require('./web/links.js');
+const { readCompose } = require('./web/services.js');
 
 const helper = Array.from({ length: 12 }, (_, i) => `export const label${i} = value => String(value) + ' item ${i}';`).join('\n');
 const shop = {
@@ -176,7 +176,7 @@ if (require.main === module) {
   }
   // What a file is built from.
   {
-    const { constructFacts } = require('./dist/constructs.js');
+    const { constructFacts } = require('./web/constructs.js');
     const many = (text, n = 6) => Array.from({ length: n }, (_, i) => text.replaceAll('#', i)).join('\n');
     const made = (path, text) => constructFacts(path, text), main = (path, text) => made(path, text).main;
     const py = {
@@ -216,7 +216,7 @@ if (require.main === module) {
   }
   // Outside libraries: what manifests list, and what files import.
   {
-    const { manifestFacts, librariesOf } = require('./dist/library.js');
+    const { manifestFacts, librariesOf } = require('./web/library.js');
     const read = (path, text) => manifestFacts(path, text).map(d => d.name + (d.version ? ' ' + d.version : '') + (d.dev ? ' dev' : ''));
     assert.deepEqual(read('package.json', '{"dependencies":{"react":"^19.1.0","@shop/ui":"workspace:*"},"devDependencies":{"vite":"~7.0.1"}}'), ['react 19.1.0', 'vite 7.0.1 dev']);
     assert.deepEqual(read('pyproject.toml', '[project]\nname = "shop"\nrequires-python = ">=3.12"\ndependencies = [\n  "fastapi>=0.115",  # web\n  "psycopg[binary]>=3.2",\n]\n[project.optional-dependencies]\ndev = ["pytest>=8"]\n[tool.ruff]\nselect = ["E"]\n'), ['fastapi 0.115', 'psycopg 3.2', 'pytest 8 dev']);

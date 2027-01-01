@@ -3,7 +3,7 @@
 // open pages as server-sent events that hold only what changed.
 const fs = require('node:fs');
 const path = require('node:path');
-const { skipFolder } = require('./dist/project.js');
+const { skipFolder } = require('./web/project.js');
 
 // Calls `wake` when something in the folder changes. Returns a way to stop, or
 // null where the system cannot watch a whole folder.

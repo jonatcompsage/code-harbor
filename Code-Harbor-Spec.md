@@ -53,7 +53,7 @@ The renderer generates colored triangles procedurally, projects them through a p
 
 The local reader detects an enclosing Git working tree. It uses `git ls-files --cached --others --exclude-standard` scoped to the chosen directory for tracked files and nonignored untracked files. Deleted paths are omitted. If a working tree is detected and Git fails, the reader reports the failure. Plain directories use a recursive directory walk. Paths use forward slashes relative to the selected directory. The reader skips symlinked entries and nonregular files. The explicitly selected root is resolved to its real path.
 
-The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Java, Kotlin, Swift, Ruby, PHP, web, stylesheet, SQL and shell extensions, among others. The authoritative list is `allowedSource` in `dist/project.js`. Hidden files and hidden directories, names with `.min.`, common dependencies and build directories are excluded. Examples include `node_modules`, `vendor`, `dist`, `build`, `target`, `venv`, `bin` and `obj`. Selecting one of those directories as the root scans its children. Browser selection has no Git metadata integration.
+The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Java, Kotlin, Swift, Ruby, PHP, web, stylesheet, SQL and shell extensions, among others. The authoritative list is `allowedSource` in `web/project.js`. Hidden files and hidden directories, names with `.min.`, common dependencies and build directories are excluded. Examples include `node_modules`, `vendor`, `web`, `build`, `target`, `venv`, `bin` and `obj`. Selecting one of those directories as the root scans its children. Browser selection has no Git metadata integration.
 
 | Bound | Behavior |
 | --- | --- |
@@ -79,11 +79,11 @@ Source is decoded as UTF-8. Content containing a NUL byte is skipped. Filtering,
 
 **Live updates.** The local reader watches the folder with the system's file events, and scans every 5 seconds as well (1.5 seconds in a container, where file events are not reliable). It does so only while a page is open. Each change is pushed to the page on `events` as a server-sent event. It holds the revision it follows, the new revision, the changed files and the deleted paths. A page that has missed one gets `stale` and reads the whole `snapshot` once. Up to 24 pages can listen. `--snapshot` has no events and never scans again.
 
-**One feed.** Every source gives the page a frame, which holds all files, and then changes, which hold the changed files and the deleted paths. `dist/feed.js` describes both and applies them. `dist/sources.js` has the local reader and folders opened in the browser, `dist/github.js` has repositories, and `dist/session.js` opens any of them in the same way. The rest of the page can't tell them apart. To add a source, write an object with `open`, `watch` and, for the timelapse, `order`.
+**One feed.** Every source gives the page a frame, which holds all files, and then changes, which hold the changed files and the deleted paths. `web/feed.js` describes both and applies them. `web/sources.js` has the local reader and folders opened in the browser, `web/github.js` has repositories, and `web/session.js` opens any of them in the same way. The rest of the page can't tell them apart. To add a source, write an object with `open`, `watch` and, for the timelapse, `order`.
 
 **GitHub.** The page asks `api.github.com` for the branch, its commits and the file list of a commit, and reads files from `raw.githubusercontent.com` at that commit, 24 at a time. There is no sign-in, and nothing is cloned. Files are known by the hash of their content, so a file that hasn't changed is not read again. Answers for a fixed commit or file are kept in the browser's cache storage for the last three repositories. New commits are shown one at a time, up to the last six. After a rewritten history only the newest counts. Requests are spread over what GitHub allows in an hour, and a hidden tab looks every ten minutes. Links and submodules are left out.
 
-**Timelapse.** `dist/player.js` runs in the page and works with every source. It orders the files by the first commit that has them, then code, tests and pages, and gives each up to four steps: the first 35% of the lines, then more. The files at any moment follow from the number of steps done, so it can stop, turn round and change its length. The order comes from `git log` in the local reader, and from about ten commits spread over the history on GitHub. It writes nothing. On the command line, `--timelapse` and `--reverse` only tell the page how to start.
+**Timelapse.** `web/player.js` runs in the page and works with every source. It orders the files by the first commit that has them, then code, tests and pages, and gives each up to four steps: the first 35% of the lines, then more. The files at any moment follow from the number of steps done, so it can stop, turn round and change its length. The order comes from `git log` in the local reader, and from about ten commits spread over the history on GitHub. It writes nothing. On the command line, `--timelapse` and `--reverse` only tell the page how to start.
 
 **Drawing.** With WebGL the city is drawn in pieces, one for each lot, bridge, terminal and so on. A piece is drawn again only when the values that shape it change. One that only moves keeps its shape. Work is spread over several pictures, so the city keeps moving while it changes. Rising, shaking, falling and moving are worked out on the graphics card. The plan is made again when the files outgrow it by 1.7 times or a new island is needed.
 
@@ -150,7 +150,7 @@ The local reader binds only to `127.0.0.1` and creates a random, 24-byte URL tok
 | `events?since=N` | Server-sent events, one for each change |
 | `order` | For each file, the number of the commit that brought it in |
 
-Each frame carries `title`, `skipped` and `files`. Each file is a tuple of path, full source and optional line/hit pairs. Current frames may include `requests` pairs and `retired` paths. The client escapes text before displaying it and does not evaluate the scanned project. A failed scan returns HTTP 503 and pauses monitoring. The viewer does not require an external network service, and the local reader's content policy lets its page reach nothing but itself. Started with a GitHub address, the command reads no folder and serves only the page, which may then reach `api.github.com` and `raw.githubusercontent.com`. The same policy is in `dist/index.html` for web hosts. The local reader does not serve arbitrary paths, edit the project or install dependencies.
+Each frame carries `title`, `skipped` and `files`. Each file is a tuple of path, full source and optional line/hit pairs. Current frames may include `requests` pairs and `retired` paths. The client escapes text before displaying it and does not evaluate the scanned project. A failed scan returns HTTP 503 and pauses monitoring. The viewer does not require an external network service, and the local reader's content policy lets its page reach nothing but itself. Started with a GitHub address, the command reads no folder and serves only the page, which may then reach `api.github.com` and `raw.githubusercontent.com`. The same policy is in `web/index.html` for web hosts. The local reader does not serve arbitrary paths, edit the project or install dependencies.
 
 The source may contain sensitive literals or previously committed secrets. Git filtering is not secret detection. Do not share the displayed address. Names and text from a repository are shown as text and never run. The packaged demo and test data are fictional. The optional reporter is separate from the reader and writes only the file you configure and its temporary replacement.
 
@@ -159,24 +159,24 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | File | Responsibility |
 | --- | --- |
 | `start.cjs` | CLI, scanner, Git history, activity adapter and loopback server |
-| `dist/index.html`, `dist/style.css`, `dist/mark.svg` | Controls, responsive panels and original mark |
-| `dist/cornice.svg`, `dist/arches.svg` | The carved band under each panel title, one for each city |
-| `dist/project.js` | Sample data, filters, coverage, analysis, change states and diff |
-| `dist/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
-| `dist/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
-| `dist/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
-| `dist/app.js` | Camera, picking, inspector, search and timeline |
-| `dist/feed.js` | Frames and changes: what every source sends |
-| `dist/sources.js` | The local reader and folders opened in the browser |
-| `dist/github.js` | Public GitHub repositories and their new commits |
-| `dist/player.js` | The order, the steps and the clock of a timelapse, in both directions |
-| `dist/session.js` | Opening a project, following it, and the timelapse controls |
+| `web/index.html`, `web/style.css`, `web/mark.svg` | Controls, responsive panels and original mark |
+| `web/cornice.svg`, `web/arches.svg` | The carved band under each panel title, one for each city |
+| `web/project.js` | Sample data, filters, coverage, analysis, change states and diff |
+| `web/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
+| `web/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
+| `web/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
+| `web/app.js` | Camera, picking, inspector, search and timeline |
+| `web/feed.js` | Frames and changes: what every source sends |
+| `web/sources.js` | The local reader and folders opened in the browser |
+| `web/github.js` | Public GitHub repositories and their new commits |
+| `web/player.js` | The order, the steps and the clock of a timelapse, in both directions |
+| `web/session.js` | Opening a project, following it, and the timelapse controls |
 | `live.cjs` | Folder watching and server-sent events |
-| `dist/live.js` | The city in pieces, movements, cranes and dust |
-| `dist/wreck.js` | Demolition, rubble and the bulldozer |
-| `dist/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
-| `dist/rails.js` | Elevated lines, stations and trains for live updates |
-| `dist/calls.js` | How big and how slow each endpoint is, from the code |
+| `web/live.js` | The city in pieces, movements, cranes and dust |
+| `web/wreck.js` | Demolition, rubble and the bulldozer |
+| `web/traffic.js` | Courses of the boats, vehicles and lanes on the bridges |
+| `web/rails.js` | Elevated lines, stations and trains for live updates |
+| `web/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
 | `test.cjs` | Runs every test file below at the same time |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |

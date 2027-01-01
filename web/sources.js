@@ -1,5 +1,5 @@
 'use strict';
-// Projects on this computer, in the form that dist/feed.js describes: through the
+// Projects on this computer, in the form that web/feed.js describes: through the
 // local reader, which pushes each change, or from a folder opened in the browser.
 
 // The command `node start.cjs /path` serves this page and watches the folder.

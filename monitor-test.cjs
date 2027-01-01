@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict');
-const files=['city','services','project','app'].map(n=>fs.readFileSync('dist/'+n+'.js','utf8'));
+const files=['city','services','project','app'].map(n=>fs.readFileSync('web/'+n+'.js','utf8'));
 const run=`
 (async()=>{
  const sample=storefront();const path='payments/checkout.js';

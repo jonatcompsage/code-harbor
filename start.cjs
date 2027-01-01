@@ -5,9 +5,9 @@ const path = require('node:path');
 const http = require('node:http');
 const { randomBytes } = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
-const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./dist/project.js');
-const { packFiles, difference } = require('./dist/feed.js');
-const { repoFrom } = require('./dist/github.js');
+const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./web/project.js');
+const { packFiles, difference } = require('./web/feed.js');
+const { repoFrom } = require('./web/github.js');
 const { follow, liveFeed } = require('./live.cjs');
 
 const usage = 'node start.cjs "/path/to/project" | https://github.com/owner/name [--history 5] [--max-files 480] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
@@ -298,7 +298,7 @@ function createServer(project, { still = false, film = null } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map();
   for (const [name, type] of Object.entries(siteFiles)) {
-    let body = fs.readFileSync(path.join(__dirname, 'dist', name), 'utf8');
+    let body = fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
     if (project && name === 'index.html') body = body.replace('<head>', '<head><meta name="code-harbor-local" content="1">');
     assets.set(name, { type, body });
   }

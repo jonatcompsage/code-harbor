@@ -7,10 +7,10 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
-const { repoFrom, githubSource } = require('./dist/github.js');
-const { inOrder, stepsFor, draft, filmOf } = require('./dist/player.js');
-const { applyChange, applyFrame, difference, packFiles } = require('./dist/feed.js');
-const { limitsFor, readBatch } = require('./dist/project.js');
+const { repoFrom, pagesRepo, githubSource } = require('./web/github.js');
+const { inOrder, stepsFor, draft, filmOf } = require('./web/player.js');
+const { applyChange, applyFrame, difference, packFiles } = require('./web/feed.js');
+const { limitsFor, readBatch } = require('./web/project.js');
 const { monitor } = require('./start.cjs');
 
 const code = (name, n) => Array.from({ length: n }, (_, i) => 'export const ' + name + i + ' = ' + i + ';').join('\n') + '\n';
@@ -124,6 +124,7 @@ async function repository() {
 
 // A folder and a repository with the same files arrive as the same project.
 async function sameEitherWay() {
+  assert.deepEqual([['me.github.io', '/app/web/'], ['me.github.io', '/'], ['me.github.io', '/index.html'], ['127.0.0.1', '/app/'], ['github.io.evil.com', '/app/']].map(([hostname, pathname]) => pagesRepo({ hostname, pathname })), ['me/app', null, null, null, null]);
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-harbor-source-')));
   try {
     const files = { 'src/main.js': code('m', 30), 'src/deep/er.ts': code('d', 12), 'test/a.test.js': code('t', 9), 'page.html': '<p>\n', 'docs/guide.js': 'g\n', 'compose.yaml': 'services:\n  db:\n    image: postgres:16\n', 'web/package.json': '{"dependencies":{"vue":"3"}}' };

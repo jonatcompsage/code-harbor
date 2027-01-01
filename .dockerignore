@@ -4,7 +4,7 @@
 !package.json
 !start.cjs
 !live.cjs
-!dist/*.js
-!dist/*.html
-!dist/*.css
-!dist/*.svg
+!web/*.js
+!web/*.html
+!web/*.css
+!web/*.svg

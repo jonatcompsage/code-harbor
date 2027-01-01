@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { monitor } = require('./start.cjs');
 const elements = {};
-const html = fs.readFileSync('dist/index.html', 'utf8');
+const html = fs.readFileSync('web/index.html', 'utf8');
 const ctx = {
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
   putImageData: img => { ctx.last = img; }
@@ -38,13 +38,13 @@ const run = source => vm.runInContext(source, env);
 // replace the first.
 const taken = new Map();
 for (const [, script] of html.matchAll(/<script src="([^"]+)"/g))
-  for (const [, name] of fs.readFileSync('dist/' + script, 'utf8').matchAll(/^(?:async )?(?:function\*?|const|let|class) ([\w$]+)/gm)) {
+  for (const [, name] of fs.readFileSync('web/' + script, 'utf8').matchAll(/^(?:async )?(?:function\*?|const|let|class) ([\w$]+)/gm)) {
     assert(!taken.has(name), name + ' is in both ' + taken.get(name) + ' and ' + script);
     taken.set(name, script);
   }
 
 for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
-  run(fs.readFileSync('dist/' + script, 'utf8'));
+  run(fs.readFileSync('web/' + script, 'utf8'));
 }
 // Every check below also holds in the other cities. Name one to run them there.
 const where = process.argv[2];
@@ -80,9 +80,9 @@ async function check() {
   `);
   console.log('PASS renderer, selection, cutaway, sample timeline, activity, routes and lot stability');
   // Run on the scanner's own front-end source. This works after unzipping too.
-  const real = await monitor('dist');
+  const real = await monitor('web');
   const data = real.snapshot(true);
-  assert.equal(data.current.files.length, fs.readdirSync('dist').filter(n => /\.(js|css|html)$/.test(n)).length);
+  assert.equal(data.current.files.length, fs.readdirSync('web').filter(n => /\.(js|css|html)$/.test(n)).length);
   data.history = [{ title: 'Initial', files: [['app.js', 'old', null]], skipped: 0 }];
   data.current.retired = ['plan.js'];
   data.current.requests = [['app.js', 2]];

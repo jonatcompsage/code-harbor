@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
 const { monitor, createServer, firstCommits } = require('./start.cjs');
-const { difference } = require('./dist/feed.js');
+const { difference } = require('./web/feed.js');
 
 const open = [];
 async function serve(project, how) {

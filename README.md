@@ -2,6 +2,8 @@
 
 Code Harbor draws source code as a 3D city, in the style of New York or a dark Gotham, so you can see how a project is put together.
 
+**[See it live](https://jonatcompsage.github.io/code-harbor/)**, drawing its own source code.
+
 - **Folders are boroughs and files are buildings.** The longer a file is, and the more code depends on it, the bigger its building.
 - **The shape of a building shows what its code is built from:** threads, classes, data models, queries, caches, functional code and more.
 - **Building style shows the language,** and roof color shows the outside services a file connects to, such as a database or Amazon S3.
@@ -21,7 +23,7 @@ It only reads your files, and needs no account or API key. Source from your comp
 
 ## Quick start
 
-**In the browser only.** Open `dist/index.html`, choose **Open project** and paste the address of a public GitHub repository. Nothing has to be installed or running. See [In the browser only](#in-the-browser-only).
+**In the browser only.** Open `web/index.html`, choose **Open project** and paste the address of a public GitHub repository. Nothing has to be installed or running. See [In the browser only](#in-the-browser-only).
 
 **With live updates from a folder on your computer.** Get the code.
 
@@ -114,7 +116,7 @@ Boats and the cars on the bridges always move, unless your computer is set to re
 
 ## In the browser only
 
-The whole app is the `dist` folder: plain files that any web host can serve, and that also work when you open `dist/index.html` from your disk. There is no server part.
+The whole app is the `web` folder: plain files that any web host can serve, and that also work when you open `web/index.html` from your disk. There is no server part.
 
 **Open a GitHub repository.** Choose **Open project** and paste its address. These all work:
 
@@ -128,6 +130,8 @@ The whole app is the `dist` folder: plain files that any web host can serve, and
 - The last five commits are on the timeline from the start.
 - What has been read is kept in the browser, so opening a repository again is quick.
 - It maps up to 480 files. Choose 1,000, 2,000 or 3,000 in the same window.
+
+**Put it on GitHub Pages.** Fork this repository, then choose **Settings → Pages → Deploy from a branch**, `main` and `/ (root)`. The page opens on the repository it was published from, so your fork shows itself.
 
 **Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham` for the other city, or `&max=1000` for more files.
 
@@ -229,7 +233,7 @@ Keep the printed address private. A saved file shows on the map in well under a 
 ## Try it before connecting a repository
 
 ```sh
-node start.cjs dist --activity examples/activity.json
+node start.cjs web --activity examples/activity.json
 ```
 
 This maps Code Harbor's own front-end source. The supplied example marks `plan.js` as retired and gives four files illustrative traffic counts. In the browser, switch on Data and select `island.js`. To explore the larger fictional Storefront city, choose Project → Demo city. Its last five snapshots show the checkout building being retired, cleared and rebuilt.
@@ -305,7 +309,7 @@ Design patterns add signs:
 
 - **Built from**, on the left, lists only what the code uses. The large number counts buildings with that shape, and the small one counts buildings that only have the part. Click one to fade everything else.
 - **Walkways** join two buildings whose files use each other at least 6 times, when they stand close and nothing is in the way. They get a second floor at 16 uses and a third at 40. Connections in the layers hides them.
-- **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `dist/constructs.js` and the shapes are in `dist/forms.js`.
+- **All of this is a guess.** It counts words in the code and never runs it. Click a building to see what it was taken for. The words are in `web/constructs.js` and the shapes are in `web/forms.js`.
 
 ## The public library
 
@@ -316,7 +320,7 @@ One building holds every outside library the code uses. It stands in the park of
 - **Only what is used counts.** A library gets a book when a file imports it. One that a manifest only lists gets none. Modules that come with the language, such as `json` or `fs`, are left out, and so is the project's own code.
 - **Manifests add the version** and tell an outside name from a folder of your own: `package.json`, `pyproject.toml`, `requirements.txt`, `setup.cfg`, `Pipfile`, `go.mod`, `Cargo.toml`, `Gemfile`, `composer.json`, `pom.xml`, `build.gradle` and `.csproj` files. Lock files are not read.
 
-The code for this is in `dist/library.js`.
+The code for this is in `web/library.js`.
 
 ## Languages
 
@@ -331,7 +335,7 @@ The older a language is, the older its buildings look. A banner by the door has 
 | 2004 to 2013 | Glass | Iron arches and black glass | Scala, F#, Sass, Clojure, Go, Kotlin, Dart, TypeScript, Elixir |
 | 2014 and later | Pale and faceted glass | Thorns of glass and twisted iron | Swift, Vue, GDScript, Rust, Zig, Svelte, Astro |
 
-The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `dist/languages.js` and the styles are in `dist/newyork.js` and `dist/gotham.js`.
+The Languages list on the left counts nonblank lines. Click a language to fade every other building. The borough still sets the colors. Some languages have more than one possible year: Shell is dated by the Bourne shell, and Rust by version 1.0. The years are in `web/languages.js` and the styles are in `web/newyork.js` and `web/gotham.js`.
 
 ## Services and the port
 
@@ -345,7 +349,7 @@ The Languages list on the left counts nonblank lines. Click a language to fade e
 | Tractor trailer, with Data on | Data on its way between a warehouse and a file that opens it, in the color of the store, or an answer coming back over a bridge |
 | Bookstore, post office, restaurant | A guess at what a building works with: documents, messages, or requests that a model answers |
 
-Cranes, trailers at the loading doors and containers in the yard are scenery. Turn the shops off with Shops in the layers. To change what a shop stands for, edit the table at the top of `dist/shops.js`.
+Cranes, trailers at the loading doors and containers in the yard are scenery. Turn the shops off with Shops in the layers. To change what a shop stands for, edit the table at the top of `web/shops.js`.
 
 PostgreSQL, MySQL, SQLite, Amazon S3, SQS, DynamoDB, Docker, Redis, MongoDB, Elasticsearch, Kafka, RabbitMQ, LiteLLM, Stripe, email and Slack are recognized from imports and calls. Tests, docs and examples are left out. From a compose file the map keeps only each container's name, image and number of configuration lines. Settings and passwords are dropped.
 
@@ -393,7 +397,7 @@ The brick works in Gotham's harbor, the smoke and the steam are scenery. So is t
 
 The islands bend, blocks vary in size, and larger ones have a diagonal avenue. All of this follows from file paths, so a city looks the same each time you open the same files. Material and shape are only style, unless the tables above give them a meaning.
 
-`dist/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `dist/gotham.js` starts from that table and replaces the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `dist/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
+`web/newyork.js` holds what makes it New York: street and block sizes, the bend, the shoreline, the mix of building types, colors, roofs, trees and light. `web/gotham.js` starts from that table and replaces the look. To add a city, add another entry to `cities` in the same way, and it appears in the list. `web/buildings.js` holds the building shapes that any city can use. `npm test` checks that every city follows the same rules.
 
 ## Bring coverage and activity
 

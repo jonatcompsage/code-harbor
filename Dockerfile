@@ -4,7 +4,7 @@ FROM node:24-alpine
 RUN apk add --no-cache git && git config --system --add safe.directory '*' && mkdir /project
 WORKDIR /app
 COPY package.json start.cjs live.cjs ./
-COPY dist ./dist
+COPY web ./web
 # Inside a container the map has to answer on every interface. Publish the port to
 # 127.0.0.1 only, as in the README, so that no other computer can reach it.
 ENV CODE_HARBOR_HOST=0.0.0.0 CODE_HARBOR_PORT=7070
