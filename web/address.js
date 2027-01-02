@@ -36,16 +36,17 @@ function wallsOf(piece){
   return out
 }
 // The best place for a sign of this shape on one side: wide enough, flat, and over
-// the door. Without a wall it stands on two posts in front.
-function plateSpot(rows,lines,front){
+// the door, and not over the banner. Without a wall it stands on two posts in front.
+function plateSpot(rows,lines,front,flag=null){
   const long=Math.max(...lines.map(l=>l.length))*6+2.4,step=plateStep/2;let best=null;
   rows.forEach((raw,h)=>{
     // A single pole is no wall.
     const row=raw.map((v,i)=>[raw[i-1]??v,v,raw[i+1]??v].sort((a,b)=>a-b)[1]);
     for(let i=0;i<row.length;i++)if(row[i]>.5){
       let j=i;while(j+1<row.length&&row[j+1]>.5&&Math.abs(row[j+1]-row[j])<1.2)j++;
-      const wide=(j-i)*step,size=Math.min(.082,(wide-.3)/long);
-      if(size>.035){
+      // Smaller, where the banner leaves less room.
+      const wide=(j-i)*step,full=Math.min(.082,(wide-.3)/long);
+      for(const size of flag?[full,full*.8,full*.62]:[full])if(size>.035){
         // Anywhere along the wall, where no pole, stair or pipe is in front.
         const half=long*size/2/step,first=i+half,last=Math.max(first,j-half);
         for(let mid=first;mid<=last+.01;mid+=Math.max(1,(last-first)/8)){
@@ -54,8 +55,9 @@ function plateSpot(rows,lines,front){
           for(let k=a;k<=b;k++)for(const r of [raw,rows[h-1],rows[h+1]])if(r&&r[k]>most+.12){hidden+=r===raw?1:.35;ahead=Math.max(ahead,r[k])}
           // In front of a thin pipe or a ledge, if there is one.
           const over=hidden&&ahead-most<.8?ahead-most:0;if(over)hidden=0;
-          const score=size*36-(most-least)*.8-h*.3-Math.abs(mid-plateCols)*step*.08-Math.max(0,front-1.5-most)*.3-hidden*.4-over*.6;
-          if(!best||score>best.score)best={score,hidden,x:(mid-plateCols)*step,y:plateHeights[h],out:most+over+.06,size}
+          const tall=(lines.length*8.6+1.2)*size,covers=flag&&Math.abs((mid-plateCols)*step-flag.x)<(long*size+flag.size)/2&&Math.abs(plateHeights[h]-flag.y)<(tall+flag.size)/2;
+          const score=(covers?-2:0)+size*36-(most-least)*.8-h*.3-Math.abs(mid-plateCols)*step*.08-Math.max(0,front-1.5-most)*.3-hidden*.4-over*.6;
+          if(!best||score>best.score)best={score,hidden,covers,x:(mid-plateCols)*step,y:plateHeights[h],out:most+over+.06,size}
         }
       }
       i=j
@@ -66,7 +68,7 @@ function plateSpot(rows,lines,front){
 function plateMesh(piece,lot){
   const lines=plateLines(lot.stack?lot.stack.name:lot.path),walls=wallsOf(piece),G=city.titles;
   return plateSides.map((_,side)=>{
-    const spot=plateSpot(walls[side],lines,(side<2?5.5:5.9)*(side<2?lot.sz:lot.sx)),{x,y,out,size:s}=spot,m=new Mesh(new Float32Array(1<<12)),w=(Math.max(...lines.map(l=>l.length))*6+1.6)*s,h=(lines.length*8.6+1.2)*s;
+    const spot=plateSpot(walls[side],lines,(side<2?5.5:5.9)*(side<2?lot.sz:lot.sx),side?null:piece.flag),{x,y,out,size:s}=spot,m=new Mesh(new Float32Array(1<<12)),w=(Math.max(...lines.map(l=>l.length))*6+1.6)*s,h=(lines.length*8.6+1.2)*s;
     if(spot.posts)for(const k of [-.4,.4])m.box(x+w*k,.1,out-.08,.12,y-h/2,.12,G.frame);
     m.as(MAT.sign,()=>{m.box(x,y-h/2-.05,out-.06,w+.1,h+.1,.14,G.trim);m.box(x,y-h/2,out-.04,w,h,.14,G.board)});
     lines.forEach((l,i)=>lettering(m,l,x,y+h/2-s*1.3-i*8.6*s,out+.05,s,G.letters,1,MAT.lamp));

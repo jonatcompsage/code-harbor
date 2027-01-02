@@ -3,40 +3,40 @@
 // city file turns the year into an era of its own architecture, so an older
 // language stands in an older style. A year says nothing about the age of a file.
 // HTML is missing because its pages are stacked in buildings of their own.
-// `tag` is the short name on the banner at the door, with its cloth and ink.
+// `cloth` is its color in the lists. Its logo, in logos.js, is on the banner at the door.
 const languages=[
-  {key:'c',name:'C',tag:'C',year:1972,ends:/\.[ch]$/,cloth:0x4a5d73,ink:0xffffff},
-  {key:'sql',name:'SQL',tag:'SQL',year:1974,ends:/\.sql$/,cloth:0x1f6f6b,ink:0xffe9b0},
-  {key:'shell',name:'Shell',tag:'SH',year:1979,ends:/\.sh$/,cloth:0x2c6b4a,ink:0xe8f5d0},
-  {key:'objc',name:'Objective-C',tag:'OBJC',year:1984,ends:/\.mm?$/,cloth:0x3c5a9a,ink:0xffffff},
-  {key:'cpp',name:'C++',tag:'C++',year:1985,ends:/\.(?:cc|cpp|hpp)$/,cloth:0x123f77,ink:0xffffff},
-  {key:'perl',name:'Perl',tag:'PL',year:1987,ends:/\.pl$/,cloth:0x39457e,ink:0xe9dfc6},
-  {key:'python',name:'Python',tag:'PY',year:1991,ends:/\.py$/,cloth:0xffd23f,ink:0x1f4e79},
-  {key:'r',name:'R',tag:'R',year:1993,ends:/\.r$/i,cloth:0x8d97a5,ink:0x1b4fa0},
-  {key:'lua',name:'Lua',tag:'LUA',year:1993,ends:/\.lua$/,cloth:0x14146e,ink:0xffffff},
-  {key:'java',name:'Java',tag:'JAVA',year:1995,ends:/\.java$/,cloth:0xb23a2a,ink:0xffffff},
-  {key:'javascript',name:'JavaScript',tag:'JS',year:1995,ends:/\.[cm]?jsx?$/,cloth:0x24241f,ink:0xf7df1e},
-  {key:'php',name:'PHP',tag:'PHP',year:1995,ends:/\.php$/,cloth:0x6a72ab,ink:0xffffff},
-  {key:'ruby',name:'Ruby',tag:'RB',year:1995,ends:/\.rb$/,cloth:0x9b1324,ink:0xffffff},
-  {key:'css',name:'CSS',tag:'CSS',year:1996,ends:/\.css$/,cloth:0x663399,ink:0xffffff},
-  {key:'csharp',name:'C#',tag:'C#',year:2000,ends:/\.cs$/,cloth:0x37813a,ink:0xffffff},
-  {key:'scala',name:'Scala',tag:'SC',year:2004,ends:/\.scala$/,cloth:0xc22d40,ink:0xffffff},
-  {key:'fsharp',name:'F#',tag:'F#',year:2005,ends:/\.fs$/,cloth:0x378bba,ink:0xffffff},
-  {key:'sass',name:'Sass',tag:'SCSS',year:2006,ends:/\.scss$/,cloth:0xc6538c,ink:0xffffff},
-  {key:'clojure',name:'Clojure',tag:'CLJ',year:2007,ends:/\.clj$/,cloth:0x4f7f2f,ink:0xffffff},
-  {key:'go',name:'Go',tag:'GO',year:2009,ends:/\.go$/,cloth:0x00a5cc,ink:0xffffff},
-  {key:'kotlin',name:'Kotlin',tag:'KT',year:2011,ends:/\.kts?$/,cloth:0x8a55e8,ink:0xffffff},
-  {key:'dart',name:'Dart',tag:'DART',year:2011,ends:/\.dart$/,cloth:0x0b76b8,ink:0xffffff},
-  {key:'typescript',name:'TypeScript',tag:'TS',year:2012,ends:/\.[cm]?tsx?$/,cloth:0x2f74c0,ink:0xffffff},
-  {key:'elixir',name:'Elixir',tag:'EX',year:2012,ends:/\.exs?$/,cloth:0x5b3a73,ink:0xffffff},
-  {key:'swift',name:'Swift',tag:'SW',year:2014,ends:/\.swift$/,cloth:0xf05138,ink:0xffffff},
-  {key:'vue',name:'Vue',tag:'VUE',year:2014,ends:/\.vue$/,cloth:0x2f8f66,ink:0xffffff},
-  {key:'gdscript',name:'GDScript',tag:'GD',year:2014,ends:/\.gd$/,cloth:0x3f7ea6,ink:0xffffff},
+  {key:'c',name:'C',year:1972,ends:/\.[ch]$/,cloth:0x4a5d73},
+  {key:'sql',name:'SQL',year:1974,ends:/\.sql$/,cloth:0x1f6f6b},
+  {key:'shell',name:'Shell',year:1979,ends:/\.sh$/,cloth:0x2c6b4a},
+  {key:'objc',name:'Objective-C',year:1984,ends:/\.mm?$/,cloth:0x3c5a9a},
+  {key:'cpp',name:'C++',year:1985,ends:/\.(?:cc|cpp|hpp)$/,cloth:0x123f77},
+  {key:'perl',name:'Perl',year:1987,ends:/\.pl$/,cloth:0x39457e},
+  {key:'python',name:'Python',year:1991,ends:/\.py$/,cloth:0xffd23f},
+  {key:'r',name:'R',year:1993,ends:/\.r$/i,cloth:0x8d97a5},
+  {key:'lua',name:'Lua',year:1993,ends:/\.lua$/,cloth:0x14146e},
+  {key:'java',name:'Java',year:1995,ends:/\.java$/,cloth:0xb23a2a},
+  {key:'javascript',name:'JavaScript',year:1995,ends:/\.[cm]?jsx?$/,cloth:0x24241f},
+  {key:'php',name:'PHP',year:1995,ends:/\.php$/,cloth:0x6a72ab},
+  {key:'ruby',name:'Ruby',year:1995,ends:/\.rb$/,cloth:0x9b1324},
+  {key:'css',name:'CSS',year:1996,ends:/\.css$/,cloth:0x663399},
+  {key:'csharp',name:'C#',year:2000,ends:/\.cs$/,cloth:0x37813a},
+  {key:'scala',name:'Scala',year:2004,ends:/\.scala$/,cloth:0xc22d40},
+  {key:'fsharp',name:'F#',year:2005,ends:/\.fs$/,cloth:0x378bba},
+  {key:'sass',name:'Sass',year:2006,ends:/\.scss$/,cloth:0xc6538c},
+  {key:'clojure',name:'Clojure',year:2007,ends:/\.clj$/,cloth:0x4f7f2f},
+  {key:'go',name:'Go',year:2009,ends:/\.go$/,cloth:0x00a5cc},
+  {key:'kotlin',name:'Kotlin',year:2011,ends:/\.kts?$/,cloth:0x8a55e8},
+  {key:'dart',name:'Dart',year:2011,ends:/\.dart$/,cloth:0x0b76b8},
+  {key:'typescript',name:'TypeScript',year:2012,ends:/\.[cm]?tsx?$/,cloth:0x2f74c0},
+  {key:'elixir',name:'Elixir',year:2012,ends:/\.exs?$/,cloth:0x5b3a73},
+  {key:'swift',name:'Swift',year:2014,ends:/\.swift$/,cloth:0xf05138},
+  {key:'vue',name:'Vue',year:2014,ends:/\.vue$/,cloth:0x2f8f66},
+  {key:'gdscript',name:'GDScript',year:2014,ends:/\.gd$/,cloth:0x3f7ea6},
   // Rust counts from version 1.0.
-  {key:'rust',name:'Rust',tag:'RS',year:2015,ends:/\.rs$/,cloth:0xa04a22,ink:0xffffff},
-  {key:'zig',name:'Zig',tag:'ZIG',year:2016,ends:/\.zig$/,cloth:0xf0a020,ink:0x24241f},
-  {key:'svelte',name:'Svelte',tag:'SVT',year:2016,ends:/\.svelte$/,cloth:0xd93a12,ink:0xffffff},
-  {key:'astro',name:'Astro',tag:'AST',year:2021,ends:/\.astro$/,cloth:0x5a2ed6,ink:0xffffff}
+  {key:'rust',name:'Rust',year:2015,ends:/\.rs$/,cloth:0xa04a22},
+  {key:'zig',name:'Zig',year:2016,ends:/\.zig$/,cloth:0xf0a020},
+  {key:'svelte',name:'Svelte',year:2016,ends:/\.svelte$/,cloth:0xd93a12},
+  {key:'astro',name:'Astro',year:2021,ends:/\.astro$/,cloth:0x5a2ed6}
 ];
 const languageOf=path=>languages.find(l=>l.ends.test(path));
 const eraOf=lang=>lang&&city.eras.find(e=>lang.year<=e.until);
@@ -50,14 +50,22 @@ function usageOf(files){
   }
   return [...out.values()].sort((a,b)=>b.lines-a.lines||(a.key<b.key?-1:1))
 }
-// A banner by the door carries the exact language and its year.
+// A logo, `size` wide and high, with its middle at x and y.
+function logoOn(m,key,x,y,z,size){
+  const at=(s,i,n)=>parseInt(s.substr(i*2,2),16)*n;
+  m.as(MAT.sign,()=>{for(const [color,points,corners] of logos[key].slice(1))for(let i=0;i<corners.length/2;i+=3){
+    const [a,b,c]=[2,1,0].map(k=>{const p=at(corners,i+k,1);return [x+at(points,p*2,size/240)-size/2,y+size/2-at(points,p*2+1,size/240),z]});m.tri(a,b,c,color)
+  }})
+}
+// A banner by the door carries the logo of the language.
 function banner(m,lot,front){
-  const {tag,year,cloth,ink}=lot.lang,slim=Math.abs(front.x)>2.4;
-  const foot=lot.shop?4.4:Math.max(.75,Math.min(2.5,front.h-3)),k=lot.shop?1:clamp((front.h+.4-foot)/3,.55,1);
-  const x=front.x-(lot.shop?3.2:lot.grand&&!slim?4.5:slim?2.2:3.1),z=front.z+.2,w=1.4,s=Math.min(.125,w*.92/(tag.length*6-1));
-  m.box(x,foot+3*k,z+.03,w+.3,.1,.1,0x2c2f31);
-  m.as(MAT.sign,()=>m.box(x,foot,z,w,3*k,.07,cloth));
-  lettering(m,tag,x,foot+2.2*k+s*3.5,z+.06,s,ink);lettering(m,String(year),x,foot+.8*k,z+.06,.05,ink)
+  const [cloth]=logos[lot.lang.key],slim=Math.abs(front.x)>2.4;
+  const foot=lot.shop?4.4:Math.max(.75,Math.min(2.5,front.h-3)),k=lot.shop?1:clamp((front.h+.4-foot)/3,.55,1),size=1.9*Math.max(k,.7),top=foot+3*k;
+  // A slim lot squeezes its building, but not the logo. It stays over its own lot.
+  const start=m.n,wide=1/(lot.sx||1),x=Math.max(front.x-(lot.shop?3.2:lot.grand&&!slim?4.5:slim?2.2:3.1),(size/2+.1)*wide-6),z=front.z+.2;
+  m.box(x,top,z+.03,size+.2,.1,.1,0x2c2f31);
+  m.as(MAT.sign,()=>m.box(x,top-size,z,size,size,.07,cloth));
+  logoOn(m,lot.lang.key,x,top-size/2,z+.06,size*.84);m.bend(start,(u,v)=>[x+(u-x)*wide,v]);m.flag={x:x*lot.sx,y:top-size/2,size}
 }
 // Languages: the list, and the panel for one of them.
 const languagePlaces=()=>usageOf(active().files);

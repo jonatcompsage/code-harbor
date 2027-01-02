@@ -500,11 +500,11 @@ async function check() {
     openTest();closePanel();endFlight();const many=new Map([...active().files,...['src/a_very_long_file_name_for_a_sign.py','src/useClassificationModelDetails.tsx','pkg/index.js','Makefile'].map(p=>[p,sourceFile(p,'x = 1\\n'.repeat(90))])]);applyBatch({files:many,title:'signs',skipped:0},false);
     assert.deepEqual(plateLines('a/b/plan.js'),['PLAN.JS']);assert.deepEqual(plateLines('pkg/index.js'),['PKG/INDEX.JS']);
     for(const p of many.keys()){const l=plateLines(p),all=l.join('');assert(l.length<3&&all.length>1);for(const c of all)assert(c===' '||glyphs[c],p+' has no letter '+c);if(p.length<50&&!/[^\\w.\\/#+-]/.test(p))assert(p.toUpperCase().endsWith(all.replace(/^.*\\//,'')),all)}
-    const scene=cityPieces(null,lots,grid,{...layerOptions(),fixtures:fix,...sites});let signs=0,posts=0,hidden=0;
+    const scene=cityPieces(null,lots,grid,{...layerOptions(),fixtures:fix,...sites});let signs=0,posts=0,hidden=0,covered=0;
     const mine=lots.filter(l=>l.file&&!l.file.retired&&!(l.stack&&l.order));
     for(const l of mine){
       const piece=scene.pieces.get('lot '+l.isle.app+' '+l.path),made=plateMesh(piece,l);assert.equal(made.length,4);
-      for(const {raw,spot} of made){signs++;posts+=!!spot.posts;hidden+=spot.hidden>1;assert(raw.length>500&&raw.every(Number.isFinite));let low=99,high=0,far=0;for(let i=0;i<raw.length;i+=STRIDE){low=Math.min(low,raw[i+1]);high=Math.max(high,raw[i+1]);far=Math.max(far,Math.hypot(raw[i],raw[i+2]))}assert(low>=.1&&high<7&&far<12.5,l.path+' '+[low,high,far])}
+      for(const {raw,spot} of made){signs++;posts+=!!spot.posts;hidden+=spot.hidden>1;covered+=!!spot.covers;assert(raw.length>500&&raw.every(Number.isFinite));let low=99,high=0,far=0;for(let i=0;i<raw.length;i+=STRIDE){low=Math.min(low,raw[i+1]);high=Math.max(high,raw[i+1]);far=Math.max(far,Math.hypot(raw[i],raw[i+2]))}assert(low>=.1&&high<7&&far<12.5,l.path+' '+[low,high,far])}
     }
     // Only from close by, only the sides in view, and the same picture is not made twice.
     const shown=view.seen,was={...cam},l=mine[0];view.seen=()=>2;view.camera({az:.6,el:.3,dist:30,target:[l.x,3,l.z]},0,0);
@@ -512,9 +512,9 @@ async function check() {
     const o=near.buffer;for(let i=0;i<o.length;i+=STRIDE)assert(Math.hypot(o[i]-view.eye[0],o[i+2]-view.eye[2])<plateReach+14);
     scene.moves.set('lot '+l.isle.app+' '+l.path,{});assert(addressMesh(scene,lots,view)!==near);scene.moves.clear();
     view.camera({az:.6,el:.6,dist:400,target:[l.x,3,l.z]},0,0);assert.equal(addressMesh(scene,lots,view),null);
-    view.seen=shown;view.camera(was,0,0);openTest();return JSON.stringify({signs,posts,hidden})
+    view.seen=shown;view.camera(was,0,0);openTest();return JSON.stringify({signs,posts,hidden,covered})
   })()`));
-  assert(plates.posts < plates.signs * .1 && plates.hidden < plates.signs * .1, JSON.stringify(plates));
+  assert(plates.posts < plates.signs * .1 && plates.hidden < plates.signs * .1 && plates.covered < plates.signs * .03, JSON.stringify(plates));
   console.log(`PASS address signs: ${plates.signs - plates.posts} of ${plates.signs} on a wall, all readable, and only drawn from close by`);
   // From time to time that car takes a bridge, looks around on the other side and comes back.
   const trips = JSON.parse(run(`(()=>{
@@ -616,7 +616,12 @@ async function check() {
     for(const e of 'js mjs cjs jsx ts tsx mts py rs go java c h cc cpp hpp cs rb php kt kts swift scala lua ex exs dart css scss vue svelte sql sh r pl gd m mm clj fs zig astro'.split(' ')){
       assert(allowedSource('a.'+e)&&languageOf('src/a.'+e),'no language for .'+e);assert.equal(languages.filter(l=>l.ends.test('a.'+e)).length,1,'two languages for .'+e)
     }
-    assert(!languageOf('a.html'));for(const l of languages){assert(eraOf(l));for(const ch of l.tag+l.year)assert(strokesOf(ch).length,'no letter '+ch)}
+    assert(!languageOf('a.html'));for(const l of languages){assert(eraOf(l));
+      // Its logo is whole triangles on its square, and big enough to see.
+      const m=new Mesh();logoOn(m,l.key,0,0,0,2);assert(m.n>0&&m.n/STRIDE/3<200,l.key+' has no logo');let size=0;
+      for(let i=0;i<m.n;i+=STRIDE*3){const [a,b,c]=[0,1,2].map(k=>[m.raw[i+k*STRIDE],m.raw[i+k*STRIDE+1]]);for(const p of [a,b,c])assert(Math.abs(p[0])<=1.001&&Math.abs(p[1])<=1.001);size+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/2}
+      assert(size>.3&&size<4.01,l.key+' logo '+size)}
+    assert.deepEqual(Object.keys(logos).sort(),languages.map(l=>l.key).sort());
     const names=l=>eraOf(languageOf(l)).name;assert.deepEqual(['a.sh','a.cpp','a.py','a.js','a.ts','a.rs'].map(names),city.eras.map(e=>e.name));
     const files=new Map(),kinds=new Map();
     for(const [i,e] of ['sh','cpp','py','js','ts','rs'].entries())for(let k=0;k<30;k++)files.set('src/part'+k%5+'/f'+k+'.'+e,sourceFile('f.'+e,'x = 1\\n'.repeat(12+k*k)));

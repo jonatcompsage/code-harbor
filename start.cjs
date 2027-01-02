@@ -57,6 +57,7 @@ const siteFiles = {
   'stacks.js': 'text/javascript',
   'stores.js': 'text/javascript',
   'languages.js': 'text/javascript',
+  'logos.js': 'text/javascript',
   'shops.js': 'text/javascript',
   'feed.js': 'text/javascript',
   'player.js': 'text/javascript',

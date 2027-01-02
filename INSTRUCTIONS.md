@@ -346,7 +346,7 @@ The code for this is in `web/library.js`.
 
 ## Languages
 
-The older a language is, the older its buildings look. A banner by the door has the exact language and the year it was first released. That year says nothing about the age of the file.
+The older a language is, the older its buildings look. A banner by the door has the logo of the language. The list at the left has the year it was first released, which says nothing about the age of the file.
 
 | First released | New York | Gotham | Steampunk | Cyberpunk | Languages |
 | --- | --- | --- | --- | --- | --- |

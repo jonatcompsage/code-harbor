@@ -95,3 +95,5 @@ On the page, **Timelapse** plays one at any time, and **City** switches between 
 ## License
 
 [MIT](LICENSE)
+
+The language logos are trademarks of their owners. Their outlines come from [Simple Icons](https://simpleicons.org) and [Devicon](https://devicon.dev).

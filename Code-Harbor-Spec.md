@@ -192,6 +192,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/wreck.js` | Demolition, rubble and the bulldozer |
 | `web/land.js` | Land bridges to islands that no API bridge reaches: their place, shape, road and list of shared code |
 | `web/patrol.js` | Police cars for code that guards something, and the streets and bridges that they and the car of the city take |
+| `web/logos.js` | The logo of each language as triangles, for the banners at the doors. From Simple Icons and Devicon |
 | `web/address.js` | The name of its file at the foot of every building, hung on the wall that is there and drawn from close by only |
 | `web/cars.js` | The car each city is known for: a cab, the Batmobile, a steam carriage and a hover car |
 | `web/roads.js` | The ways from each bridge into the streets, for the paving and the cars |
