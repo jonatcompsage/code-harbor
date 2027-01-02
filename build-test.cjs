@@ -1,64 +1,20 @@
 'use strict';
-// What goes into the builds, and the windows, without building or downloading anything.
-// server-test.cjs looks at the executable itself.
+// What goes into the executable and the Docker image, and direct drawing, without
+// building anything. server-test.cjs looks at the executable itself.
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
-const { targets } = require('./build.cjs');
-const { siteFiles, currentFolder } = require('./start.cjs');
-const { waysFor, findBrowser, openWindow } = require('./window.cjs');
-const wait = ms => new Promise(done => setTimeout(done, ms));
+const { monitor, siteFiles } = require('./test-reader.cjs');
 const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
 
-// Every script that `first` needs, by its path.
-function scriptsFrom(first, found = new Set()) {
-  if (found.has(first)) return found;
-  found.add(first);
-  if (!first.endsWith('.json')) for (const [, next] of read(first).matchAll(/\brequire\('(\.[^']+)'\)/g)) scriptsFrom(path.posix.join(path.posix.dirname(first), next), found);
-  return found;
-}
-
-function parts(top) {
-  const names = [...scriptsFrom('start.cjs')];
-  for (const name of ['start.cjs', 'live.cjs', 'window.cjs', 'package.json', 'web/project.js', 'web/services.js']) assert(names.includes(name), name);
-  // The executable serves everything in web/, and start.cjs what it lists.
+function parts() {
+  // The executable serves everything in web/, and test-reader.cjs what it lists.
   assert.deepEqual(fs.readdirSync(path.join(__dirname, 'web')).filter(n => !n.startsWith('.')).sort(), Object.keys(siteFiles).sort());
-  for (const { electronSum, go } of Object.values(targets)) assert(/^[0-9a-f]{64}$/.test(electronSum) && go.length);
   // The Docker image builds from the same files as the executable.
   const inImage = read('.dockerignore'), carried = [...read('embed.go').matchAll(/^\/\/go:embed (.+)$/gm)].flatMap(m => m[1].split(' '));
   assert(carried.length > 4); for (const name of [...carried, ...fs.readdirSync(__dirname).filter(n => /^(go\.mod|embed.*\.go)$/.test(n)), 'server/*.go', 'server/GO-LICENSE']) assert(inImage.includes('\n!' + name + '\n'), name + ' is not in the Docker image');
-  const project = path.join(top, 'project'), run = (...args) => spawnSync(process.execPath, [path.join(__dirname, 'start.cjs'), ...args], { cwd: project, encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: project, USERPROFILE: project } });
-  fs.mkdirSync(project); assert.equal(run('--version').stdout.trim(), 'Code Harbor ' + require('./package.json').version);
-  assert.match(run('--no-open').stderr, /not a project folder/);
-  assert.throws(() => currentFolder(path.parse(top).root, top), /not a project folder/);
-  assert.throws(() => currentFolder(top, top), /not a project folder/);
-  assert.equal(currentFolder(project, top), fs.realpathSync(project));
-  console.log('PASS build: every script and page file has a place in the executable and the image, and the home folder is never mapped');
-}
-
-async function windows(top) {
-  assert.deepEqual([waysFor('view', 'darwin'), waysFor('view', 'linux'), waysFor('app', 'darwin'), waysFor('direct', 'darwin'), waysFor('direct', 'win32')], [['view', 'app'], ['app'], ['app'], ['direct'], []]);
-  const only = (...places) => place => places.includes(place);
-  assert.equal(findBrowser({ platform: 'darwin', env: { HOME: '/Users/a' }, there: only('/Users/a/Applications/Chromium.app/Contents/MacOS/Chromium') }), '/Users/a/Applications/Chromium.app/Contents/MacOS/Chromium');
-  assert.equal(findBrowser({ platform: 'win32', env: { 'ProgramFiles(x86)': 'C:\\P' }, there: only('C:\\P\\Microsoft\\Edge\\Application\\msedge.exe') }), 'C:\\P\\Microsoft\\Edge\\Application\\msedge.exe');
-  assert.equal(findBrowser({ platform: 'linux', env: { PATH: '/usr/bin:/opt/bin' }, there: only('/opt/bin/chromium') }), '/opt/bin/chromium');
-  assert.equal(findBrowser({ platform: 'linux', env: { PATH: '/usr/bin' }, there: () => false }), null);
-  if (process.platform === 'win32') return;
-  // Browsers that are not there, that end at once, and that stay open without a window.
-  const fake = (name, code) => { const file = path.join(top, name); fs.writeFileSync(file, '#!' + process.execPath + '\n' + code, { mode: 0o755 }); return file; };
-  const log = path.join(top, 'log'), said = [], tell = line => said.push(line), before = process.env.CODE_HARBOR_BROWSER;
-  try {
-    process.env.CODE_HARBOR_BROWSER = path.join(top, 'none'); assert.equal(await openWindow('app', 'http://127.0.0.1:1/', { tell }), null); assert.match(said.pop(), /not found/);
-    process.env.CODE_HARBOR_BROWSER = fake('brief', 'process.exit(3)'); assert.equal(await openWindow('app', 'http://127.0.0.1:1/', { tell }), null); assert.match(said.pop(), /closed at once \(code 3\)/);
-    process.env.CODE_HARBOR_BROWSER = fake('stays', `require('fs').writeFileSync(${JSON.stringify(log)}, process.argv.slice(2).join('\\n')); setInterval(() => {}, 1000);`);
-    let pages = 1; const shown = await openWindow('app', 'http://127.0.0.1:1/x/', { tell, pages: () => pages }), args = fs.readFileSync(log, 'utf8').split('\n'), profile = args.find(a => a.startsWith('--user-data-dir=')).slice(16);
-    assert.equal(args[0], '--app=http://127.0.0.1:1/x/'); assert(fs.existsSync(path.dirname(profile)));
-    await wait(1500); pages = 0; await shown.closed; assert(!fs.existsSync(path.dirname(profile)), 'the profile is removed');
-  } finally { if (before === undefined) delete process.env.CODE_HARBOR_BROWSER; else process.env.CODE_HARBOR_BROWSER = before; }
-  console.log('PASS windows: the right program opens, ends with its page, and leaves nothing behind');
+  console.log('PASS build: every page file has a place in the executable and the image');
 }
 
 // Direct drawing runs the page's scripts on native/stage.js. Here the graphics card only counts.
@@ -76,7 +32,7 @@ async function direct() {
   const early = () => run("rig.mouse('move',500,400,0,false);rig.mouse('wheel',500,400,0,false,0,40);rig.key('keydown','h')");
   early();
   await pass(2); assert.match(calls[0][1], /^snapshot/);
-  const { monitor } = require('./start.cjs'), project = await monitor(path.join(__dirname, 'examples')), { snapshot } = project;
+  const project = await monitor(path.join(__dirname, 'examples')), { snapshot } = project;
   context.answer = JSON.stringify(snapshot(true)); run('rig.fetched(' + calls[0][0] + ',200,answer)');
   // It has been read here, but nothing is drawn yet.
   for (let i = 0; i < 20; i++) { await new Promise(setImmediate); early(); }
@@ -91,8 +47,4 @@ async function direct() {
   console.log('PASS direct drawing: the page\'s own scripts draw the city, its names and live changes without a page');
 }
 
-(async () => {
-  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-harbor-build-')));
-  try { parts(top); await Promise.all([windows(top), direct()]); }
-  finally { fs.rmSync(top, { recursive: true, force: true }); }
-})().catch(error => { console.error(error); process.exit(1); });
+(async () => { parts(); await direct(); })().catch(error => { console.error(error); process.exit(1); });

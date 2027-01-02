@@ -1,6 +1,5 @@
 'use strict';
-// The server in server/ (Go) against start.cjs (Node.js): the page must get the
-// same from both, for ordinary projects and for awkward and random ones.
+// The program in server/ against test-reader.cjs: the page must get the same from both, for ordinary projects and for awkward and random ones.
 //   node server-test.cjs [/path/to/project ...]   compares them on other projects instead
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,23 +7,29 @@ const path = require('node:path');
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
-const { monitor, createServer, siteFiles } = require('./start.cjs');
+const { monitor, createServer, siteFiles } = require('./test-reader.cjs');
 const dice = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const { go } = require('./build.cjs');
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const open = [];
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGALRM']) process.once(signal, () => { for (const end of open) end(); process.exit(1); });
 
-// Go's files stay in .local/, as with make. Its own test sorts these names.
+// Go's files stay in .local/, as with make.
+function go(args, more = {}) {
+  const top = path.join(__dirname, '.local', 'go'), home = path.join(top, 'home'); fs.mkdirSync(home, { recursive: true });
+  const env = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, GOENV: 'off', GOPATH: top, GOCACHE: path.join(top, 'cache'), GOTOOLCHAIN: 'local', GOFLAGS: '-buildvcs=false', GOPROXY: 'off', GOTELEMETRY: 'off', CGO_ENABLED: '0', ...more };
+  return execFileSync('go', args, { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e8 });
+}
+
+// Go's own test sorts these names.
 function build() {
   const folder = path.join(__dirname, '.local', 'testing'), file = path.join(folder, 'code-harbor' + (process.platform === 'win32' ? '.exe' : ''));
-  if (spawnSync('go', ['version']).status !== 0) return null;
+  if (spawnSync('go', ['version']).status !== 0) throw Error('These tests need Go 1.24 or newer: https://go.dev/dl/');
   const roll = dice(5), signs = [..."_-—,;:!?.'\"“’()[]{}@*/\\&#%•`^→+<=>|~$€😀0129 aAbBeEosSxXyYzZéÉèüÜßñçöåøØłžœæÆđ漢字я"], names = new Set();
   for (const a of signs) for (const more of ['', 'a', 'B']) names.add(a + more).add(more + a);
   while (names.size < 5000) names.add(Array.from({ length: 1 + Math.floor(roll() * 6) }, () => signs[Math.floor(roll() * signs.length)]).join(''));
   fs.mkdirSync(folder, { recursive: true }); const list = path.join(folder, 'names.json'); fs.writeFileSync(list, JSON.stringify([...names].sort((a, b) => a.localeCompare(b))));
   go(['build', '-o', file, './server']);
-  for (const GOOS of ['darwin', 'linux', 'windows']) go(['vet', './server'], { GOOS });
+  for (const GOOS of ['darwin', 'linux', 'windows']) go(['vet', './server', './tools'], { GOOS });
   go(['test', '-count=1', './server'], { NAMES: list });
   console.log('PASS Go server: builds for every system, sorts ' + names.size + ' names as JavaScript does, and finds the right browser');
   return file;
@@ -32,7 +37,7 @@ function build() {
 async function goServer(program, args, { cwd, env } = {}) {
   const child = spawn(program, [...args, '--no-open'], { cwd, env: { ...process.env, ...env } }); open.push(() => child.kill());
   let said = ''; child.stdout.on('data', text => { said += text; }); child.stderr.on('data', text => { said += text; });
-  for (let i = 0; i < 600 && !/^Open http.*\n/m.test(said) && child.exitCode === null; i++) await wait(20);
+  for (let i = 0; i < 600 && !/Ctrl\+C to stop\.\n/.test(said) && child.exitCode === null; i++) await wait(20);
   return { url: /^Open (http\S+)/m.exec(said)?.[1], said, child };
 }
 async function nodeServer(project, how) {
@@ -45,7 +50,7 @@ async function same(program, root, { history = 0, most, activity = null, label =
   let ours, trouble;
   try { ours = await monitor(root, history, activity, most); } catch (error) { trouble = error; }
   const go = await goServer(program, [root, ...history ? ['--history', String(history)] : [], ...most ? ['--max-files', String(most)] : [], ...activity ? ['--activity', activity] : []]);
-  if (trouble) { assert(!go.url, label + ': only start.cjs refused: ' + trouble.message); return null; }
+  if (trouble) { assert(!go.url, label + ': only test-reader.cjs refused: ' + trouble.message); return null; }
   assert(go.url, label + ': ' + go.said);
   const url = await nodeServer(ours), both = await Promise.all([url, go.url].map(async base => [await (await fetch(base + 'snapshot')).json(), await (await fetch(base + 'order')).json()]));
   const [[a, order], [b, goOrder]] = both;
@@ -160,7 +165,7 @@ async function requests(program, top) {
   const pairs = [['folder', await nodeServer(await monitor(root)), (await goServer(program, [root])).url], ['snapshot', await nodeServer(await monitor(root), { still: true }), (await goServer(program, [root, '--snapshot'])).url], ['film', await nodeServer(await monitor(root), { film: { seconds: 90, reverse: true } }), (await goServer(program, [root, '--timelapse', '1.5', '--reverse'])).url], ['GitHub', await nodeServer(null), (await goServer(program, ['https://github.com/a/b'])).url.split('?')[0]]];
   const keep = ['cache-control', 'referrer-policy', 'x-content-type-options', 'cross-origin-resource-policy', 'content-security-policy', 'content-type', 'access-control-allow-origin'];
   for (const [name, ours, theirs] of pairs) {
-    const asks = [...Object.keys(siteFiles).map(f => [f]), [''], ['?repo=a/b'], ['snapshot'], ['snapshot?since=1'], ['snapshot?since=9'], ['snapshot?most=0'], ['snapshot?most=3001'], ['snapshot?most=x'], ['snapshot?since=1&most=2'], ['order'], ['order?x'], ['events?since=x'], ['events?since=1'], ['app.js?x'], ['../start.cjs'], ['web/app.js'], ['%61pp.js'], ['embed.go'], ['LICENSE'],
+    const asks = [...Object.keys(siteFiles).map(f => [f]), [''], ['?repo=a/b'], ['snapshot'], ['snapshot?since=1'], ['snapshot?since=9'], ['snapshot?most=0'], ['snapshot?most=3001'], ['snapshot?most=x'], ['snapshot?since=1&most=2'], ['order'], ['order?x'], ['events?since=x'], ['events?since=1'], ['app.js?x'], ['../package.json'], ['web/app.js'], ['%61pp.js'], ['embed.go'], ['LICENSE'],
       ['', { method: 'POST' }], ['', { method: 'HEAD' }], ['', { method: 'OPTIONS' }], ['', { headers: { host: 'evil.example' } }], ['', { headers: { host: 'localhost:1' } }], ['', { headers: { origin: 'http://evil.example' } }], ['', { headers: { origin: 'null' } }], ['', { headers: { 'sec-fetch-site': 'cross-site' } }], ['', { headers: { 'sec-fetch-site': 'same-site' } }], ['', { headers: { 'sec-fetch-site': 'same-origin' } }], ['', { at: '/' }], ['', { at: '/app.js' }], ['', { at: '//x/' }]];
     for (const [route, how] of asks) {
       const [a, b] = await Promise.all([ours, theirs].map(base => raw(base + route, { ...how, ...how?.headers?.origin === 'self' ? {} : {} }))), what = name + ' ' + (how ? JSON.stringify(how) : '') + ' ' + route;
@@ -172,26 +177,77 @@ async function requests(program, top) {
   console.log('PASS both servers: the same answers, headers and refusals');
 }
 
-// The command line, without start.cjs's own name in it.
+// What the program says, word for word. X is its address.
 async function commands(program, top) {
-  const root = path.join(top, 'asked2'); save(root, 'a.js', '1'); const start = path.join(__dirname, 'start.cjs');
-  const plain = text => text.replace(/node start\.cjs/g, 'code-harbor').replace(/127\.0\.0\.1:\d+\/[0-9a-f]{48}/g, 'X').trim();
-  const wrong = [['--help'], ['--version'], [root, '--history'], [root, '--history', 'x'], [root, '--history', '11'], [root, '--max-files', '0'], [root, '--max-files', '3001'], [root, '--port', '70000'], [root, '--nope'], [root, '--timelapse', '11'], [root, '--timelapse', '--snapshot'], [root, '--reverse', '--snapshot'], [root, '--window', '--no-open'], [root, '--window', 'direct', '--snapshot'], [root, '--activity'], ['https://github.com/a', '--no-open'], ['https://github.com/a/b', '--snapshot'], ['https://github.com/a/b', '--max-files', '0'], ['github.com/a/b/tree/%zz', '--no-open']];
-  await Promise.all(wrong.map(async args => {
-    const [a, b] = await Promise.all([[process.execPath, [start, ...args]], [program, args]].map(([command, all]) => new Promise(done => { const c = spawn(command, all, { cwd: root }); let out = '', err = ''; c.stdout.on('data', t => { out += t; }); c.stderr.on('data', t => { err += t; }); c.on('close', code => done({ code, out: plain(out), err: plain(err) })); })));
-    assert.deepEqual(b, a, args.join(' '));
-  }));
-  const talk = async args => { const c = spawn(process.execPath, [start, ...args, '--no-open']); open.push(() => c.kill()); let out = ''; c.stdout.on('data', t => { out += t; }); for (let i = 0; i < 500 && !/Ctrl/.test(out); i++) await wait(20); await wait(30); return plain(out); };
-  for (const args of [[root], [root, '--snapshot'], [root, '--timelapse'], [root, '--reverse', '--timelapse', '.5'], ['git@github.com:a/b.git'], ['https://www.github.com/a/b.c/tree/x%2Fy/d é?q', '--history', '50', '--max-files', '7', '--timelapse', '2.5', '--reverse'], ['github.com/a/b/blob/main', '--timelapse'], [path.join(top, 'awkward'), '--max-files', '3']]) {
-    const [a, { child, said }] = await Promise.all([talk(args), goServer(program, args)]); await wait(30); assert.equal(plain(said), a, args.join(' ')); child.kill();
-  }
-  // Without a path it maps the folder it was started in, but never the home folder.
+  const root = path.join(top, 'asked2'), awkward = path.join(top, 'awkward'); save(root, 'a.js', '1');
+  const plain = text => text.replace(/127\.0\.0\.1:\d+\/[0-9a-f]{48}/g, 'X').trim();
+  const ask = args => new Promise(done => { const c = spawn(program, args, { cwd: root }); let out = '', err = ''; c.stdout.on('data', t => { out += t; }); c.stderr.on('data', t => { err += t; }); c.on('close', code => done({ code, out: plain(out), err: plain(err) })); });
+  const usage = 'code-harbor ["/path/to/project" | https://github.com/owner/name] [--window [app|direct]] [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
+  assert.deepEqual(await ask(['--help']), { code: 0, out: usage, err: '' });
+  assert.deepEqual(await ask(['--version']), { code: 0, out: 'Code Harbor ' + require('./package.json').version, err: '' });
+  const wrong = [
+    [[root, '--history'], usage],
+    [[root, '--history', 'x'], usage],
+    [[root, '--history', '11'], 'History must be 0 to 10.'],
+    [[root, '--max-files', '0'], 'Max files must be 1 to 3000.'],
+    [[root, '--max-files', '3001'], 'Max files must be 1 to 3000.'],
+    [[root, '--port', '70000'], 'The port must be 0 to 65535.'],
+    [[root, '--nope'], usage],
+    [[root, '--timelapse', '11'], 'A timelapse takes up to 10 minutes, for example --timelapse 5.'],
+    [[root, '--timelapse', '--snapshot'], 'Choose --timelapse or --snapshot, not both.'],
+    [[root, '--reverse', '--snapshot'], 'Choose --timelapse or --snapshot, not both.'],
+    [[root, '--window', '--no-open'], '--window needs a screen. Leave out --no-open, and run it outside Docker.'],
+    [[root, '--window', 'direct', '--snapshot'], '--window direct shows live changes only.'],
+    [[root, '--activity'], usage],
+    [['https://github.com/a', '--no-open'], 'Use an address such as https://github.com/owner/name.'],
+    [['https://github.com/a/b', '--snapshot'], '--activity and --snapshot are for a folder on this computer.'],
+    [['https://github.com/a/b', '--max-files', '0'], 'Max files must be 1 to 3000.'],
+    [['github.com/a/b/tree/%zz', '--no-open'], 'Use an address such as https://github.com/owner/name.'],
+  ];
+  await Promise.all(wrong.map(async ([args, why]) => assert.deepEqual(await ask(args), { code: 1, out: '', err: 'Code Harbor — ' + why }, args.join(' '))));
+  const talks = [
+    [[root], '1 source files, 0 skipped, 0 Git revisions. Plain directory.\nOpen http://X/'],
+    [[root, '--snapshot'], '1 source files, 0 skipped, 0 Git revisions. Plain directory.\nSnapshot: the city as it is now. Later edits are not shown.\nOpen http://X/'],
+    [[root, '--timelapse'], '1 source files, 0 skipped, 0 Git revisions. Plain directory.\nTimelapse: the city is built from nothing when the page opens, and follows your edits.\nOpen http://X/'],
+    [[root, '--reverse', '--timelapse', '.5'], '1 source files, 0 skipped, 0 Git revisions. Plain directory.\nTimelapse: the city is taken down to nothing when the page opens, and follows your edits.\nOpen http://X/'],
+    [['git@github.com:a/b.git'], 'GitHub: the page reads a/b by itself and looks for new commits. No folder on this computer is read.\nOpen http://X/?repo=a/b'],
+    [['https://www.github.com/a/b.c/tree/x%2Fy/d é?q', '--history', '50', '--max-files', '7', '--timelapse', '2.5', '--reverse'], 'GitHub: the page reads a/b.c by itself and looks for new commits. No folder on this computer is read.\nOpen http://X/?repo=a/b.c/tree/x%2Fy/d%20%C3%A9&max=7&history=10&timelapse=2.5&reverse'],
+    [['github.com/a/b/blob/main', '--timelapse'], 'GitHub: the page reads a/b by itself and looks for new commits. No folder on this computer is read.\nOpen http://X/?repo=a/b&timelapse='],
+    [[awkward, '--max-files', '3'], '3 source files, 14 skipped, 0 Git revisions. Git working tree.\n14 files are over the limit and not on the map. Add --max-files 17 to include them.\nAdd --history 5 to put recent commits on the timeline.\nOpen http://X/'],
+  ];
+  for (const [args, says] of talks) { const { child, said } = await goServer(program, args); assert.equal(plain(said), says + '\nKeep this address private. Press Ctrl+C to stop.', args.join(' ')); child.kill(); }
+  // Without a path it maps the folder it was started in, but never the home folder or the whole disk.
   const here = await goServer(program, [], { cwd: root }); assert.equal((await (await fetch(here.url + 'snapshot')).json()).name, 'asked2');
   const home = spawnSync(program, [], { cwd: root, env: { ...process.env, HOME: root, USERPROFILE: root }, encoding: 'utf8' }); assert.match(home.stderr, /not a project folder/); assert.equal(home.status, 1);
+  const disk = spawnSync(program, [], { cwd: path.parse(root).root, encoding: 'utf8' }); assert.match(disk.stderr, /not a project folder/); assert.equal(disk.status, 1);
   const taken = spawnSync(program, [root, '--no-open', '--port', new URL(here.url).port], { encoding: 'utf8' }); assert.match(taken.stderr, /is in use/);
   assert.match(spawnSync(program, ['--licenses'], { encoding: 'utf8' }).stdout, /MIT[\s\S]*The Go Authors/);
   if (process.platform !== 'win32') { const ended = new Promise(done => here.child.once('exit', code => done(code))); here.child.kill('SIGTERM'); assert.equal(await ended, 0); }
-  console.log('PASS both servers: the same options, messages and addresses');
+  console.log('PASS command line: options, messages and addresses, and the home folder is never mapped');
+}
+
+// The address opens in the browser. A stand-in for the system's opener writes it down.
+async function launches(program, top) {
+  if (process.platform === 'win32') return;
+  const root = path.join(top, 'awkward'), bin = path.join(top, 'fake-bin'), opened = path.join(top, 'opened.txt'); fs.mkdirSync(bin);
+  for (const name of ['open', 'xdg-open']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nprintf %s "$1" > "' + opened + '"\n', { mode: 0o755 });
+  const launch = async (...flags) => {
+    const child = spawn(program, [root, ...flags], { env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH } }); open.push(() => child.kill());
+    let out = ''; child.stdout.on('data', t => { out += t; }); child.stderr.on('data', t => { out += t; });
+    const ended = new Promise(done => child.once('close', done));
+    for (let i = 0; i < 100 && child.exitCode === null && !out.includes('Ctrl+C'); i++) await wait(50);
+    for (let i = 0; i < 30 && child.exitCode === null && !(fs.existsSync(opened) && fs.statSync(opened).size); i++) await wait(50);
+    const url = fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : null; fs.rmSync(opened, { force: true }); child.kill(); await ended;
+    return { out, url };
+  };
+  const plain = await launch('--max-files', '1'); assert(plain.url && plain.out.includes('Open ' + plain.url), plain.out);
+  assert.match(plain.out, /over the limit and not on the map\. Add --max-files \d+ /); assert.match(plain.out, /--history 5/);
+  const quiet = await launch('--no-open', '--history', '2'); assert.equal(quiet.url, null); assert.match(quiet.out, /2 Git revisions/);
+  const probe = http.createServer(); await new Promise(done => probe.listen(0, '127.0.0.1', done)); const { port } = probe.address();
+  assert.match((await launch('--no-open', '--port', String(port))).out, /is in use\. Choose another with --port/);
+  await new Promise(done => probe.close(done));
+  assert.match((await launch('--no-open', '--port', String(port))).out, new RegExp('Open http://127\\.0\\.0\\.1:' + port + '/'));
+  console.log('PASS browser launch, --no-open, --max-files, --port');
 }
 
 // Closing a window ends the program, and ending the program closes the window.
@@ -214,11 +270,10 @@ async function windows(program, top) {
 
 (async () => {
   const program = build();
-  if (!program) return console.log('SKIP the Go server: Go is not installed, so it was not compared with start.cjs');
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-harbor-go-')));
   try {
     const others = process.argv.slice(2);
     for (const root of others) { const from = performance.now(), { first } = await same(program, path.resolve(root), { history: fs.existsSync(path.join(root, '.git')) ? 5 : 0 }); console.log('PASS same for ' + path.basename(path.resolve(root)) + ': ' + first.current.files.length + ' files, ' + first.history.length + ' revisions, ' + Math.round(performance.now() - from) + ' ms'); }
-    if (!others.length) { await fixed(program, top); await Promise.all([random(program, top), live(program, top), requests(program, top), commands(program, top), windows(program, top)]); }
+    if (!others.length) { await fixed(program, top); await Promise.all([random(program, top), live(program, top), requests(program, top), commands(program, top), launches(program, top), windows(program, top)]); }
   } finally { for (const end of open) end(); await wait(100); fs.rmSync(top, { recursive: true, force: true }); }
 })().then(() => process.exit(0), error => { for (const end of open) end(); console.error(String(error.stack).slice(0, 2500)); process.exit(1); });

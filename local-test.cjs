@@ -2,53 +2,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { setTimeout: wait } = require('node:timers/promises');
-const { monitor, createServer, wanted } = require('./start.cjs');
-
-// Run the real command with a stand-in for the system's browser opener.
-async function commandLine(root) {
-  const bin = path.join(root, 'fake-bin'), opened = path.join(root, 'opened.txt');
-  fs.mkdirSync(bin);
-  for (const name of ['open', 'xdg-open']) {
-    fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nprintf %s "$1" > "' + opened + '"\n', { mode: 0o755 });
-  }
-  const launch = async (...flags) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'start.cjs'), root, ...flags], {
-      env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH }
-    });
-    let out = '';
-    child.stdout.on('data', d => { out += d; });
-    child.stderr.on('data', d => { out += d; });
-    const exit = once(child, 'exit');
-    for (let i = 0; i < 100 && child.exitCode === null && !out.includes('Ctrl+C'); i++) await wait(50);
-    for (let i = 0; i < 30 && child.exitCode === null && !fs.existsSync(opened); i++) await wait(50);
-    const url = fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : null;
-    fs.rmSync(opened, { force: true });
-    child.kill();
-    await exit;
-    return { out, url };
-  };
-  const plain = await launch('--max-files', '1');
-  assert(plain.url && plain.out.includes('Open ' + plain.url), plain.out);
-  assert.match(plain.out, /over the limit and not on the map\. Add --max-files \d+ /);
-  assert.match(plain.out, /--history 5/);
-  const quiet = await launch('--no-open', '--history', '2');
-  assert.equal(quiet.url, null);
-  assert.match(quiet.out, /2 Git revisions/);
-  assert.match((await launch('--max-files')).out, /Code Harbor — node start\.cjs/);
-  const probe = require('node:net').createServer().listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const { port } = probe.address();
-  assert.match((await launch('--no-open', '--port', String(port))).out, /is in use\. Choose another with --port/);
-  probe.close();
-  await once(probe, 'close');
-  assert.match((await launch('--no-open', '--port', String(port))).out, new RegExp('Open http://127\\.0\\.0\\.1:' + port + '/'));
-  assert.match((await launch('--port', '70000')).out, /The port must be 0 to 65535/);
-  console.log('PASS command line, browser launch, --no-open, --max-files, --port');
-}
+const { monitor, createServer, wanted } = require('./test-reader.cjs');
 
 async function test() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'harbor-test-'));
@@ -180,7 +137,6 @@ async function test() {
     const back = await (await fetch(url + 'snapshot?most=500')).json();
     assert.deepEqual([back.limits.files, back.current.files.length], [500, body.current.files.length]);
     console.log('PASS loopback API, asset allowlist, update polling, origin and method checks');
-    if (process.platform !== 'win32') await commandLine(root);
   } finally {
     if (server) { server.close(); server.closeAllConnections(); }
     fs.rmSync(root, { recursive: true, force: true });

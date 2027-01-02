@@ -1,6 +1,6 @@
 package main
 
-// Git, through fixed commands that only read. This follows start.cjs.
+// Git, through fixed commands that only read.
 
 import (
 	"bytes"

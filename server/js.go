@@ -1,7 +1,7 @@
 package main
 
 // Where Go and JavaScript treat text differently, this follows JavaScript, so that
-// the page gets the same from this server as from start.cjs.
+// the page gets the same from this server as it makes of a folder by itself.
 
 import (
 	"bytes"

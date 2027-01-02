@@ -1,5 +1,5 @@
 #!/bin/sh
-# Open a project in Code Harbor with Docker. Node.js isn't needed.
+# Open a project in Code Harbor with Docker. Nothing else is needed.
 #   ./harbor.sh https://github.com/owner/name
 #   ./harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--max-files 3000]
 #   PORT=8000 ./harbor.sh /path/to/your/project     use another port

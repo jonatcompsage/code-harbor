@@ -2,7 +2,7 @@
 
 The [README](README.md) has the quick start. This page has the rest.
 
-- **Running it:** [live, timelapse or snapshot](#live-timelapse-or-snapshot) · [in the browser only](#in-the-browser-only) · [with Node.js](#run-it-with-nodejs) · [with Docker](#run-it-with-docker) · [all options](#more-ways-to-run-it) · [troubleshooting](#troubleshooting)
+- **Running it:** [live, timelapse or snapshot](#live-timelapse-or-snapshot) · [in the browser only](#in-the-browser-only) · [with Go](#run-it-with-go) · [with Docker](#run-it-with-docker) · [all options](#more-ways-to-run-it) · [troubleshooting](#troubleshooting)
 - **Reading the city:** [controls](#explore) · [boroughs and buildings](#boroughs-and-buildings) · [what the code is built from](#what-the-code-is-built-from) · [library](#the-public-library) · [languages](#languages) · [services and the port](#services-and-the-port) · [islands, bridges and models](#islands-bridges-and-models) · [traffic](#traffic) · [the two cities](#the-cities)
 - **Going further:** [coverage and activity](#bring-coverage-and-activity) · [changing the code](#verify-or-modify)
 
@@ -16,7 +16,7 @@ The [README](README.md) has the quick start. This page has the rest.
 | Look at it as it is now | `--snapshot` | The city is drawn once. Later edits are not shown |
 
 ```sh
-node start.cjs "/path/to/your/project" --timelapse 5
+go run ./server "/path/to/your/project" --timelapse 5
 ```
 
 With Docker, put the option after the folder:
@@ -67,32 +67,32 @@ The whole app is the `web` folder: plain files that any web host can serve, and 
 
 **Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham`, `&city=steampunk` or `&city=cyberpunk` for another city, or `&max=3000` for more files.
 
-**Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Node.js or Docker for those.
+**Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Go or Docker for those.
 
 A page from a web host can only talk to itself and GitHub. Your folder stays in your browser.
 
-## Run it with Node.js
+## Run it with Go
 
-Check your version with `node --version`. There is nothing to build or install.
+Check your version with `go version`. It has to be 1.24 or newer. There is nothing to install or download. Run this in the folder with the code. The first start takes a little longer.
 
 ```sh
-node start.cjs "/path/to/your/project"
+go run ./server "/path/to/your/project"
 ```
 
 The map opens in your browser. Drag to turn the city, scroll to zoom, and click a building to see its code. The address is new each time you start it, so an old tab stops working.
 
-No project at hand? Map Code Harbor itself with `node start.cjs web`.
+No project at hand? Map Code Harbor itself with `go run ./server web`.
 
 ## Build an executable
 
-One file with everything in it, for computers without Node.js or Docker. Building needs [Go](https://go.dev/dl/) 1.24 or newer and Node.js 18.17 or newer, and no internet connection. On Windows, or without `make`, use `node build.cjs mac`, `linux`, `windows`, `pi`, `release` or `desktop` instead.
+One file with everything in it, for computers without Go or Docker. Building needs [Go](https://go.dev/dl/) 1.24 or newer, and no internet connection. On Windows, or without `make`, use `go run ./tools` with `mac`, `linux`, `windows`, `pi` or `release` instead.
 
 ```sh
 make          # all four systems, in bin/
 make mac      # or one of them: mac, linux, windows, pi
 make setup    # this computer's version, as .local/bin/code-harbor
 make release  # all four, packed with checksums in bin/release/. Mac only
-make clean    # remove everything that was built and downloaded
+make clean    # remove everything that was built
 ```
 
 | File | For |
@@ -108,7 +108,7 @@ make clean    # remove everything that was built and downloaded
 .local/bin/code-harbor --window            # in a window of its own
 ```
 
-- It takes the same options as `node start.cjs`, and `--version` and `--licenses`.
+- It takes the same options as `go run ./server`, and `--version` and `--licenses`.
 - The Mac file is about 15 MB, and the others about 7 MB. Nothing else has to be installed to run them.
 - Go's own files stay in `.local/`, inside this folder. Nothing is written to your home folder.
 - From your home folder or the top of the disk, it asks for a path instead of reading everything.
@@ -124,14 +124,12 @@ make clean    # remove everything that was built and downloaded
 | `--window` | A window without a browser on a Mac, drawn by the web engine in macOS. Elsewhere the same as `--window app` | Everywhere |
 | `--window app` | Chrome, Edge or Chromium without tabs or an address bar | Where one is installed |
 | `--window direct` | A trial: the city straight on the graphics card, with no web page | Mac |
-| `make desktop` | A separate Electron app, with its own Chromium. It is about 260 MB, in `bin/desktop-mac` or the like | Mac, Linux, Windows |
 
 - Closing the window stops the map, and Ctrl+C closes the window.
 - These windows keep nothing between runs, so sound is muted each time.
 - For another browser of the Chrome family, set `CODE_HARBOR_BROWSER` to its program.
 - `--window direct` shows the city, its names and live changes. Drag, scroll, the arrow keys, + and - move the view, and H goes back. It has no panels, search, code, timelapse, photos or sound, and doesn't open GitHub repositories.
-- With `node start.cjs --window` on a Mac, run `make native` once before.
-- Started without a folder, the Electron app asks for one.
+- On a Mac, the window without a browser is only in the executable. `go run ./server --window` uses Chrome, Edge or Chromium.
 
 ## Run it with Docker
 
@@ -181,21 +179,21 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 
 ## More ways to run it
 
-These use Node.js. `--history`, `--max-files`, `--timelapse` and `--snapshot` work with Docker too.
+These use Go. With the executable, write `code-harbor` in place of `go run ./server`. `--history`, `--max-files`, `--timelapse` and `--snapshot` work with Docker too.
 
 If the project uses Git, add up to ten recent commits to the timeline.
 
 ```sh
-node start.cjs "/absolute/path/to/your/project" --history 5
+go run ./server "/absolute/path/to/your/project" --history 5
 ```
 
 On Windows, a PowerShell command can look like this.
 
 ```powershell
-node .\start.cjs "C:\Users\Alex\Projects\store" --history 5
+go run .\server "C:\Users\Alex\Projects\store" --history 5
 ```
 
-To run it from anywhere, run `npm link` here once. Then use `code-harbor "/absolute/path/to/your/project"`.
+To run it from anywhere, [build the executable](#build-an-executable) and copy it to a folder on your `PATH`. Then use `code-harbor "/absolute/path/to/your/project"`.
 
 | Option | Effect |
 | --- | --- |
@@ -214,7 +212,7 @@ Keep the printed address private. A saved file shows on the map in well under a 
 
 The map holds up to 500 supported files, and you can choose any number up to 3,000:
 
-- **On the page:** choose **Project**, type a number under **Files to map at most**, then **Update this map**. It works for a GitHub repository, a folder opened in the browser, and a folder you started with Node.js or Docker. The number is kept until you close the tab.
+- **On the page:** choose **Project**, type a number under **Files to map at most**, then **Update this map**. It works for a GitHub repository, a folder opened in the browser, and a folder you started with Go or Docker. The number is kept until you close the tab.
 - **When you start it:** add `--max-files 3000`.
 
 More files take longer to load and need a faster computer. When a project has more than the limit, code comes before tests, and tests before pages and examples. Project shows how many were left out. You can also open one folder of it, such as `/work/store/packages/payments/src`.
@@ -224,7 +222,7 @@ A file can be up to 650,000 bytes. All files together can be about 19 MB with th
 ## Try the sample activity
 
 ```sh
-node start.cjs web --activity examples/activity.json
+go run ./server web --activity examples/activity.json
 ```
 
 This maps Code Harbor's own front-end source. The supplied example marks `plan.js` as retired and gives four files illustrative traffic counts. In the browser, switch on Data and select `island.js`.
@@ -485,21 +483,21 @@ Generate LCOV using your project's test tooling. Put `lcov.info` in the project 
 For reported traffic, supply an aggregate activity file in the format shown in `examples/activity.json`. Paths must match the paths shown on the map. You can use the included `examples/reporter.cjs` in a Node development app or write the same JSON from any language.
 
 ```sh
-node start.cjs "/work/store" --history 5 --activity "/work/store-counts.json"
+go run ./server "/work/store" --history 5 --activity "/work/store-counts.json"
 ```
 
 The reader polls this file. The city animates people and trucks based on the counts. Without counts the routes use simulated requests. Test coverage, explicit retirements and traffic do not change a building's size. Gold windows are tested code. Night alone uses cool white.
 
 ## Verify or modify
 
-Run `npm test` from this directory. The tests use Node built-ins and Git. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, live updates, the timelapse, `--snapshot`, moving boats and cars, and size that counts use as well as length are additions to that specification.
+Run `npm test` from this directory. The tests need Node.js 18.17 or newer, Go and Git. Nothing else here needs Node.js. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, live updates, the timelapse, `--snapshot`, moving boats and cars, and size that counts use as well as length are additions to that specification.
 
 ## Troubleshooting
 
 - **GitHub's hourly limit is used up** — GitHub answers 60 requests an hour from one address without signing in. Opening a repository takes about 8, a timelapse up to 20 more, and looking for commits 30 an hour. The page says when it goes on by itself. Opening the same repository again costs less.
 - **A repository can't be opened** — It has to be public. For a private one, clone it and use the folder.
 - **The city is empty** — The folder has no supported source files yet. Save one, or choose a source folder directly. Common build and dependency directories are skipped when nested.
-- **Docker can't read the Git project** — Mount the top folder of the checkout. A linked Git worktree keeps its history in another folder, so use Node.js for it.
+- **Docker can't read the Git project** — Mount the top folder of the checkout. A linked Git worktree keeps its history in another folder, so use Go or the executable for it.
 - **No commits yet** — Omit `--history` until the checkout has a commit. Restart the command to load newer commits.
 - **Page shows Monitoring paused** — Confirm that the folder and optional JSON file are readable and your command is still running. Choose Resume monitoring. Restarting the launcher creates a new URL.
 - **Missing coverage** — Check the `SF:` entries against selected relative paths. Historical commits do not load past reports.

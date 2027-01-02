@@ -162,7 +162,7 @@ function projectDialog(trouble=''){
   const state=source!=='watch'?'':paused?'Monitoring paused.':kind==='local'?'A saved file shows here at once. Last update '+lastScan+'.':origin.pace()+' while this page is open. Last look '+lastScan+'.';
   dialog(origin?'Project':'Open project',(trouble?'<p role="alert"><strong>'+esc(trouble)+'</strong></p>':'')+(origin?'<p><strong>'+esc(projectName)+'</strong> · '+facts+'</p>':'')+(state?'<p>'+esc(state)+'</p>':'')+
     (left?'<p>'+left+' files are over the limits and not on the map.'+' Map more files below, or open one folder of the project.'+'</p>':'')+
-    (isLocal?'<p>The local reader watches the folder you passed to Node, and this page can reach nothing else. For a GitHub repository, run <code>node start.cjs https://github.com/owner/name</code>.</p>':
+    (isLocal?'<p>The local reader watches the folder you started it with, and this page can reach nothing else. For a GitHub repository, run <code>code-harbor https://github.com/owner/name</code>.</p>':
       '<form id="repoForm"><label for="repoUrl">Public GitHub repository</label><div class="field"><input id="repoUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="github.com/owner/name"><button class="primary">Open</button></div>'+
       '<p class="muted">A branch or a folder works too: github.com/owner/name/tree/main/src. New commits show within a few minutes.</p></form>')+
     '<form id="mostForm"><label for="most">Files to map at most</label><div class="field"><input id="most" type="number" inputmode="numeric" min="1" max="'+mostFiles+'" step="1" required value="'+mostFilesWanted+'">'+(origin?'<button>Update this map</button>':'')+'</div>'+

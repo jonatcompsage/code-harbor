@@ -1,6 +1,6 @@
-// Code Harbor as one program, without Node.js. It reads a project, serves the page
-// that draws it and tells the page about each saved change. `node start.cjs` does
-// the same, and server-test.cjs compares the two.
+// Code Harbor as one program. It reads a project, serves the page
+// that draws it and tells the page about each saved change. server-test.cjs
+// compares its answers with those of test-reader.cjs.
 package main
 
 import (

@@ -1,6 +1,6 @@
 package main
 
-// Opens the map in a window of its own, in place of a browser tab. This follows window.cjs.
+// Opens the map in a window of its own, in place of a browser tab.
 //   view    the web engine built into macOS, in a small program of ours
 //   app     Chrome, Edge or Chromium, without tabs or an address bar
 //   direct  a trial on macOS: drawn straight to the graphics card, without a page

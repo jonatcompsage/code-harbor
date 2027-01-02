@@ -11,7 +11,7 @@ const { repoFrom, pagesRepo, githubSource } = require('./web/github.js');
 const { inOrder, stepsFor, draft, filmOf } = require('./web/player.js');
 const { applyChange, applyFrame, difference, packFiles } = require('./web/feed.js');
 const { limitsFor, readBatch } = require('./web/project.js');
-const { monitor } = require('./start.cjs');
+const { monitor } = require('./test-reader.cjs');
 
 const code = (name, n) => Array.from({ length: n }, (_, i) => 'export const ' + name + i + ' = ' + i + ';').join('\n') + '\n';
 const shaOf = text => createHash('sha1').update(text).digest('hex');

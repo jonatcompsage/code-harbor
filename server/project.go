@@ -1,7 +1,7 @@
 package main
 
 // What belongs on the map, how it is read, and what changed between two moments.
-// This follows start.cjs, web/project.js and web/feed.js. Projects are only read.
+// This follows web/project.js and web/feed.js. Projects are only read.
 
 import (
 	"bytes"

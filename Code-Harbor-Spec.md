@@ -1,14 +1,14 @@
 # Code Harbor 2.0
 ## Product and implementation specification
 
-Code Harbor maps a source tree to an interactive, Manhattan-inspired island. A developer can follow a saved change from a skyline marker to a source line, then rewind to the previous version without switching branches. The application is read-only. A local session requires Node.js 18.17 or later, a modern browser, and Git for Git working trees.
+Code Harbor maps a source tree to an interactive, Manhattan-inspired island. A developer can follow a saved change from a skyline marker to a source line, then rewind to the previous version without switching branches. The application is read-only. A local session requires the executable, Docker, or Go 1.24 or later to run it from source, with a modern browser, and Git for Git working trees.
 
 ### 1. Launch modes
 
 | Mode | Input | Refresh | History |
 | --- | --- | --- | --- |
-| Local reader | `node start.cjs "/path/to/project" [--history 5] [--activity counts.json]` | Pushed by the loopback reader | Optional commits and in-memory edits |
-| GitHub repository | `?repo=owner/name`, the Project window, or `node start.cjs https://github.com/owner/name` | Look for commits every two minutes | The last five commits, and each new one |
+| Local reader | `code-harbor "/path/to/project" [--history 5] [--activity counts.json]` | Pushed by the loopback reader | Optional commits and in-memory edits |
+| GitHub repository | `?repo=owner/name`, the Project window, or `code-harbor https://github.com/owner/name` | Look for commits every two minutes | The last five commits, and each new one |
 | Browser watch | A permitted directory handle | File change events where the browser has them, and a look every five seconds | In-memory edits |
 | Browser snapshot | A directory of files selected in the browser | Reselect a folder with the same name | Compare manual snapshots |
 
@@ -143,7 +143,7 @@ The local reader binds only to `127.0.0.1` and creates a random, 24-byte URL tok
 | Relative GET route | Result |
 | --- | --- |
 | `./` | Local version of the client with a reader marker |
-| Named front-end assets | Only the fixed list in `start.cjs`, which is also what the executable carries |
+| Named front-end assets | Only the files of `web/` that the executable carries |
 | `snapshot` | Project name, revision, current frame and optional history |
 | `snapshot?since=N` | HTTP 204 when unchanged, otherwise the current frame and an empty history list |
 | `events?since=N` | Server-sent events, one for each change |
@@ -157,7 +157,6 @@ The source may contain sensitive literals or previously committed secrets. Git f
 
 | File | Responsibility |
 | --- | --- |
-| `start.cjs` | CLI, scanner, Git history, activity adapter and loopback server |
 | `web/index.html`, `web/style.css`, `web/mark.svg` | Controls, responsive panels and original mark |
 | `web/cornice.svg`, `web/arches.svg` | The carved band under each panel title in New York and Gotham. The other cities draw theirs in `style.css` |
 | `web/project.js` | Filters, reading, coverage, analysis, change states and diff |
@@ -173,17 +172,14 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/github.js` | Public GitHub repositories and their new commits |
 | `web/player.js` | The order, the steps and the clock of a timelapse, in both directions |
 | `web/session.js` | Opening a project, following it, and the timelapse controls |
-| `live.cjs` | Folder watching and server-sent events |
-| `window.cjs` | Opens the map in a window of its own, and ends with it |
 | `native/window.swift` | That window on macOS, with the system's web engine |
 | `native/direct.swift`, `native/stage.js` | A trial on macOS: the page's scripts on a stand-in page, drawn with OpenGL |
-| `desktop/main.cjs` | The same server and page as an Electron app |
-| `server/main.go`, `server/serve.go` | The executable and the Docker image: options, the page, and live changes, without Node.js |
-| `server/project.go`, `server/git.go`, `server/setup.go` | Its reader for files, commits, compose files and Xcode projects. It follows `start.cjs` and the shared files in `web/` |
+| `server/main.go`, `server/serve.go` | The executable and the Docker image: options, the page, and live changes |
+| `server/project.go`, `server/git.go`, `server/setup.go` | Its reader for files, commits, compose files and Xcode projects. It follows the shared files in `web/` |
 | `server/js.go` | Text, numbers and the order of names as JavaScript has them |
-| `server/window.go` | Its windows, as in `window.cjs` |
+| `server/window.go` | Opens the map in a window of its own, and ends with it |
 | `embed.go`, `go.mod` | What the executable carries inside it |
-| `build.cjs`, `Makefile` | Make one executable for each system, the release archives and the Electron app |
+| `tools/main.go`, `Makefile` | Make one executable for each system, and the release archives |
 | `web/families.js` | More building shapes for each kind of code, and for tests, routes, commands and setup files |
 | `web/steampunk.js`, `web/cyberpunk.js` | Two more cities: their tables, shapes, roofs and scenery |
 | `web/xcode.js` | The targets of an Xcode project and the files in each |
@@ -201,13 +197,14 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
 | `test-project.cjs` | A small generated project for the tests |
+| `test-reader.cjs` | A second reader and server with the page's own rules for files, which the Go server is compared with. Only the tests use it |
 | `test.cjs` | Runs every test file below at the same time |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
 | `source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |
 | `live-test.cjs` | Live updates over HTTP, what the page is told about a timelapse, and snapshot mode |
-| `server-test.cjs` | The Go server against `start.cjs`, on awkward, random and changing projects. Skipped without Go |
-| `build-test.cjs` | What goes into the executable and the image, the choice and the end of windows, and direct drawing without a graphics card |
+| `server-test.cjs` | The Go server against `test-reader.cjs`, on awkward, random and changing projects, and its command line, browser launch and windows. Needs Go |
+| `build-test.cjs` | What goes into the executable and the image, and direct drawing without a graphics card |
 | `scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
 
-Run `npm test` in the extracted directory. The suite uses Node built-ins, Git, a disposable fixture and a loopback port. No package downloads are required. The scene suite exercises a software renderer with a minimal DOM harness. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.
+Run `npm test` in the extracted directory. Only the tests need Node.js, 18.17 or later. The suite uses Node built-ins, Go, Git, a disposable fixture and a loopback port. No package downloads are required. The scene suite exercises a software renderer with a minimal DOM harness. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.

@@ -1,7 +1,6 @@
 package main
 
-// Serves the page to this computer only, and pushes each saved change to it. This
-// follows createServer in start.cjs and live.cjs.
+// Serves the page to this computer only, and pushes each saved change to it.
 
 import (
 	"crypto/rand"

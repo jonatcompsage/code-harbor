@@ -5,9 +5,7 @@
   "license": "MIT",
   "description": "An interactive 3D city for exploring saved source changes.",
   "type": "commonjs",
-  "bin": { "code-harbor": "start.cjs" },
   "scripts": {
-    "start": "node start.cjs",
     "test": "node test.cjs"
   },
   "engines": { "node": ">=18.17" }

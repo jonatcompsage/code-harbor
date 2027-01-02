@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const { monitor } = require('./start.cjs');
+const { monitor } = require('./test-reader.cjs');
 const elements = {};
 const html = fs.readFileSync('web/index.html', 'utf8');
 const ctx = {

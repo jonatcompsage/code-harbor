@@ -7,7 +7,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
-const { monitor, createServer, firstCommits } = require('./start.cjs');
+const { monitor, createServer, firstCommits } = require('./test-reader.cjs');
 const { difference } = require('./web/feed.js');
 
 const open = [];
@@ -106,10 +106,6 @@ async function snapshots(root) {
   await wait(200);
   assert.deepEqual(await read(), first);
   assert.equal((await fetch(base + 'events?since=1')).status, 404);
-  const command = (...flags) => spawnSync(process.execPath, [path.join(__dirname, 'start.cjs'), root, '--no-open', ...flags], { encoding: 'utf8', timeout: 10000 });
-  assert.match(command('--timelapse', '11').stderr, /up to 10 minutes/);
-  assert.match(command('--timelapse', '--snapshot').stderr, /not both/);
-  assert.match(command('--reverse', '--snapshot').stderr, /not both/);
   // With a repository the page is all there is to serve, and it may ask GitHub.
   const { server, prefix } = createServer(null); await new Promise(done => server.listen(0, '127.0.0.1', done)); open.push(server);
   const page = 'http://127.0.0.1:' + server.address().port + prefix, main = await fetch(page + '?repo=a/b');

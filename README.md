@@ -20,7 +20,7 @@ It only reads your files. It never runs or changes them, and source from your co
 
 ## Install
 
-There is nothing to build or install for the browser or Node.js. Get the code:
+Get the code:
 
 ```sh
 git clone https://github.com/jonatcompsage/code-harbor.git
@@ -30,17 +30,17 @@ cd code-harbor
 | To run it | You need |
 | --- | --- |
 | In the browser | A current browser. For a public GitHub repository, you don't even need the code: use the [live page](https://jonatcompsage.github.io/code-harbor/) |
-| With Node.js | Node.js 18.17 or newer, and Git |
+| With Go | [Go](https://go.dev/dl/) 1.24 or newer, and Git. Nothing else is downloaded |
 | With Docker | Docker. Build the image once: `docker build -t code-harbor .` |
 
 ## Run it
 
 **In the browser.** Open the [live page](https://jonatcompsage.github.io/code-harbor/), or `web/index.html` from your copy. Choose **Project** and paste the address of a public GitHub repository.
 
-**With Node.js,** on a folder:
+**With Go,** on a folder:
 
 ```sh
-node start.cjs "/path/to/your/project"
+go run ./server "/path/to/your/project"
 ```
 
 **With Docker,** on a folder:
@@ -49,12 +49,12 @@ node start.cjs "/path/to/your/project"
 docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor
 ```
 
-Open the `http://127.0.0.1:…` address it prints. Node.js opens it for you. Press Ctrl+C to stop.
+Open the `http://127.0.0.1:…` address it prints. With Go it opens by itself. Press Ctrl+C to stop.
 
 **Both take a GitHub address too:**
 
 ```sh
-node start.cjs https://github.com/owner/name
+go run ./server https://github.com/owner/name
 ```
 
 ```sh
@@ -70,10 +70,10 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 code-harbor https://github.com
 | Reverse | `--timelapse 5 --reverse` | The finished city comes down, building by building |
 | Snapshot | `--snapshot` | The city as it is now. Later edits are not shown |
 
-With Node.js, put the option at the end:
+With Go, put the option at the end:
 
 ```sh
-node start.cjs "/path/to/your/project" --timelapse 5
+go run ./server "/path/to/your/project" --timelapse 5
 ```
 
 With Docker, put it after the folder inside the container, `/project`:
@@ -82,7 +82,7 @@ With Docker, put it after the folder inside the container, `/project`:
 docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor /project --timelapse 5
 ```
 
-To run it without Node.js or Docker, build one file of 7 to 15 MB with `make setup`, and add `--window` to open it in a window of its own. See [Build an executable](INSTRUCTIONS.md#build-an-executable).
+To run it without Go or Docker, build one file of 7 to 15 MB with `make setup`. It runs on any computer of the same kind. Add `--window` to open it in a window of its own. See [Build an executable](INSTRUCTIONS.md#build-an-executable).
 
 On the page, **Timelapse** plays one at any time, and **City** switches between New York, Gotham, Steampunk and Cyberpunk, the helicopter flies you around and over the city, the gold button puts you behind its cab, Batmobile, steam carriage or hover car, and the camera saves a photo of the view.
 
@@ -90,7 +90,7 @@ On the page, **Timelapse** plays one at any time, and **City** switches between 
 
 - **[INSTRUCTIONS.md](INSTRUCTIONS.md)** has everything else: what each building, bridge and vehicle means, all options, sharing links, GitHub Pages, large projects and troubleshooting.
 - **[Code-Harbor-Spec.md](Code-Harbor-Spec.md)** describes how it is built.
-- **To contribute,** fork the repository, run `npm test`, and open a pull request against `main`.
+- **To contribute,** fork the repository, run `npm test` (the tests are the only thing that needs [Node.js](https://nodejs.org), 18.17 or newer), and open a pull request against `main`.
 
 ## License
 

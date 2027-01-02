@@ -2,7 +2,7 @@
 // Projects on this computer, in the form that web/feed.js describes: through the
 // local reader, which pushes each change, or from a folder opened in the browser.
 
-// The command `node start.cjs /path` serves this page and watches the folder.
+// The program in server/ serves this page and watches the folder.
 // `most` asks it for another number of files.
 function localSource(most=0){
   let revision=0;

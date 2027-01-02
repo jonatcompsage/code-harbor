@@ -1,21 +1,16 @@
-#!/usr/bin/env node
 'use strict';
+// A second reader and server for the tests, with the page's own rules for files.
+// server-test.cjs compares the real one, in server/, with it. It is not a program.
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { randomBytes } = require('node:crypto');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./web/project.js');
 const { packFiles, difference } = require('./web/feed.js');
-const { repoFrom } = require('./web/github.js');
-const { follow, liveFeed } = require('./live.cjs');
-const { openWindow } = require('./window.cjs');
-const { version } = require('./package.json');
 
 const pageFile = name => fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
 
-const usage = 'node start.cjs ["/path/to/project" | https://github.com/owner/name] [--window [app|direct]] [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
 const siteFiles = {
   'index.html': 'text/html',
   'style.css': 'text/css',
@@ -322,6 +317,72 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
   return project;
 }
 
+// Calls `wake` when something in the folder changes. Returns a way to stop, or
+// null where the system cannot watch a whole folder.
+function watchFolder(root, wake) {
+  try {
+    const watcher = fs.watch(root, { recursive: true }, (event, name) => {
+      // Git, editors and builds write all the time in folders that are not mapped.
+      const parts = String(name || '').split(/[\\/]/), base = parts.pop();
+      if (parts.some(skipFolder) || (base.startsWith('.') && base !== '.gitignore')) return;
+      wake();
+    });
+    watcher.on('error', () => watcher.close());
+    return () => watcher.close();
+  } catch { return null; }
+}
+
+// Runs `scan` soon after the folder changes, and now and then in any case: some
+// network drives and containers do not report changes.
+function follow(root, scan) {
+  let soon = null, latest = 0, stopped = false;
+  const run = () => { clearTimeout(soon); soon = null; latest = 0; if (!stopped) scan(); };
+  const wake = () => {
+    const now = Date.now();
+    latest ||= now + 400;
+    clearTimeout(soon);
+    soon = setTimeout(run, Math.max(0, Math.min(70, latest - now)));
+  };
+  const unwatch = watchFolder(root, wake);
+  const timer = setInterval(run, unwatch && !process.env.CODE_HARBOR_HOST ? 5000 : 1500);
+  return () => { stopped = true; clearTimeout(soon); clearInterval(timer); unwatch?.(); };
+}
+
+// The open pages. Nothing is read while there are none.
+function liveFeed(project, scan) {
+  const pages = new Set();
+  let stop = null, beat = null;
+  const send = (res, event, data) => {
+    // A page that cannot keep up is let go. It connects again and catches up.
+    if (res.writableLength > 48e6) return res.destroy();
+    res.write((data.revision ? 'id: ' + data.revision + '\n' : '') + 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
+  };
+  const tell = (data, event = 'change') => { for (const res of pages) send(res, event, data); };
+  const look = () => scan().catch(() => tell({}, 'trouble'));
+  return {
+    size: () => pages.size,
+    add(req, res, since) {
+      if (pages.size >= 24) return false;
+      const known = Number(req.headers['last-event-id'] || since);
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
+      res.write('retry: 1500\n\n');
+      pages.add(res);
+      if (!stop) {
+        project.listeners.add(tell);
+        stop = project.follow(look);
+        beat = setInterval(() => { for (const page of pages) page.write(': still here\n\n'); }, 20000);
+      }
+      if (known !== project.revision) send(res, 'stale', {});
+      res.on('close', () => {
+        pages.delete(res);
+        if (pages.size || !stop) return;
+        stop(); stop = null; clearInterval(beat); project.listeners.delete(tell);
+      });
+      return true;
+    }
+  };
+}
+
 // Serves the page, and with a `project` its files and changes too. `film` has the
 // page open with a timelapse. Without a project nothing on this computer is read,
 // and the page may ask GitHub instead.
@@ -379,113 +440,4 @@ function createServer(project, { still = false, film = null } = {}) {
   return { server, prefix, pages: () => feed ? feed.size() : 0 };
 }
 
-// The address is always printed, so a machine without a browser still works.
-function openBrowser(url) {
-  const [command, ...args] = process.platform === 'darwin' ? ['open', url]
-    : process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url]
-      : ['xdg-open', url];
-  const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
-  child.on('error', () => {});
-  child.unref();
-}
-
-// The project to map when none was named: the folder this was started in.
-function currentFolder(here = process.cwd(), home = os.homedir()) {
-  const real = folder => { try { return fs.realpathSync(folder); } catch { return path.resolve(folder); } };
-  const folder = real(here);
-  // Started by a double click, this is the home folder or the whole disk.
-  if (folder === real(home) || folder === path.parse(folder).root) throw Error('This is not a project folder. Go to one first, or name it: node start.cjs "/path/to/project"');
-  return folder;
-}
-
-// Starts the map. Resolves to its address once it can be opened.
-async function main(args) {
-  if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
-  if (args.length === 1 && ['--version', '-v'].includes(args[0])) return console.log('Code Harbor ' + version);
-  if (!args.length || args[0].startsWith('-')) args = [currentFolder(), ...args];
-  // The Docker image sets both. Elsewhere only this computer can open the map.
-  const listenOn = process.env.CODE_HARBOR_HOST || '127.0.0.1';
-  let count, activity = null, maxFiles, play = false, back = false, still = false, minutes, open = !process.env.CODE_HARBOR_HOST;
-  let port = Number(process.env.CODE_HARBOR_PORT || 0), kind = null;
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === '--no-open') { open = false; continue; }
-    if (args[i] === '--snapshot') { still = true; continue; }
-    if (args[i] === '--reverse') { play = back = true; continue; }
-    if (args[i] === '--window') { kind = ['app', 'direct'].includes(args[i + 1]) ? args[++i] : 'view'; continue; }
-    if (args[i] === '--timelapse' || args[i] === '--playback') {
-      play = true;
-      if (/^(\d+(\.\d+)?|\.\d+)$/.test(args[i + 1])) minutes = Number(args[++i]);
-      continue;
-    }
-    const name = args[i], arg = args[++i];
-    if (name === '--history' && /^\d+$/.test(arg)) count = Number(arg);
-    else if (name === '--max-files' && /^\d+$/.test(arg)) maxFiles = Number(arg);
-    else if (name === '--activity' && arg) activity = path.resolve(arg);
-    else if (name === '--port' && /^\d+$/.test(arg)) port = Number(arg);
-    else throw Error(usage);
-  }
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('The port must be 0 to 65535.');
-  if (kind && !open) throw Error('--window needs a screen. Leave out --no-open, and run it outside Docker.');
-  if (kind === 'direct' && (play || still)) throw Error('--window direct shows live changes only.');
-  if (play && still) throw Error('Choose --timelapse or --snapshot, not both.');
-  if (minutes !== undefined && (minutes < .1 || minutes > 10)) throw Error('A timelapse takes up to 10 minutes, for example --timelapse 5.');
-  const film = play ? { seconds: (minutes || 0) * 60, reverse: back } : null;
-  const remote = /^(https?:\/\/|git@|(www\.)?github\.com\/)/i.test(args[0]) && !fs.existsSync(args[0]);
-  if (kind === 'direct' && remote) throw Error('--window direct shows a folder on this computer only.');
-  const { server, prefix, query, pages } = remote ? fromGitHub(args[0], { activity, still, count, maxFiles, film }) : await fromFolder(args[0], { count, activity, maxFiles, still, film });
-  // As the first process in a container, Node ignores Ctrl+C unless told to stop.
-  if (process.pid === 1) for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
-  await new Promise((done, fail) => {
-    server.once('error', error => fail(error.code === 'EADDRINUSE' ? Error('Port ' + port + ' is in use. Choose another with --port.') : error));
-    server.listen(port, listenOn, done);
-  });
-  const url = 'http://127.0.0.1:' + server.address().port + prefix + (query || '');
-  console.log('Open ' + url);
-  console.log('Keep this address private. Press Ctrl+C to stop.');
-  if (kind) await inWindow(kind, url, pages); else if (open) openBrowser(url);
-  return { url, server };
-}
-
-// The window and this program end together.
-async function inWindow(kind, url, pages) {
-  const shown = await openWindow(kind, url, { pages, tell: line => console.error(line) });
-  if (!shown) return console.error('Open the address above in a browser instead.');
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => shown.close().then(() => process.exit(0)));
-  shown.closed.then(() => process.exit(0));
-}
-
-// The browser reads the repository by itself. This only serves the page.
-function fromGitHub(address, { activity, still, count, maxFiles, film }) {
-  const repo = repoFrom(address);
-  if (!repo) throw Error('Use an address such as https://github.com/owner/name.');
-  if (activity || still) throw Error('--activity and --snapshot are for a folder on this computer.');
-  if (maxFiles !== undefined && (maxFiles < 1 || maxFiles > mostFiles)) throw Error('Max files must be 1 to ' + mostFiles + '.');
-  const parts = [repo.owner, repo.name, ...repo.ref.length ? ['tree', ...repo.ref] : []];
-  const query = ['repo=' + parts.map(encodeURIComponent).join('/'), maxFiles && 'max=' + maxFiles, count !== undefined && 'history=' + Math.min(10, count),
-    film && 'timelapse=' + (film.seconds / 60 || ''), film?.reverse && 'reverse'].filter(Boolean).join('&');
-  console.log('GitHub: the page reads ' + repo.owner + '/' + repo.name + ' by itself and looks for new commits. No folder on this computer is read.');
-  return { ...createServer(null), query: '?' + query };
-}
-
-async function fromFolder(folder, { count = 0, activity, maxFiles, still, film }) {
-  const project = await monitor(folder, film ? 0 : count, activity, maxFiles), { current, history } = project.snapshot(true);
-  console.log(current.files.length + ' source files, ' + current.skipped + ' skipped, ' +
-    history.length + ' Git revisions. ' + (project.tracked ? 'Git working tree.' : 'Plain directory.'));
-  if (film) console.log('Timelapse: the city is ' + (film.reverse ? 'taken down to nothing' : 'built from nothing') + ' when the page opens, and follows your edits.');
-  else if (still) console.log('Snapshot: the city as it is now. Later edits are not shown.');
-  else if (!current.files.length) console.log('No supported source files here yet. The city grows as they are saved.');
-  if (project.over) {
-    const all = current.files.length + project.over;
-    console.log(project.over + ' files are over the limit and not on the map. ' + (all > mostFiles
-      ? 'Choose a subfolder, or add --max-files ' + mostFiles + '.'
-      : 'Add --max-files ' + all + ' to include them.'));
-  }
-  if (project.tracked && !count && !film) console.log('Add --history 5 to put recent commits on the timeline.');
-  return createServer(project, { still, film });
-}
-
-if (require.main === module) main(process.argv.slice(2)).catch(error => {
-  console.error('Code Harbor — ' + error.message);
-  process.exitCode = 1;
-});
-module.exports = { monitor, createServer, wanted, firstCommits, currentFolder, siteFiles, main };
+module.exports = { monitor, createServer, wanted, firstCommits, siteFiles };
