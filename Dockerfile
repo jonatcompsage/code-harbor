@@ -1,7 +1,8 @@
 # Code Harbor in a small image: one program, and Git to read commits with.
 FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
 WORKDIR /src
-COPY go.mod embed*.go package.json LICENSE ./
+COPY go.mod embed.go package.json LICENSE ./
+COPY native ./native
 COPY server ./server
 COPY web ./web
 ARG TARGETOS TARGETARCH

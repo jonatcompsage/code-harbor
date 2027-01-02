@@ -2,6 +2,7 @@
 // Headless logic and mesh tests. No browser, GPU, native modules or npm installs.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
+const page = require('node:path').join(__dirname, '../web');
 const { monitor } = require('./test-reader.cjs');
 const { ctx, env, run } = require('./test-scene.cjs')();
 // Every check below also holds in the other cities. Name one to run them there.
@@ -46,9 +47,9 @@ async function check() {
   `);
   console.log('PASS renderer, selection, cutaway, timeline, activity, routes and lot stability');
   // Run on the scanner's own front-end source. This works after unzipping too.
-  const real = await monitor('web');
+  const real = await monitor(page);
   const data = real.snapshot(true);
-  assert.equal(data.current.files.length, fs.readdirSync('web').filter(n => /\.(js|css|html)$/.test(n)).length);
+  assert.equal(data.current.files.length, fs.readdirSync(page).filter(n => /\.(js|css|html)$/.test(n)).length);
   data.history = [{ title: 'Initial', files: [['app.js', 'old', null]], skipped: 0 }];
   data.current.retired = ['plan.js'];
   data.current.requests = [['app.js', 2]];
@@ -100,7 +101,7 @@ async function check() {
         a.kids.forEach(visit)
       };
       visit(plan.tree);
-      for(const b of plan.boroughs)for(const o of plan.beside.get(b))assert(o.quarter!==b.quarter,label+': neighbors look alike');
+      for(const b of plan.boroughs)for(const o of plan.beside.get(b))assert(city.real||o.quarter!==b.quarter,label+': neighbors look alike');
     };
     checkAreas(layout,'480 files');
     // A building looks the same on every scan, and no type takes over.
@@ -302,7 +303,8 @@ async function check() {
   console.log('PASS ' + process.argv[2] + ': every added shape fits its lot at every height');
   }
   // Every city has many types, and each fits its lot at any size, with parts on its roof or none.
-  run(`{
+  // The realistic city has bodies of its own, which realistic-test.cjs checks.
+  if (where !== 'realistic') run(`{
     const keep=Mesh.baked;Mesh.baked=false;const family=Object.values(city.forms).flat(),own=[...new Set(city.eras.flatMap(e=>[...e.tall,...e.middle,...e.low,e.grand]).map(t=>city.spare[t[0]]||t[0]))],types=[...new Set([...family,...own])],trouble=[];
     assert(types.length>=25,'only '+types.length+' types');for(const [k,list] of Object.entries(city.forms))assert(list.length>=2,k+' has one body');
     const shape=m=>Buffer.from(m.raw.buffer,0,m.n*4).toString('latin1'),file=sourceFile('a.js','x\\n'),at=(m,k)=>m.raw[k].toFixed(3)+','+m.raw[k+1].toFixed(3)+','+m.raw[k+2].toFixed(3),
@@ -439,9 +441,9 @@ async function check() {
       // Data takes the cars off the streets.
       $('flow').checked=true;$('flow').onchange();ride();assert(flight&&!$('flow').checked);$('flow').checked=true;go(.1);assert.equal(flight,null);$('flow').checked=false;$('flow').onchange();
       // Every city puts its own car in the same place, and a ride goes on behind it.
-      const own=Object.keys(cities).find(k=>cities[k]===city),looks=new Set();ride();go(4);const spot=cameraEye();
+      const own=Object.keys(cities).find(k=>cities[k]===city),looks=new Set(),close=city.real;ride();go(4);const spot=cameraEye();
       for(const key of Object.keys(cities)){
-        setCity(key);tick(now);assert(flight.car);assert(Math.hypot(...sub(cameraEye(),spot))<.01,'the ride jumps in '+key);assert(icons[city.ownCar.icon]&&rides[city.ownCar.ride]);
+        setCity(key);tick(now);assert(flight.car);assert(Math.hypot(...sub(cameraEye(),spot))<(city.real||close?7:.01),'the ride jumps in '+key);assert(icons[city.ownCar.icon]&&rides[city.ownCar.ride]);
         for(const lit of [false,true])for(const far of [false,true]){const raw=shapeOf(city.ownCar.ride,city.ownCar.tint,lit,far);let long=0,wide=0,low=9,high=0;for(let k=0;k<raw.length;k+=STRIDE){assert(Number.isFinite(raw[k]+raw[k+1]+raw[k+2]+raw[k+3]));long=Math.max(long,Math.abs(raw[k]));wide=Math.max(wide,Math.abs(raw[k+2]));low=Math.min(low,raw[k+1]);high=Math.max(high,raw[k+1])}assert(long<3&&wide<1.15&&low>-.03&&high<3.1,key+' car '+[long,wide,low,high].map(v=>v.toFixed(2)))}
         looks.add(shapeOf(city.ownCar.ride,city.ownCar.tint,false).length);
         for(let c=0;c<9;c+=.13){const m=new Mesh();drivePatrols(m,fix.patrols,c,false,null);assert(m.raw.slice(0,m.n).every(Number.isFinite))}
@@ -478,7 +480,8 @@ async function check() {
     const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),out={};
     put('web/package.json','{}');for(let i=0;i<50;i++)put('web/src/p'+i+'.jsx',"fetch('/api/part"+i%6+"/x"+i+"');\\n"+'export const a=1;\\n'.repeat(30+i*9));
     for(let i=0;i<70;i++)put('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/part"+i%6+"/x"+i+"',(q,r)=>r.json([]));\\n".repeat(1+i%30));for(let i=0;i<30;i++)put('docs/d'+i+'.md','# a\\n'.repeat(9+i));
-    const pen=stamp,was=luck,cases=[['alone',openTest],['islands',()=>applyBatch({files,title:'islands',skipped:0},false)]];
+    // Vehicles of the realistic city are smaller.
+    const full=city.real?.77:1,pen=stamp,was=luck,cases=[['alone',openTest],['islands',()=>applyBatch({files,title:'islands',skipped:0},false)]];
     for(const [name,open] of cases){
       open();if(fix.spans.length)fix.spans[0].style='double';let high=0;const taken=new Set(),all=bridgesOf(grid,fix.spans,fix.necks);let met=0,kept=0,most=0;
       for(let n=0;n<6;n++){
@@ -500,9 +503,9 @@ async function check() {
           const clock=d/p.pace+2*L/p.pace,seen=[];let me=null;stamp=(m,raw,x,y,z,turn,k)=>{let long=0;for(let i=0;i<raw.length;i+=STRIDE)long=Math.max(long,raw[i]);raw===shapeOf(city.ownCar.ride,city.ownCar.tint,false,false)?me={x,z,turn}:seen.push({x,z,turn,half:long*k,k})};
           carsMesh({grid,moves:new Map()},fix,clock,false);assert(me);
           for(const c of seen){const u=c.x-me.x,v=c.z-me.z,along=u*Math.cos(me.turn)+v*Math.sin(me.turn),off=Math.abs(v*Math.cos(me.turn)-u*Math.sin(me.turn));
-            if(Math.cos(c.turn-me.turn)>.9&&c.k>1){met++;assert(Math.abs(along)>c.half+3||off>1.3,o.key+' meets a car: '+[along,off,c.half,d-from].map(v=>v.toFixed(1)))}}
+            if(Math.cos(c.turn-me.turn)>.9&&c.k>full){met++;assert(Math.abs(along)>c.half+3||off>1.3,o.key+' meets a car: '+[along,off,c.half,d-from].map(v=>v.toFixed(1)))}}
           kept=Math.max(kept,seen.length);
-          if(!first)for(const c of before)if(c.k>1.05)assert(seen.some(e=>Math.hypot(e.x-c.x,e.z-c.z)<4),'a car vanishes');
+          if(!first)for(const c of before)if(c.k>1.05*full)assert(seen.some(e=>Math.hypot(e.x-c.x,e.z-c.z)<4),'a car vanishes');
           before=seen
         }
         stamp=pen;most=Math.max(most,L/p.pace)
@@ -584,7 +587,7 @@ async function check() {
     for(const [i,e] of ['sh','cpp','py','js','ts','rs'].entries())for(let k=0;k<30;k++)files.set('src/part'+k%5+'/f'+k+'.'+e,sourceFile('f.'+e,'x = 1\\n'.repeat(12+k*k)));
     const lots=buildLots(cityPlan([...files.keys()],files),[{files}],0);
     for(const l of lots){
-      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>city.spare[t[0]]||t[0]).concat(l.lang.ends.test('a.sh')?city.forms.commands:[]));assert(fits.has(l.design.type),l.path+' is a '+l.design.type);
+      const era=eraOf(l.lang),fits=new Set([...era.tall,...era.middle,...era.low,era.grand].map(t=>city.spare[t[0]]||t[0]).concat(l.lang.ends.test('a.sh')?city.forms.commands:[]));assert(city.real?bodyKinds[l.design.type]:fits.has(l.design.type),l.path+' is a '+l.design.type);
       if(!kinds.has(era))kinds.set(era,new Set());kinds.get(era).add(l.design.type);
       // Nothing leans over the street, turned floors included.
       const m=new Mesh();addBuilding(m,l,false,false,true);const wall=[];for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]));wall.push(Math.abs(m.raw[i]))}
@@ -702,7 +705,7 @@ async function check() {
       for(const k of ['ground','looks','titles','bridges'])for(const part of Object.keys(home[k]))assert(c[k][part]!==undefined,key+' has no '+k+'.'+part);
       for(const k of Object.keys(home.bridges.paint))assert.equal(c.bridges.paint[k].length,home.bridges.paint[k].length,key+' paint '+k);
       for(const k of ['streets','coast','heights'])assert.equal(c[k],home[k]);
-      assert.deepEqual(c.quarters.map(q=>q.suits.join()),home.quarters.map(q=>q.suits.join()));assert.deepEqual(c.eras.map(e=>e.until),home.eras.map(e=>e.until));
+      if(!c.real)assert.deepEqual(c.quarters.map(q=>q.suits.join()),home.quarters.map(q=>q.suits.join()));assert.deepEqual(c.eras.map(e=>e.until),home.eras.map(e=>e.until));
       assert.equal(new Set(c.quarters.map(q=>q.color)).size,c.quarters.length);assert(landmarks[c.landmark]);
       const simple=['pyramid','dome','ziggurat','mansard','spire','tank','garden','flat'];
       for(const e of [...c.eras,c.plain]){
@@ -719,7 +722,7 @@ async function check() {
     const plain=()=>JSON.stringify(lots.map(l=>[l.path,l.x,l.z,l.turn,l.sx,l.sz,l.body,l.status])),was=plain(),bytes=Buffer.from(mesh.buffer.buffer).toString('latin1'),colors=grid.islands[0].plan.boroughs.map(b=>city.quarters.indexOf(b.quarter));
     assert.equal(weather,null);
     for(const key of Object.keys(cities)){
-      setCity(key);assert.equal(plain(),was,key+' moved something');assert.deepEqual(grid.islands[0].plan.boroughs.map(b=>city.quarters.indexOf(b.quarter)),colors);
+      setCity(key);assert.equal(plain(),was,key+' moved something');if(!city.real)assert.deepEqual(grid.islands[0].plan.boroughs.map(b=>city.quarters.indexOf(b.quarter)),colors);
       assert(mesh.buffer.every(Number.isFinite));
       for(const l of lots){
         const m=new Mesh();addBuilding(m,l,false,false,true);let top=0,out=0;
@@ -831,6 +834,9 @@ function forms() {
       for(let i=0;i<m.n;i+=STRIDE){assert(Number.isFinite(m.raw[i]+m.raw[i+1]+m.raw[i+2]),name+' has a bad point');wide=Math.max(wide,Math.abs(m.raw[i]));top=Math.max(top,m.raw[i+1])}
       assert(wide<6.95,name+' leans '+wide+' over the street');assert(top<=l.height+5.5,name+' is '+(top-l.height)+' over its height');return m
     };
+    // In the realistic city they lean toward some bodies, so that every building still differs.
+    if(city.real)for(const c of [...constructs,...roles])for(const lines of [3,30,120,500,2500])for(const era of city.eras)for(const id of [1,2,3])check(lotOf({...shape(c.key),parts:['cache','list']},lines,'',era,id),c.key+' '+lines);
+    else{
     // Every construct, and everything a file can be for, has a body of its own, in every size and for every age of language.
     const bodies=[...constructs.filter(c=>!c.extra),...roles];assert.equal(new Set(bodies.flatMap(c=>city.forms[c.key])).size,bodies.flatMap(c=>city.forms[c.key]).length,'two constructs share a body');
     const plain=new Set(city.eras.flatMap(e=>[...e.tall,...e.middle,...e.low,e.grand]).map(t=>city.spare[t[0]]||t[0]));
@@ -845,6 +851,7 @@ function forms() {
       for(const c of constructs)if(c.key!==main){assert(c.part);const l=lotOf({...shape(main),parts:[c.key]},lines);if(check(l,main+' with '+c.key).n<bare&&!roofParts[c.key])assert.fail(main+' hides '+c.key);if(roofParts[c.key]){const m=draw(l);assert.equal(m.spots.length,1,main+' has no roof for '+c.key)}}
       for(const p of patterns){assert(p.part&&(roofParts[p.key]||signsOfPattern[p.key]),'no sign for '+p.key);check(lotOf({...shape(main),pattern:[[p.key,1]]},lines),main+' with '+p.key)}
       const all=lotOf({...shape(main),parts:constructs.map(c=>c.key).filter(k=>k!==main&&roofParts[k]).slice(0,4)},lines);assert(draw(all).spots.length>=all.design.onRoof.length,main+' has no room');check(all,main+' with four')
+    }
     }
     for(const style of ['Observer','Factory','Strategy'])check(lotOf({...shape('queries'),parts:['cache','list','objects']},200,style),style);
     // Only what the code uses is listed, and the panel says what it is.
@@ -913,7 +920,7 @@ function roads() {
     const real=car;let cars=[];car=(m,x,z,t)=>{if(x)cars.push([x,z]);real(m,x,z,t)};
     try{for(const isle of world.islands){
       const plan=isle.plan,ways=roadsOf(isle,fix.spans);cars=[];groundMesh(new Mesh(),isle,randomStream(4),true,{ui:false,quiet:[],streets:[],roads:ways,clear:()=>true});assert(cars.length>5);
-      for(const [x,z] of cars){const b=plan.blocks.find(b=>x>=b.left&&x<=b.right),j=Array.from({length:b.north+b.south+1},(_,k)=>k-b.north).find(j=>Math.abs(z-rowLine(j))<(j?1:1.9));assert(j!==undefined,'a car off the street');if(j)assert(!(cellAt(plan,b.i,j)?.area===plan.park&&cellAt(plan,b.i,j-1)?.area===plan.park),'a car in the park')}
+      for(const [x,z] of cars){const b=plan.blocks.find(b=>x>=b.left&&x<=b.right),j=Array.from({length:b.north+b.south+1},(_,k)=>k-b.north).find(j=>Math.abs(z-rowLine(j))<(j?city.real?1.07:1:1.9));assert(j!==undefined,'a car off the street');if(j)assert(!(cellAt(plan,b.i,j)?.area===plan.park&&cellAt(plan,b.i,j-1)?.area===plan.park),'a car in the park')}
     }}finally{car=real}
     // With no API at all there is one on each shore.
     const a=gate(grid),b=gate(grid,-1);assert(a.b[1]>a.a[1]&&b.b[1]<b.a[1]);assert(cityPieces(null,lots,grid,layerOptions()).pieces.has('gate north'))

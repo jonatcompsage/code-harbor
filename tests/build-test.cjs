@@ -6,14 +6,15 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { monitor } = require('./test-reader.cjs');
-const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
+const top = path.join(__dirname, '..');
+const read = name => fs.readFileSync(path.join(top, name), 'utf8');
 
 function parts() {
   // Every web asset must match the Go embed patterns.
-  for (const name of fs.readdirSync(path.join(__dirname, 'web'))) if (!name.startsWith('.')) assert(read('embed.go').includes('web/*' + path.extname(name)), name);
+  for (const name of fs.readdirSync(path.join(top, 'web'))) if (!name.startsWith('.')) assert(read('embed.go').includes('web/*' + path.extname(name)), name);
   // The Docker image builds from the same files as the executable.
   const inImage = read('.dockerignore'), carried = [...read('embed.go').matchAll(/^\/\/go:embed (.+)$/gm)].flatMap(m => m[1].split(' '));
-  assert(carried.length > 4); for (const name of [...carried, ...fs.readdirSync(__dirname).filter(n => /^(go\.mod|embed.*\.go)$/.test(n)), 'server/*.go', 'server/GO-LICENSE']) assert(inImage.includes('\n!' + name + '\n'), name + ' is not in the Docker image');
+  assert(carried.length > 4); for (const name of [...carried, ...fs.readdirSync(top).filter(n => /^(go\.mod|embed.*\.go)$/.test(n)), 'server/*.go', 'native/*.go', 'server/GO-LICENSE']) assert(inImage.includes('\n!' + name + '\n'), name + ' is not in the Docker image');
   console.log('PASS build: every page file has a place in the executable and the image');
 }
 
@@ -24,7 +25,7 @@ async function direct() {
   const run = code => vm.runInContext(code, context);
   run(read('native/stage.js')); run('rig.resize(1200,800,2)');
   context.page = read('web/index.html');
-  const scripts = JSON.parse(run('rig.page(page)')); assert(scripts.length > 40 && scripts.every(name => fs.existsSync(path.join(__dirname, 'web', name))));
+  const scripts = JSON.parse(run('rig.page(page)')); assert(scripts.length > 40 && scripts.every(name => fs.existsSync(path.join(top, 'web', name))));
   for (const name of scripts) vm.runInContext(read('web/' + name), context, { filename: name });
   run('rig.ready()');
   const pass = async n => { for (let i = 0; i < n; i++) { clock += 20; run('rig.frame(false)'); await new Promise(setImmediate); } };
@@ -32,7 +33,7 @@ async function direct() {
   const early = () => run("rig.mouse('move',500,400,0,false);rig.mouse('wheel',500,400,0,false,0,40);rig.key('keydown','h')");
   early();
   await pass(2); assert.match(calls[0][1], /^snapshot/);
-  const project = await monitor(path.join(__dirname, 'examples')), { snapshot } = project;
+  const project = await monitor(path.join(top, 'examples')), { snapshot } = project;
   context.answer = JSON.stringify(snapshot(true)); run('rig.fetched(' + calls[0][0] + ',200,answer)');
   // It has been read here, but nothing is drawn yet.
   for (let i = 0; i < 20; i++) { await new Promise(setImmediate); early(); }

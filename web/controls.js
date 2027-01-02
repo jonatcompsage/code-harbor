@@ -68,7 +68,7 @@ const {canvasWheel,pickAt}=(()=>{
     if((e.metaKey||e.ctrlKey)&&k==='k'){e.preventDefault();searchFiles();return}
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(k==='escape'){if(flight?.car)home();else if(flight)endFlight();else closePanel();return}
-    if(k==='h')$('home').click();if(k==='f'&&!e.repeat)takeOff();if(k==='c'&&!e.repeat)ride();if(k==='l')$('sideTab').click();if(k==='p'){e.preventDefault();photoDialog()}if(k==='m'&&!e.repeat)switchSound();
+    if(k==='h')$('home').click();if(k==='f'&&!e.repeat)takeOff();if(k==='c'&&!e.repeat)ride();if(k==='b'&&!e.repeat)board();if(k==='l')$('sideTab').click();if(k==='p'){e.preventDefault();photoDialog()}if(k==='m'&&!e.repeat)switchSound();
     if(k==='+'||k==='=')zoom(.82);if(k==='-')zoom(1.24);
     if(['w','a','s','d'].includes(k)){transition=null;keys.add(k)}
     // The timeline, the lists and the panel keep the arrow keys for themselves.

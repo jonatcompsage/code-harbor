@@ -202,13 +202,13 @@ const freight=()=>city.freight||[0x2f6f9f,0xb5482f,0x3f7f5b,0xd9952b,0x8a8f93,0x
 function rideOf(kind,seed){
   const names=Object.keys(rides).filter(n=>rides[n].kind===kind),name=pickOf(names,chance(seed+'model'));
   const tint=kind==='car'?pickOf(chance(seed+'cab')<.45||name==='sedan'?city.cabs:[...city.cabs,0x35608c,0x7a2f2b,0x3f6b52],chance(seed+'tint')):kind==='van'?pickOf([0xe9e6dd,0x6b4425,0xd8dcde,0x35608c],chance(seed+'tint')):kind==='bus'?0x2160ad:pickOf(freight(),chance(seed+'tint'));
-  return {name,tint,size:kind==='car'||kind==='van'?1.3:1.1}
+  return {name,tint,size:city.real?kind==='car'||kind==='van'?.92:.85:kind==='car'||kind==='van'?1.3:1.1}
 }
 // Each shape is built once, then copied to where it is needed.
 function shapeOf(name,tint,lit,far=false){
-  const coach=city.carriage&&rides[name].kind==='car'&&name!=='scooter',id=(coach?'coach':name)+tint+(lit?'n':'d')+(far?'f':'')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
+  const coach=city.carriage&&rides[name].kind==='car'&&name!=='scooter',id=(city.real?'r':'')+(coach?'coach':name)+tint+(lit?'n':'d')+(far?'f':'')+(Mesh.baked?'b':'');let raw=models.get(id);if(raw)return raw;
   const m=new Mesh(new Float32Array(1<<13)),{long,lights,draw,wide}=rides[name],tall=rides[name].tall??{car:.95,van:1.3,bus:1.5,truck:1.9,trailer:2,police:1.2}[rides[name].kind];
-  if(far)m.box(0,.2,0,long,tall,wide,name==='bus'?0xe9ebea:tint);else if(coach)city.carriage(m,0,0,tint);else draw(m,tint,lit);
+  if(far)m.box(0,.2,0,long,tall,wide,name==='bus'?0xe9ebea:tint);else if(coach)city.carriage(m,0,0,tint);else if(city.real&&realRides[name])realRides[name](m,tint,lit);else draw(m,tint,lit);
   // A car with `lights:0` has its own.
   if(lit&&lights!==0)m.as(MAT.glow,()=>{for(const k of [-.32,.32]){m.box(lights??long/2,.34,k*wide,.16,.3,.28,0xffe9b0);m.box(-(lights??long/2),.38,k*wide,.1,.24,.26,0xff4a30)}});
   raw=m.raw.slice(0,m.n);if(models.size>400)models.clear();models.set(id,raw);return raw

@@ -10,7 +10,10 @@ const STRIDE=8;// x y z, red with the surface kind above it, green, blue, and a 
 class Mesh{
   // Without WebGL there is no light, so shading is painted into the colors.
   static baked=true;
-  constructor(raw){this.raw=raw||new Float32Array(1<<15);this.n=0;this.mat=0;this.cover=null}
+  // In a realistic city a wall also carries its recipe and the number of its
+  // building, above green and blue. See facades.js.
+  static detailed=false;
+  constructor(raw){this.raw=raw||new Float32Array(1<<15);this.n=0;this.mat=0;this.cover=null;this.recipe=0;this.own=0}
   tri(a,b,c,col,k=1,uv=null){
     if(this.n+24>this.raw.length){const next=new Float32Array(this.raw.length*2);next.set(this.raw);this.raw=next}
     // WebGL shades the triangle itself. Avoid an array and three rounding
@@ -21,6 +24,7 @@ class Mesh{
       g=Math.round(Math.min(255,g*k));
       v=Math.round(Math.min(255,v*k));
     }
+    g+=256*this.recipe;v+=256*this.own;
     const R=r+256*this.mat,o=this.raw;
     let n=this.n;
     for(let i=0;i<3;i++){const p=i?i===1?b:c:a;o[n++]=p[0];o[n++]=p[1];o[n++]=p[2];o[n++]=R;o[n++]=g;o[n++]=v;o[n++]=uv?uv[i*2]:0;o[n++]=uv?uv[i*2+1]:0}
@@ -110,6 +114,7 @@ function demolition(m,x,z){
 }
 function car(m,x,z,tint){
   if(city.carriage){city.carriage(m,x,z,tint);return}
+  if(city.real){realCar(m,x,z,tint);return}
   m.box(x,.2,z,2.3,.5,1.05,tint);
   m.box(x-.1,.7,z,1.3,.42,.92,C.ink,tint);
   if(tint===city.cabs[0])m.box(x-.1,1.12,z,.4,.14,.26,C.white);
@@ -117,15 +122,17 @@ function car(m,x,z,tint){
 // Hull, decks and a widening wake. Heading is an angle on the water.
 function boat(m,x,z,k,turn=0,tint=0xd9792f){
   const start=m.n;
+  if(city.real)realBoat(m,k,tint);else{
   m.box(0,-2.06,0,9*k,k*.95,3*k,tint,C.white);m.tri([4.5*k,-1.15*k,-1.5*k],[4.5*k,-1.15*k,1.5*k],[6.4*k,-1.05*k,0],tint);
   m.tri([4.5*k,-2.06,1.5*k],[6.4*k,-1.05*k,0],[4.5*k,-1.12*k,1.5*k],tint);m.tri([4.5*k,-2.06,-1.5*k],[4.5*k,-1.12*k,-1.5*k],[6.4*k,-1.05*k,0],tint,.8);
   m.box(-.3*k,-2.06+k*.95,0,6.6*k,k*.85,2.4*k,0xe9e4d8,C.white);m.box(-.3*k,-2.06+k*1.1,0,6.7*k,k*.42,2.44*k,0x2f3d48);
-  m.box(.7*k,-2.06+k*1.8,0,3*k,k*.7,1.9*k,0xe9e4d8,C.white);m.box(-1.6*k,-2.06+k*1.8,0,.8*k,1.1*k,.8*k,0x33383d);
+  m.box(.7*k,-2.06+k*1.8,0,3*k,k*.7,1.9*k,0xe9e4d8,C.white);m.box(-1.6*k,-2.06+k*1.8,0,.8*k,1.1*k,.8*k,0x33383d)
+  }
   if(!Mesh.baked)m.as(MAT.foam,()=>{
     for(let i=0;i<9;i++){
-      const a=i/9,b=(i+1)/9,u=-3*k-a*46*k,v=-3*k-b*46*k,p=(1.2+a*5.4)*k,q=(1.2+b*5.4)*k;
+      const big=city.real&&k>=1,a=i/9,b=(i+1)/9,u=-3*k-a*46*k,v=-3*k-b*46*k,wide=big?2.1:1.2,p=(wide+a*5.4)*k,q=(wide+b*5.4)*k;
       m.panel([u,-1.93,-p],[u,-1.93,p],[v,-1.93,q],[v,-1.93,-q],C.white,1,1,0,1);
-      for(let j=m.n-48;j<m.n;j+=8)m.raw[j+6]=(-m.raw[j]-3*k)/(46*k)
+      for(let j=m.n-48;j<m.n;j+=8){m.raw[j+6]=(-m.raw[j]-3*k)/(46*k);if(city.real)m.raw[j+7]=m.raw[j+2]>0?1:0}
     }
   });
   m.turn(start,x,z,turn)

@@ -6,9 +6,9 @@
   "description": "An interactive 3D city for exploring saved source changes.",
   "type": "commonjs",
   "scripts": {
-    "test": "node test.cjs",
-    "test:browser": "node browser-test.cjs",
-    "benchmark": "node --expose-gc benchmark.cjs"
+    "test": "node tests/run.cjs",
+    "test:browser": "node tests/browser-test.cjs",
+    "benchmark": "node --expose-gc tests/benchmark.cjs"
   },
   "engines": { "node": ">=18.17" }
 }

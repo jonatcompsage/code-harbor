@@ -1,12 +1,12 @@
 # Code Harbor
 
-Code Harbor draws source code as a 3D city, in the style of New York, a dark Gotham, a steampunk city or a cyberpunk one, so you can see how a project is put together. Folders are boroughs, files are buildings, and the city changes as the code does.
+Code Harbor draws source code as a 3D city, as New New York, lit like a photograph, or in the style of the original New York, a dark Gotham, a steampunk city or a cyberpunk one, so you can see how a project is put together. Folders are boroughs, files are buildings, and the city changes as the code does.
 
 **[See it live](https://jonatcompsage.github.io/code-harbor/)**, drawing its own source code.
 
-![Code Harbor's own source code in New York](docs/new-york.jpg)
+![Code Harbor's own source code in New New York](docs/new-new-york.jpg)
 
-*Code Harbor drawing itself. There is also a [dark Gotham](docs/gotham.jpg).*
+*Code Harbor drawing itself. The same code in the [original New York](docs/new-york.jpg) and in a [dark Gotham](docs/gotham.jpg).*
 
 ## What it's good for
 
@@ -82,24 +82,24 @@ With Docker, put it after the folder inside the container, `/project`:
 docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/project:ro" code-harbor /project --timelapse 5
 ```
 
-To run it without Go or Docker, build one file of 7 to 15 MB with `make setup`. It runs on any computer of the same kind. Add `--window` to open it in a window of its own. See [Build an executable](INSTRUCTIONS.md#build-an-executable).
+To run it without Go or Docker, build one file of 7 to 15 MB with `make setup`. It runs on any computer of the same kind. Add `--window` to open it in a window of its own. See [Build an executable](docs/INSTRUCTIONS.md#build-an-executable).
 
-On the page, **Timelapse** plays one at any time, and **City** switches between New York, Gotham, Steampunk and Cyberpunk, the helicopter flies you around and over the city, the gold button puts you behind its cab, Batmobile, steam carriage or hover car, and the camera saves a photo of the view.
+On the page, **Timelapse** plays one at any time, and **City** switches between New New York, New York, Gotham, Steampunk and Cyberpunk, the helicopter flies you around and over the city, the gold button puts you behind its cab, Batmobile, steam carriage or hover car, and the camera saves a photo of the view.
 
 ## Development
 
 Go handles the CLI, project reader, HTTP server and live updates. The executable embeds the browser files directly. Building and running it requires no Node.js installation.
 
 - Run `go test ./...` for the backend and `npm test` for the browser code and Go integration suite.
-- Run `npm run test:browser` to check all four cities in headless Chrome.
+- Run `npm run test:browser` to check all five cities in headless Chrome.
 - Use `make benchmark` to measure projects up to 3,000 files and memory over 1,200 saves.
 
 See [Verification and packaging](docs/verification.md) for requirements, benchmark results and the release workflow.
 
 ## More
 
-- **[INSTRUCTIONS.md](INSTRUCTIONS.md)** has everything else: what each building, bridge and vehicle means, all options, sharing links, GitHub Pages, large projects and troubleshooting.
-- **[Code-Harbor-Spec.md](Code-Harbor-Spec.md)** describes how it is built.
+- **[INSTRUCTIONS.md](docs/INSTRUCTIONS.md)** has everything else: what each building, bridge and vehicle means, all options, sharing links, GitHub Pages, large projects and troubleshooting.
+- **[Code-Harbor-Spec.md](docs/Code-Harbor-Spec.md)** describes how it is built.
 - **To contribute,** fork the repository, run the development checks, and open a pull request against `main`.
 
 ## License

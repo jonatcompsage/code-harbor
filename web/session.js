@@ -200,7 +200,9 @@ $('project').onclick=$('connect').onclick=()=>projectDialog();
 function start(){
   const q=new URLSearchParams(location.search);let kept=0;try{kept=sessionStorage.getItem('most')}catch(err){}
   wantFiles(q.get('max'))||wantFiles(kept);
-  if(q.has('city'))setCity(q.get('city'));
+  // The rides and everything else a city can have are loaded by now.
+  let was=null;try{was=sessionStorage.getItem('city')}catch(err){}
+  setCity(firstCity(was));if(q.has('city'))setCity(q.get('city'));
   if(isLocal){document.body.inert=true;openProject(localSource()).finally(()=>{document.body.inert=false;requestAnimationFrame(tick)});return}
   noProject();requestAnimationFrame(tick);
   const asked=q.get('repo')||'',repo=repoFrom(asked)?asked:pagesRepo(location)||ownRepo;

@@ -232,6 +232,7 @@ function render(now,[dx,dy]=lensShift()){
   const flow=data?trafficMesh(routes,sim,!!active().requests):null,air=weather&&view.gl&&timeline.frames.length?airMesh(view,weather):null;
   const cars=mesh?.pieces&&!data?carsMesh(mesh,fix,calm?0:now/1000,$('night').checked||!!city.signal||!!city.dim,(x,z)=>view.seen(x,z)):null;
   const plates=mesh?.pieces&&view.gl&&$('address').checked?addressMesh(mesh,lots,view):null;
+  if(view.real)view.real.survey=$('coverage').checked&&!$('night').checked;
   view.draw([mesh,plates,mesh?.pieces?null:mesh?.spin,mesh&&fleetMesh(mesh,view.clock||0),cars,mesh?.pieces&&!motion.matches&&!veiled?siteMesh(mesh,now,isLatest()?building?.sites:[],(x,z)=>view.seen(x,z)):null,highlight,flow,air],$('coverage').checked||$('night').checked,city.light);
 }
 function tick(now){
@@ -253,7 +254,7 @@ function tick(now){
   if(mesh?.pieces){const was=mesh.stirring;mesh.stirring=moveOn(mesh,now);if(mesh.stirring||was)dirty=true}
   // The water and the boats keep moving, at about 30 pictures a second.
   const data=$('flow').checked,calm=!view.gl||motion.matches;
-  if(!dirty&&(motion.matches||!data&&calm||now-last<(view.gl?31:75)))return;
+  if(!dirty&&!view.real?.refining&&(motion.matches||!data&&calm||now-last<(view.gl?31:75)))return;
   if(!calm&&mesh?.pieces){view.clock=now/1000;sailOn(mesh,view.clock)}
   if(data&&!motion.matches)sim+=Math.min(.12,(now-last)/1000);
   last=now;
@@ -305,7 +306,7 @@ function help(){
     part('Inspect a file','Click a building or use Ctrl/⌘ K. Open Cutaway for the office floor. Choose Changes for a line comparison or History to revisit the file.')+
     part('Boroughs','A borough is a folder. It is one connected area, sized by its files, with its own colors. Smaller names on zoom are its subfolders. Files loose in a large folder are grouped by name and use. Those groups carry a ~ and are not folders. Click a name to outline a borough and see what it imports and what imports it.')+
     part('Read the skyline','Size comes from two things: how long a file is, and how much depends on it. That second part counts the files that import it (for Swift, the files that mention its types, extension members or global names), tests aside, then the endpoints it serves, the connections it opens and whether it is a way in. So a short file that everything needs is broad and tall with columns at the door, and a long file nothing needs is slim. The biggest in each borough carry their name on the roof. HTML is about how things look, so its pages are stacked in one or two wide white buildings, a pane for each. Click the building for the list, then a pane for its page. Code is always the tallest. Styles, pages, terminals, landmarks and scenery stay under the typical code building. Exterior stairs suggest decision points, capped at 11 flights and by the height of the front. These are visual estimates. Low houses, parks, boats at sea and the far shore are scenery.')+
-    part('City','Choose New York, Gotham, Steampunk or Cyberpunk at the top of the page. They share one plan and one set of rules, so each building keeps its place, its size and its meaning. Only the style and the light differ.'+(city.signal?' The signal on the cloud is bright while the snapshot has changes, and its beam rises from the borough with the most changed files. With no changes it is dim. The gargoyles, the wheel windows, the works in the harbor, the smoke and the steam are scenery.':'')+(city.scenery?' '+city.scenery:''))+
+    part('City','Choose New New York, New York, Gotham, Steampunk or Cyberpunk at the top of the page. They share one plan and one set of rules, so each building keeps its place, its size and its meaning. Only the style and the light differ.'+(city.signal?' The signal on the cloud is bright while the snapshot has changes, and its beam rises from the borough with the most changed files. With no changes it is dim. The gargoyles, the wheel windows, the works in the harbor, the smoke and the steam are scenery.':'')+(city.scenery?' '+city.scenery:''))+
     part('Built from','The shape of a building shows what its code is mostly made of. '+constructs.filter(c=>c.body).map(c=>c.name+': '+c.body).join('. ')+'. A file with some of another construct gets a part for it, such as a small tank on the roof for a cache or pipes up the wall for parallel work. Design patterns add signs of their own, such as scaffolding for a Builder or a radio mast for an Observer. Pick one in the list to fade everything else. All of it is a guess from the words in the code.')+
     part('Library','The public library in the park holds one book for each outside library that the code imports. A book has the color of its language, and it is thicker when more files use it. The building grows with the number of libraries, up to 100: it gains a wing on the right, one on the left, a hall at the back and a hall on top, one for every 20. Click the building for the list, then a name to light up every file that uses it. A library that is only listed in a file such as package.json, and never imported, gets no book. What comes with the language itself is left out.')+
     part('Walkways','Two buildings are joined when their files use each other a lot, stand close, and have nothing between them. More uses give the walkway more floors. Connections in Layers hides them.')+
@@ -321,6 +322,7 @@ function help(){
     part('Sound','Changes make a sound: a rumble when the ground shifts or a building comes down, hammers when one goes up, two knocks when one changes, a swell of water for a new island and plucked cables for a new bridge. Sound starts muted. Turn it on, or off again, with the speaker at the right, or M. When on, changes also sound while this tab is in the background.')+
     part('Helicopter tour','The helicopter at the right, or F, flies around the city and over its roofs, round after round. Drag, zoom, pan, pick a building or press Esc to take over from there. It waits while a window like this one is open, and it also flies during a timelapse.')+
     part('Ride along','The gold button at the right, or C, puts you right behind the car of the city on its round through the streets, and from time to time over a bridge and back: a yellow cab in New York, the Batmobile in Gotham, a steam carriage in Steampunk and a hover car in Cyberpunk. Choose another city on the way, and its car takes over. Use the button again, or Esc, to zoom back out to the whole city. Drag or zoom to stay where you are. A timelapse has to be paused or done first, as it keeps changing the streets.')+
+    part('Ride the ferry','New New York has a ferry. The ship at the right, or B, puts you on its top deck, where you look over the rail at the skyline while it crosses the harbor. Use the button again, or Esc, to zoom back out.')+
     part('Photo','The camera at the right, or P, takes a picture of what you see, without the panels. Turn and zoom the city first. Save or copy it, with or without the names. With several islands, you can leave some of them out of the picture.')+
     part('Time and tests','Green marks new or rebuilt files. Amber marks edits and retirements. Cleared lots represent deletions. Old outlines trace the previous size. Test coverage shows tested lines as gold windows after dark. Night alone uses cool lamps, never gold.')+
     part('Data','People carry requests, and a gold badge marks arrival over the bridge. Data travels in tractor trailers. They bring answers back over the bridges, and run between warehouses and the files that open them, in the color of the store. Click a building to follow its routes. Without an activity file the traffic is only an illustration.'))
@@ -354,16 +356,24 @@ $('tongueTitle').onclick=()=>{const b=$('tongueBody');b.hidden=!b.hidden;$('tong
 $('areaTitle').onclick=()=>toggleAreas($('areaBody').hidden);
 // Another city in the same plan: every lot, size and view stays where it is.
 // The panels take the stone, the band and the lettering of the city.
-function wearCity(){const root=document.documentElement;if(root)root.dataset.city=Object.keys(cities).find(k=>cities[k]===city)}
+function wearCity(){Mesh.detailed=!!(city.real&&view.real&&!Mesh.baked);const root=document.documentElement;if(root)root.dataset.city=Object.keys(cities).find(k=>cities[k]===city)}
 function setCity(key){
   const next=Object.hasOwn(cities,key)&&cities[key],from=city;if(!next||next===from)return;
   city=next;wearCity();showFlight();$('style').value=key;try{sessionStorage.setItem('city',key)}catch(err){}
-  for(const isle of grid.islands||[])for(const b of isle.plan.boroughs)b.quarter=b.quarter===from.gallery?next.gallery:next.quarters[from.quarters.indexOf(b.quarter)];
+  // Cities with as many looks trade them one for one. A realistic city has its own
+  // few, so the others remember what each borough wore.
+  for(const isle of grid.islands||[]){
+    if(!from.real)for(const b of isle.plan.boroughs)b.worn=from.quarters.indexOf(b.quarter);
+    if(next.real||isle.plan.boroughs.some(b=>b.worn==null))dress(isle.plan);
+    else for(const b of isle.plan.boroughs)b.quarter=b.worn<0?next.gallery:next.quarters[b.worn]
+  }
   if(timeline.frames.length)updateScene()
 }
-$('style').innerHTML=Object.entries(cities).map(([key,c])=>'<option value="'+key+'">'+esc(c.name)+'</option>').join('');
+// The realistic city opens first wherever the browser can draw it, and New York elsewhere.
+const firstCity=was=>Object.hasOwn(cities,was||'')?was:view.real?'realistic':'new-york';
+$('style').innerHTML=Object.entries(cities).sort(([a],[b])=>(b==='realistic')-(a==='realistic')).map(([key,c])=>'<option value="'+key+'">'+esc(c.name)+'</option>').join('');
 $('style').onchange=e=>setCity(e.target.value);
-wearCity();
+$('style').value='new-york';wearCity();
 for(const name of ['coverage','changes','ghost','flow','names','areas','night','services','titles','address','shops'])$(name).onchange=()=>{
   if(name==='titles'||name==='shops')makeLots();
   if(name==='services'){if(place?.service)closePanel();makeLots()}
@@ -373,7 +383,6 @@ for(const name of ['coverage','changes','ghost','flow','names','areas','night','
 $('prev').onclick=()=>gotoFrame(timeline.index-1);$('next').onclick=()=>gotoFrame(timeline.index+1);
 $('latest').onclick=()=>gotoFrame(timeline.frames.length-1);$('time').oninput=e=>gotoFrame(Number(e.target.value));
 $('home').onclick=()=>{closePanel();home()};$('plus').onclick=()=>zoom(.78);$('minus').onclick=()=>zoom(1.28);
-try{setCity(sessionStorage.getItem('city'))}catch(err){}
 {let was=null;try{was=sessionStorage.getItem('side')}catch(err){}toggleSide(was?was==='open':!mobile())}
 resize();if(mobile()||innerHeight<800)for(const k of ['service','tongue','form'])$(k+'Title').onclick();
 else if(innerHeight<1080)$('tongueTitle').onclick();

@@ -45,7 +45,7 @@ function plateSpot(rows,lines,front,flag=null){
     for(let i=0;i<row.length;i++)if(row[i]>.5){
       let j=i;while(j+1<row.length&&row[j+1]>.5&&Math.abs(row[j+1]-row[j])<1.2)j++;
       // Smaller, where the banner leaves less room.
-      const wide=(j-i)*step,full=Math.min(.082,(wide-.3)/long);
+      const wide=(j-i)*step,full=Math.min(city.real?.048:.082,(wide-.3)/long);
       for(const size of flag?[full,full*.8,full*.62]:[full])if(size>.035){
         // Anywhere along the wall, where no pole, stair or pipe is in front.
         const half=long*size/2/step,first=i+half,last=Math.max(first,j-half);

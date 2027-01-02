@@ -1,6 +1,6 @@
 'use strict';
 // The program in server/ against test-reader.cjs: the page must get the same from both, for ordinary projects and for awkward and random ones.
-//   node server-test.cjs [/path/to/project ...]   compares them on other projects instead
+//   node tests/server-test.cjs [/path/to/project ...]   compares them on other projects instead
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -14,15 +14,16 @@ const open = [];
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGALRM']) process.once(signal, () => { for (const end of open) end(); process.exit(1); });
 
 // Go's files stay in .local/, as with make.
+const base = path.join(__dirname, '..');
 function go(args, more = {}) {
-  const top = path.join(__dirname, '.local', 'go'), home = path.join(top, 'home'); fs.mkdirSync(home, { recursive: true });
+  const top = path.join(base, '.local', 'go'), home = path.join(top, 'home'); fs.mkdirSync(home, { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, GOENV: 'off', GOPATH: top, GOCACHE: path.join(top, 'cache'), GOTOOLCHAIN: 'local', GOFLAGS: '-buildvcs=false', GOPROXY: 'off', GOTELEMETRY: 'off', CGO_ENABLED: '0', ...more };
-  return execFileSync('go', args, { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e8 });
+  return execFileSync('go', args, { cwd: base, env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e8 });
 }
 
 // Go's own test sorts these names.
 function build() {
-  const folder = path.join(__dirname, '.local', 'testing'), file = path.join(folder, 'code-harbor' + (process.platform === 'win32' ? '.exe' : ''));
+  const folder = path.join(base, '.local', 'testing'), file = path.join(folder, 'code-harbor' + (process.platform === 'win32' ? '.exe' : ''));
   if (spawnSync('go', ['version']).status !== 0) throw Error('These tests need Go 1.24 or newer: https://go.dev/dl/');
   const roll = dice(5), signs = [..."_-—,;:!?.'\"“’()[]{}@*/\\&#%•`^→+<=>|~$€😀0129 aAbBeEosSxXyYzZéÉèüÜßñçöåøØłžœæÆđ漢字я"], names = new Set();
   for (const a of signs) for (const more of ['', 'a', 'B']) names.add(a + more).add(more + a);
@@ -170,7 +171,7 @@ async function commands(program, top) {
   const ask = args => new Promise(done => { const c = spawn(program, args, { cwd: root }); let out = '', err = ''; c.stdout.on('data', t => { out += t; }); c.stderr.on('data', t => { err += t; }); c.on('close', code => done({ code, out: plain(out), err: plain(err) })); });
   const usage = 'code-harbor ["/path/to/project" | https://github.com/owner/name] [--window [app|direct]] [--history 5] [--max-files 500] [--activity counts.json] [--port 7070] [--timelapse [minutes] [--reverse] | --snapshot] [--no-open]';
   assert.deepEqual(await ask(['--help']), { code: 0, out: usage, err: '' });
-  assert.deepEqual(await ask(['--version']), { code: 0, out: 'Code Harbor ' + require('./package.json').version, err: '' });
+  assert.deepEqual(await ask(['--version']), { code: 0, out: 'Code Harbor ' + require('../package.json').version, err: '' });
   const wrong = [
     [[root, '--history'], usage],
     [[root, '--history', 'x'], usage],

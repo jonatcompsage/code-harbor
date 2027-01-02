@@ -209,7 +209,7 @@ function drivePatrols(m,patrols,clock,lit,seen){
     const L=p.way.length,d=gone(p,i,clock),[x,z,,up]=pointOn(p.way,d),near=seen?seen(x,z):2;if(!near)continue;
     // The heading looks a little ahead and back, so corners are taken smoothly.
     const a=pointOn(p.way,(d+1)%L),b=pointOn(p.way,(d-1+L)%L),turn=Math.atan2(a[1]-b[1],a[0]-b[0]),own=p.key==='own car'&&city.ownCar,ride=own&&rides[own.ride],flash=Math.floor(clock*2.6+i)&1;
-    stamp(m,own?shapeOf(own.ride,own.tint,lit,near<2):shapeOf('police',city.police&~1|flash,lit,near<2),x,.27+up+(ride?.rise?.(clock)||0),z,turn,own?1.45:1.4,(a[3]-b[3])/2);
+    stamp(m,own?shapeOf(own.ride,own.tint,lit,near<2):shapeOf('police',city.police&~1|flash,lit,near<2),x,.27+up+(ride?.rise?.(clock)||0),z,turn,city.real?.95:own?1.45:1.4,(a[3]-b[3])/2);
     if(near>1)ride?.trail?.(m,p,d,clock)
   }
 }

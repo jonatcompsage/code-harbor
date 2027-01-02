@@ -73,7 +73,7 @@ module.exports = async function test(serve) {
     save('src/a.ts', 'export const price = 1; // formatted');
     fs.unlinkSync(path.join(root, 'src/new.rs'));
     assert.equal(await scan(), 7);
-    const reporter = require('./examples/reporter.cjs')(path.join(root, 'telemetry.json'));
+    const reporter = require('../examples/reporter.cjs')(path.join(root, 'telemetry.json'));
     reporter.hit('src/a.ts');
     reporter.hit('src/a.ts');
     reporter.flush();

@@ -7,7 +7,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
-const { difference } = require('./web/feed.js');
+const { difference } = require('../web/feed.js');
 // A page that listens: it keeps every event and the files they add up to.
 function listen(base, since, headers = {}) {
   const page = { events: [], status: 0, files: new Map() };

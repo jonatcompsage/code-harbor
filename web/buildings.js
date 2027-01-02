@@ -27,6 +27,7 @@ const windowKin={punched:['piers','loft'],piers:['punched','loft'],curtain:['rib
 // details. The borough sets the colors and leans toward the types it favors. `crown` is the height above the measured body.
 const blend=(a,b,t)=>[16,8,0].reduce((n,s)=>n|Math.round((a>>s&255)*(1-t)+(b>>s&255)*t)<<s,0);
 function designOf(id,h,style,quarter,grand=false,era=city.plain,made=null){
+  if(city.real)return realDesign(id,h,style,quarter,grand,era,made);
   const r=randomStream(id*2654435+97);r();
   const size=h>=city.heights.tall?'tall':h>=city.heights.middle?'middle':'low',favors=new Set(quarter[size].map(e=>e[0]));
   const names=era[size].map((e,i)=>[i,e[1]*(favors.has(e[0])?1.8:1)]),picked=era[size][weighted(names,r())];
@@ -58,6 +59,7 @@ function designOf(id,h,style,quarter,grand=false,era=city.plain,made=null){
 // Any upright form: walls between two outlines, then a flat or sloped roof.
 function prism(m,pts,y,h,look,{top=pts,lift=null,ground=false,roof=look.roof}={}){
   const n=pts.length,rows=Math.max(1,Math.round(h/look.floor)),v0=ground?0:3,sx=m.sx||1,sz=m.sz||1;
+  m.recipe=Mesh.detailed&&look.mat?look.recipe||0:0;
   for(let i=0;i<n;i++){
     const j=(i+1)%n,[ax,az]=pts[i],[bx,bz]=pts[j],[Ax,Az]=top[i],[Bx,Bz]=top[j];
     const len=Math.hypot((bx-ax)*sx,(bz-az)*sz);if(len<.02)continue;
@@ -74,6 +76,7 @@ function prism(m,pts,y,h,look,{top=pts,lift=null,ground=false,roof=look.roof}={}
     else if(c.tested==null)piece(0,1,3);
     else{const cut=clamp(Math.round(((c.top*c.tested/100-y+.3)/h)*rows)/rows,0,1);piece(0,cut,1);piece(cut,1,2)}
   }
+  m.recipe=0;
   if(roof!=null){
     m.mat=MAT.roof;
     const v=i=>[top[i][0],y+h+(lift?lift[i]:0),top[i][1]];
@@ -100,6 +103,7 @@ function cornice(m,x,y,z,w,d,tint,h=.42,out=.36){
   for(const s of [-1,1]){m.box(x+s*(w/2+out/2-.05),y-h+.2,z,out+.1,h,d+out*2,tint);m.box(x,y-h+.2,z+s*(d/2+out/2-.05),w-.1,h,out+.1,tint)}
 }
 function tree(m,x,z,k,low=false,y=.12){
+  if(city.real){realTree(m,x,z,k,low,y);return}
   const tint=pickOf(city.trees,(Math.abs(Math.sin(x*12.99+z*78.2))*43758.5)%1);
   m.box(x,y,z,.24*k,k*.9,.24*k,0x5a4636);
   m.as(MAT.leaf,()=>{
@@ -345,6 +349,7 @@ function addBuilding(m,lot,coverage,cut,rich){
   const {file,body:h,design}=lot;
   if(!file){demolition(m,0,0);return}
   if(cut){interior(m,0,0);return}
+  if(design.real&&!file.retired){realBuilding(m,lot,coverage,rich);return}
   const r=randomStream(design.seed),{look}=design,awning=pickOf(city.awnings,r());m.seed=design.seed;
   m.cover=coverage?{tested:lot.cover,top:h}:null;
   let front={x:0,z:5.05,h};m.deck=m.paint=null;m.spots=[];const start=m.n;

@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict');
-const files=['city','services','xcode','project','app'].map(n=>fs.readFileSync('web/'+n+'.js','utf8'));
+const files=['city','services','xcode','project','app'].map(n=>fs.readFileSync(__dirname+'/../web/'+n+'.js','utf8'));
 const run=require('./test-project.cjs')+`
 (async()=>{
  const sample=testProject();const path='payments/checkout.js';
