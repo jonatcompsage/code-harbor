@@ -99,12 +99,16 @@ function park(m,plan,rand){
   m.as(MAT.paving,()=>{for(const l of lawns)m.box(l.x,.085,l.z,l.x2-l.x1+.02,.17,l.z2-l.z1+.02,0x6b6a5c,G.lawn);for(const p of paths)if(p.length>1)polyline(m,p,.275,1.1,G.path)});
   m.as(MAT.water,()=>{for(const [a,b,k] of [[-2.6,-.5,2.3],[0,.2,3],[2.6,.5,2.7],[4.8,-.3,2]])m.drum(pond.x+a,.24,pond.z+b,k,.07,0x2f6f7f,k,11)});
   const near=(x,z)=>paths.some(p=>p.some(q=>Math.abs(q[0]-x)<1.3&&Math.abs(q[1]-z)<1.3));
+  const sites=new Set(city.real?[lawns[1],lawns[5]]:[]);
   for(const l of lawns){
     const w=l.x2-l.x1,d=l.z2-l.z1,meadow=l.c.lot===undefined&&rand()<.22;
     for(let k=0;k<Math.min(58,w*d/4.4);k++){
       const x=l.x1+.8+rand()*(w-1.6),z=l.z1+.8+rand()*(d-1.6);
       if(wet(x,z)||near(x,z)||onShelf(plan,x,z,1.1)||meadow&&Math.hypot((x-l.x)/w,(z-l.z)/d)<.36)continue;
-      tree(m,x,z,.72+rand()*1.05,k%4>0,.25)
+      const size=.72+rand()*1.05;
+      // A realistic city has a cell tower or two in its largest park.
+      if(k>6&&sites.has(l)&&x-l.x1>2.4&&l.x2-x>2.4&&z-l.z1>2.4&&l.z2-z>2.4&&![[-1.6,-1.6],[1.6,-1.6],[-1.6,1.6],[1.6,1.6]].some(([a,b])=>wet(x+a,z+b)||near(x+a,z+b))){sites.delete(l);antennas.onGround(m,l.c.i*131+l.c.j*17+cells.length,x,z);continue}
+      tree(m,x,z,size,k%4>0,.25)
     }
   }
 }
@@ -147,21 +151,23 @@ function lampRow(m,b,w){
 }
 function groundMesh(m,isle,rand,rich,{ui,quiet,streets,clear,roads=[],drives=[],beat=[]}){
   const plan=isle.plan,G=city.ground,start=m.n;
-  const parked=(x,z,tint)=>{if(!onBeat(beat,x,z))car(m,x,z,tint)};
+  const parked=(x,z,tint,clear_=false)=>{if(clear_||!onBeat(beat,x,z))car(m,x,z,tint)};
   coastMesh(m,plan,rand,{land:ui?G.uiLand:G.land,quiet,roads,clear});
   paveRoads(m,roads);
   for(const d of drives)for(let i=1;i<d.length;i++){const [a,b]=[d[i-1],d[i]];m.as(MAT.paving,()=>segment(m,...a,...b,.14,2.9,G.avenue));if(i<d.length-1)segment(m,...a,...b,.155,.12,G.line)}
   const promenade=(i,j)=>{const a=cellAt(plan,i,j-1),b=cellAt(plan,i,j);return a&&b&&(boroughAt(a)!==boroughAt(b)||a.area===plan.park)};
-  const tone=c=>blend(G.walk,boroughAt(c).quarter.color,.42);
+  const tone=c=>city.real?G.walk:blend(G.walk,boroughAt(c).quarter.color,.42);
   for(const b of plan.blocks){
     const z1=rowLine(-b.north),z2=rowLine(b.south),w=b.right-b.left;
     m.as(MAT.paving,()=>{m.rect(b.mid,.045,(z1+z2)/2,w+.02,z2-z1+2.8,G.road);m.rect(b.mid,.091,0,w+.05,4.6,G.avenue)});
     if(city.lamps)lampRow(m,b,w);
+    if(city.real)realStreets(m,plan,b,w,z1,z2,promenade,parked,rand);else{
     for(let z=z1+1;z<z2;z+=3.3)m.rect(b.left,.1,z,.1,1.2,G.line);
     for(let x=b.left+2;x<b.right;x+=3.3)m.rect(x,.116,0,1.5,.12,G.line);
-    for(const s of [-1,1])if(b.left>plan.blocks[0].left)for(let j=-2;j<=2;j++)m.rect(b.left+.54*j,.12,2.3*s,.3,.85,0xd8d4c8);
-    for(let j=-b.north;j<=b.south;j++)if(j&&rand()<.42&&!promenade(b.i,j)&&!(cellAt(plan,b.i,j)?.area===plan.park&&cellAt(plan,b.i,j-1)?.area===plan.park))parked(b.left+3+rand()*(w-6),rowLine(j)+(rand()<.5?-.45:.45),pickOf(city.cabs,rand()));
-    for(let k=0;k<2;k++)if(rand()<.6)parked(b.left+2+rand()*(w-4),rand()<.5?1.15:-1.15,pickOf(city.cabs,rand()))
+    }
+    for(const s of [-1,1])if(!city.real&&b.left>plan.blocks[0].left)for(let j=-2;j<=2;j++)m.rect(b.left+.54*j,.12,2.3*s,.3,.85,0xd8d4c8);
+    for(let j=-b.north;j<=b.south;j++)if(!city.real&&j&&rand()<.42&&!promenade(b.i,j)&&!(cellAt(plan,b.i,j)?.area===plan.park&&cellAt(plan,b.i,j-1)?.area===plan.park))parked(b.left+3+rand()*(w-6),rowLine(j)+(rand()<.5?-.45:.45),pickOf(city.cabs,rand()));
+    for(let k=0;k<2;k++)if(!city.real&&rand()<.6)parked(b.left+2+rand()*(w-4),rand()<.5?1.15:-1.15,pickOf(city.cabs,rand()))
   }
   m.as(MAT.paving,()=>{
     for(const p of plan.parcels)m.box(p.slab.x,.09,p.slab.z,p.slab.w,.14,p.slab.d,0x87837a,tone(p.cell));
@@ -193,15 +199,16 @@ function freeLot(m,isle,p,rich){
   const start=m.n,r=randomStream(p.seed);
   // The two street trees beside it, drawn with the ground, come first.
   if(rich||p.seed%3)r();if(p.seed%2)r();
-  if(p.seed%5<3){m.rect(p.x,.25,p.z,11*p.sx,10*p.sz,city.ground.lawn);for(let k=0;k<6;k++)tree(m,p.x+(r()-.5)*9*p.sx,p.z+(r()-.5)*8*p.sz,.8+r()*.75,k%2>0,.22)}
+  if(p.seed%5<3){m.rect(p.x,.25,p.z,11*p.sx,10*p.sz,city.ground.lawn);if(city.real&&p.seed%7===0)antennas.onGround(m,p.seed,p.x,p.z);else for(let k=0;k<6;k++)tree(m,p.x+(r()-.5)*9*p.sx,p.z+(r()-.5)*8*p.sz,.8+r()*.75,k%2>0,.22)}
   else rowHouses(m,p,rich,boroughAt(p.cell).quarter);
   m.bend(start,isle.at)
 }
 // Drain the color from a building that has nothing to do with what is picked.
 function fade(m,from){
   for(let i=from;i<m.n;i+=STRIDE){
-    const kind=Math.floor(m.raw[i+3]/256),r=m.raw[i+3]-kind*256,g=m.raw[i+4],b=m.raw[i+5],v=(r*.3+g*.55+b*.15)*.34+44;
-    m.raw[i+3]=kind*256+Math.round(r*.12+v*.88);m.raw[i+4]=g*.12+v*.88;m.raw[i+5]=b*.12+v*.88
+    const kind=Math.floor(m.raw[i+3]/256),r=m.raw[i+3]-kind*256,g=m.raw[i+4],b=m.raw[i+5],v=(r*.3+(g%256)*.55+(b%256)*.15)*.34+44;
+    // Above green and blue sit the recipe and the number of the building.
+    m.raw[i+3]=kind*256+Math.round(r*.12+v*.88);m.raw[i+4]=g-g%256+Math.round(g%256*.12+v*.88);m.raw[i+5]=b-b%256+Math.round(b%256*.12+v*.88)
   }
 }
 function lotMesh(m,lot,settings,rich){

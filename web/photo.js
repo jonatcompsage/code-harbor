@@ -49,10 +49,10 @@ function takePhoto(gone=[]){
   if(dirty){render(last);movePins()}
   const veil=gone.length?veilOf(gone):null,{w,h,cx,cy,W}=view,size=view.gl?Math.max(W/w,photoEdge/Math.max(w,h)):W/w,plain=document.createElement('canvas');
   try{
-    if(view.gl)view.resize(w,h,size);
+    if(view.gl)view.resize(w,h,size);view.sharpest=true;
     const snap=()=>{render(last,[0,0]);plain.width=view.W;plain.height=view.H;plain.getContext('2d').drawImage(canvas,0,0)};
     if(veil)behindVeil(veil,snap);else snap()
-  }finally{resize();render(last)}
+  }finally{view.sharpest=false;view.real?.forget();resize();render(last)}
   // Panels push the city aside on screen. In the photo it is in the middle, so the names move along.
   return {plain,size,tags:tagsOf(w*.5-cx,h*.5-cy,veil)}
 }

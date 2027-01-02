@@ -3,8 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./web/project.js');
-const { packFiles } = require('./web/feed.js');
+const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('../web/project.js');
+const { packFiles } = require('../web/feed.js');
 
 // Use fixed read-only Git commands and never invoke a checkout, hook or build.
 function git(root, args, input) {
@@ -121,7 +121,7 @@ function activityData(filename, batch) {
   const { requests = null, retired = [] } = report;
   if (!Array.isArray(retired) || (requests !== null &&
       (typeof requests !== 'object' || Array.isArray(requests)))) {
-    throw Error('Invalid activity format. See Code-Harbor-Spec.md.');
+    throw Error('Invalid activity format. See docs/Code-Harbor-Spec.md.');
   }
   const counts = requests === null ? null : [];
   for (const [key, value] of Object.entries(requests || {})) {

@@ -1,8 +1,8 @@
 'use strict';
 const assert = require('node:assert/strict');
-const Timeline = require('./web/timeline.js');
-const { sourceFile } = require('./web/project.js');
-const { connect } = require('./web/links.js');
+const Timeline = require('../web/timeline.js');
+const { sourceFile } = require('../web/project.js');
+const { connect } = require('../web/links.js');
 
 function goPackages() {
   const files = new Map();

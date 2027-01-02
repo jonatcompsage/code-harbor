@@ -5,8 +5,7 @@
 !LICENSE
 !go.mod
 !embed.go
-!embed_native.go
-!embed_plain.go
+!native/*.go
 !server/*.go
 !server/GO-LICENSE
 !web/*.js

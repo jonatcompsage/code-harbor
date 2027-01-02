@@ -3,8 +3,8 @@
 // from the live feed's retained heap. Run with node --expose-gc.
 const assert = require('node:assert/strict');
 const { run, env } = require('./test-scene.cjs')();
-const { applyChange } = require('./web/feed.js');
-const Timeline = require('./web/timeline.js');
+const { applyChange } = require('../web/feed.js');
+const Timeline = require('../web/timeline.js');
 
 function city(size) {
   env.size = size;
@@ -54,7 +54,7 @@ function retained(size) {
   assert.equal(list.active.files.size, size);
   return {size,baselineMiB:baseline,heapMiBAt400_800_1200:samples,frames:list.frames.length};
 }
-if (!global.gc) throw Error('Run node --expose-gc benchmark.cjs');
+if (!global.gc) throw Error('Run node --expose-gc tests/benchmark.cjs');
 for(const size of [500,1500,3000]){
   global.gc();
   console.log(JSON.stringify(city(size)));

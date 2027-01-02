@@ -1,11 +1,13 @@
 'use strict';
 // Shared by rendering tests, session tests and the synthetic city benchmark.
 const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
+const page = name => fs.readFileSync(path.join(__dirname, '../web', name), 'utf8');
 module.exports = function loadScene() {
   const elements = {};
-  const html = fs.readFileSync('web/index.html', 'utf8');
+  const html = page('index.html');
   const ctx = {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData: img => { ctx.last = img; }
@@ -39,13 +41,13 @@ module.exports = function loadScene() {
   // replace the first.
   const taken = new Map();
   for (const [, script] of html.matchAll(/<script src="([^"]+)"/g))
-    for (const [, name] of fs.readFileSync('web/' + script, 'utf8').matchAll(/^(?:async )?(?:function\*?|const|let|class) ([\w$]+)/gm)) {
+    for (const [, name] of page(script).matchAll(/^(?:async )?(?:function\*?|const|let|class) ([\w$]+)/gm)) {
       assert(!taken.has(name), name + ' is in both ' + taken.get(name) + ' and ' + script);
       taken.set(name, script);
     }
 
   for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
-    run(fs.readFileSync('web/' + script, 'utf8'));
+    run(page(script));
   }
   return { ctx, env, run };
 };

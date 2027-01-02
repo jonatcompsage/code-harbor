@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	harbor "codeharbor"
+	"codeharbor/native"
 )
 
 type window struct {
@@ -194,7 +194,7 @@ func startApp(address, room string, pages func() int, stop chan os.Signal) (*win
 func startNative(way, address, room string, stop chan os.Signal) (*window, error) {
 	name := "code-harbor-" + way
 	for _, file := range []string{name, "stage.js"} {
-		body, err := harbor.Native.ReadFile(harbor.NativeFolder + file)
+		body, err := native.Files.ReadFile("built/" + file)
 		if err == nil {
 			err = os.WriteFile(filepath.Join(room, file), body, 0o700)
 		}

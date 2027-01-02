@@ -10,7 +10,7 @@ Run these from the repository root with Git available. Integration tests start t
 | --- | --- |
 | `go test ./...` | Reader, Git history, HTTP routes, frozen snapshots, changes before subscription and watcher shutdown |
 | `go test -race ./...` | The same tests with Go's race detector on a supported host with a C compiler |
-| `npm test` | Browser logic, all four cities, native drawing harness, CLI and live events. Compares Go results with an offline JavaScript reader on shared fixtures |
+| `npm test` | Browser logic, all five cities, native drawing harness, CLI and live events. Compares Go results with an offline JavaScript reader on shared fixtures |
 | `npm run test:browser` | Chrome loads the embedded page, renders every city with WebGL2, checks for GL errors, opens a cutaway and follows a save through the timeline |
 | `make benchmark` | Go scan and heap benchmarks, then JavaScript analysis, layout, mesh building, incremental edits and history retention |
 

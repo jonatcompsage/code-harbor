@@ -97,12 +97,12 @@ function carsShown(){return !!view.gl}
 // Where the car turns back, it looks down from higher up.
 function rideView(p,clock){
   const L=p.way.length,d=gone(p,0,clock),mid=(from,to)=>{let x=0,y=0,z=0;for(let i=0;i<=8;i++){const q=pointOn(p.way,((d+from+(to-from)*i/8)%L+L)%L);x+=q[0]/9;y+=q[3]/9;z+=q[1]/9}return [x,z,y]};
-  const [ex,ez,ey]=mid(-14,-8),[tx,tz,ty]=mid(-3,5),v=[ex-tx,ey-ty+2.6+Math.max(0,9-Math.hypot(ex-tx,ez-tz))*.9,ez-tz],dist=Math.hypot(...v);
-  return {target:[tx,ty+2.3,tz],dist,el:Math.asin(v[1]/dist),az:Math.atan2(v[0],v[2])}
+  const [ex,ez,ey]=city.real?mid(-9.5,-5.5):mid(-14,-8),[tx,tz,ty]=city.real?mid(-2.5,3.5):mid(-3,5),v=[ex-tx,ey-ty+(city.real?.9:2.6)+Math.max(0,9-Math.hypot(ex-tx,ez-tz))*.9,ez-tz],dist=Math.hypot(...v);
+  return {target:[tx,ty+(city.real?1.25:2.3),tz],dist,el:Math.asin(v[1]/dist),az:Math.atan2(v[0],v[2])}
 }
 function ride(){
   // Out of the car, and back to the whole city.
-  if(flight?.car)return home();
+  if(flight?.car&&!flight.deck)return home();
   if(!lots.some(l=>l.file)){toast('Open a project first, then ride along.');return}
   if(!carsShown()){toast('The cars need WebGL, which this browser has turned off.');return}
   if(roadWorks()){toast('The streets are still being built. Pause the timelapse to ride along.');return}
@@ -112,25 +112,29 @@ function ride(){
   handOver();flight={car:true,way:p.way,from:{...cam,target:[...cam.target]},start:performance.now()};
   dirty=true;showFlight();toast('Riding behind the '+city.ownCar.name+' · drag, zoom or press Esc to get out')
 }
+// From where the camera was to where it rides, `t` from 0 to 1.
+function comeDown(f,to,t){
+  if(t>=1)return;const soft=u=>u*u*(3-2*u);
+  // It comes down from above, and turns in behind the car before it is low.
+  const {from}=f,u=soft(t),w=soft(Math.min(1,t*1.4)),turn=Math.atan2(Math.sin(to.az-from.az),Math.cos(to.az-from.az));
+  to.target=add(mul(from.target,1-w),mul(to.target,w));to.az-=turn*(1-w);to.dist=from.dist*(to.dist/from.dist)**u+Math.max(0,90-from.dist)*Math.sin(Math.PI*u);to.el=Math.min(1.5,from.el+(to.el-from.el)*u+.7*Math.sin(Math.PI*u))
+}
 function rideOn(now){
+  if(flight.deck)return sailWith(now);
   const f=flight,p=ownCar();
   if($('flow').checked)return endFlight();
   if(!p||roadWorks())return home();
   // New streets, a new round: rise over the roofs, to where the car is now.
   if(p.way!==f.way){f.way=p.way;f.from={...cam,target:[...cam.target]};f.start=now}
-  const to=rideView(p,now/1000),t=clamp((now-f.start)/3400,0,1),soft=u=>u*u*(3-2*u);
-  if(t<1){
-    // It comes down from above, and turns in behind the car before it is low.
-    const {from}=f,u=soft(t),w=soft(Math.min(1,t*1.4)),turn=Math.atan2(Math.sin(to.az-from.az),Math.cos(to.az-from.az));
-    to.target=add(mul(from.target,1-w),mul(to.target,w));to.az-=turn*(1-w);to.dist=from.dist*(to.dist/from.dist)**u+Math.max(0,90-from.dist)*Math.sin(Math.PI*u);to.el=Math.min(1.5,from.el+(to.el-from.el)*u+.7*Math.sin(Math.PI*u))
-  }
+  const to=rideView(p,now/1000);comeDown(f,to,clamp((now-f.start)/3400,0,1));
   Object.assign(cam,to);dirty=true
 }
 function showFlight(){
-  const on=!!flight&&!flight.car,along=!!flight?.car;
+  const on=!!flight&&!flight.car,along=!!flight?.car&&!flight.deck;
   for(const [id,now,key,say] of [['fly',on,'F',on?'End the helicopter tour':'Helicopter tour'],['along',along,'C',along?'End the ride and zoom out':'Ride behind the '+city.ownCar.name]]){
     const b=$(id);b.title=say+' ('+key+')';b.setAttribute('aria-label',say);b.setAttribute('aria-pressed',String(now))
   }
+  if(typeof showDeck==='function')showDeck();
   const b=$('along');b.innerHTML=icon(city.ownCar.icon);b.dataset.icon=city.ownCar.icon;
   b.disabled=roadWorks();if(b.disabled)b.title='Ride behind the '+city.ownCar.name+' when the timelapse is paused or done'
 }

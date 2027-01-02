@@ -7,10 +7,10 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
-const { repoFrom, pagesRepo, githubSource } = require('./web/github.js');
-const { inOrder, stepsFor, draft, filmOf } = require('./web/player.js');
-const { applyChange, applyFrame, difference, packFiles } = require('./web/feed.js');
-const { limitsFor, readBatch } = require('./web/project.js');
+const { repoFrom, pagesRepo, githubSource } = require('../web/github.js');
+const { inOrder, stepsFor, draft, filmOf } = require('../web/player.js');
+const { applyChange, applyFrame, difference, packFiles } = require('../web/feed.js');
+const { limitsFor, readBatch } = require('../web/project.js');
 const { monitor } = require('./test-reader.cjs');
 
 const code = (name, n) => Array.from({ length: n }, (_, i) => 'export const ' + name + i + ' = ' + i + ';').join('\n') + '\n';

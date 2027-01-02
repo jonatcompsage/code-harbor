@@ -1,6 +1,6 @@
 # Code Harbor instructions
 
-The [README](README.md) has the quick start. This page has the rest.
+The [README](../README.md) has the quick start. This page has the rest.
 
 - **Running it:** [live, timelapse or snapshot](#live-timelapse-or-snapshot) · [in the browser only](#in-the-browser-only) · [with Go](#run-it-with-go) · [with Docker](#run-it-with-docker) · [all options](#more-ways-to-run-it) · [troubleshooting](#troubleshooting)
 - **Reading the city:** [controls](#explore) · [boroughs and buildings](#boroughs-and-buildings) · [what the code is built from](#what-the-code-is-built-from) · [library](#the-public-library) · [languages](#languages) · [services and the port](#services-and-the-port) · [islands, bridges and models](#islands-bridges-and-models) · [traffic](#traffic) · [the two cities](#the-cities)
@@ -67,7 +67,7 @@ The whole app is the `web` folder: plain files that any web host can serve, and 
 
 **Put it on GitHub Pages.** Fork this repository, then choose **Settings → Pages → Deploy from a branch**, `main` and `/ (root)`. The page opens on the repository it was published from, so your fork shows itself.
 
-**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=gotham`, `&city=steampunk` or `&city=cyberpunk` for another city, or `&max=3000` for more files.
+**Share a link.** On a web host, the address of the page opens the same city for anyone: `?repo=owner/name`. Add `&timelapse=2` to build it in 2 minutes, `&reverse` to take it down, `&city=new-york`, `&city=gotham`, `&city=steampunk` or `&city=cyberpunk` for another city, or `&max=3000` for more files.
 
 **Open a folder on your computer.** Chrome and Edge can watch a folder: choose **Watch folder**, and saved files show at once. Other browsers can load it once. This doesn't read Git's history or ignore rules. Use Go or Docker for those.
 
@@ -157,10 +157,10 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 **On a Mac or Linux, one command does both,** keeps the project's name and opens the browser:
 
 ```sh
-./harbor.sh "/path/to/your/project"
+tools/harbor.sh "/path/to/your/project"
 ```
 
-Options go at the end, such as `--history 5`. If port 7070 is taken, choose another: `PORT=8000 ./harbor.sh "/path/to/your/project"`.
+Options go at the end, such as `--history 5`. If port 7070 is taken, choose another: `PORT=8000 tools/harbor.sh "/path/to/your/project"`.
 
 Press Ctrl+C to stop. Your project is mounted read-only, so Code Harbor can't change it, and `127.0.0.1` means that only your computer can open the map. Keep that part of the command.
 
@@ -169,7 +169,7 @@ Press Ctrl+C to stop. Your project is mounted read-only, so Code Harbor can't ch
 Pack everything into one file:
 
 ```sh
-./bundle.sh
+tools/bundle.sh
 ```
 
 This writes two files of about 13 MB to `bundles/`: `code-harbor-amd64.tar.gz` for Windows, Linux and Intel Macs, and `code-harbor-arm64.tar.gz` for Apple silicon Macs. Copy the right one over. That computer needs only Docker:
@@ -239,6 +239,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Move the map | W A S D |
 | Return to the skyline | H |
 | Fly around and over the city, round after round | The helicopter at the right, or F. Drag, zoom or press Esc to take over |
+| Cross the harbor on the deck of the ferry, in New New York | The ship at the right, or B. Use it again, or Esc, to zoom back out |
 | Ride right behind the car of the city | The gold button at the right, or C. Use it again, or Esc, to zoom back out |
 | Take a photo of the view, to save or copy | The camera at the right, or P |
 | Turn sounds on, or mute them | The speaker at the right, or M |
@@ -253,7 +254,7 @@ This maps Code Harbor's own front-end source. The supplied example marks `plan.j
 | Play, stop or reverse a timelapse | Timelapse at the bottom, then the buttons at the top |
 | See a borough, a language, a service, a construct or a stack of pages | Click its name on the map or in the lists on the left |
 | Turn on the night lights | Layers → Night |
-| Switch between New York, Gotham, Steampunk and Cyberpunk | City, at the top of the page |
+| Switch between New New York, New York, Gotham, Steampunk and Cyberpunk | City, at the top of the page |
 | Close the panel and zoom back out | ×, Esc, or a click on the water |
 
 ## Boroughs and buildings
@@ -453,9 +454,9 @@ The code for this is in `web/xcode.js`.
 
 ## The cities
 
-Pick New York, Gotham, Steampunk or Cyberpunk at the top of the page. New York opens first. Your pick lasts until you close the tab.
+Pick New New York, New York, Gotham, Steampunk or Cyberpunk at the top of the page. New New York opens first, or New York where the browser or graphics card can't draw it. Your pick lasts until you close the tab.
 
-All four cities share one plan and one set of rules. Switching moves nothing, so a building keeps its place, its size and its meaning. Only the style and the light change.
+All five cities share one plan and one set of rules. Switching moves nothing, so a building keeps its place, its size and its meaning. Only the style and the light change.
 
 **New York** has stepped stone towers, dark slabs, glass towers, brick blocks, lofts and walk-ups side by side, in low evening sun. None of them copies a real building.
 
@@ -471,6 +472,10 @@ All four cities share one plan and one set of rules. Switching moves nothing, so
 **Cyberpunk** has wet streets, neon and black glass after dark. Among the glass stand stained concrete high-rises: piled slabs, towers caged in great crosses, a slab split by an open lift shaft and eight-sided towers with heavy collars, with lattice masts, dishes and slack cables on top. Lower down are plant rooms and cooling works. Their ochre panels are paint, and never lit like the gold windows of tested code. Flying cars cross the water. One building in the whole city carries a great animated display. It goes where the opening view sees it best, and leaves stairs, banners and service colors clear.
 
 In both, decoration keeps away from the colors that carry meaning. Gold windows are still tested code, so rooms are lit in pale green in Steampunk, and in cyan and pink in Cyberpunk. The airships, balloons, gears, water wheels, furnaces, aerodrome, neon, great display, flying cars, relay tower and light shafts are scenery. What moves stands still when your system is set to reduce motion, or when the browser has no WebGL.
+
+**New New York** is drawn like a photograph: low golden sun, long shadows, rooms behind the windows, glass that mirrors its neighbors, and a calm harbor with an orange ferry. Districts are mixed from five kinds of building, after Manhattan, Brooklyn, Queens, the Bronx and Staten Island, and no two buildings are alike. Hold the view still and the picture gets finer. It needs WebGL2 and a graphics card that draws in high dynamic range. Without one, the page opens in New York, and draws this city in the simpler light of the others if you pick it.
+
+There, the mast of an Observer is a tall tower with a red light on top: a lattice, a cell tower, a pole with platforms, a mast on cables, a broadcast tower, a needle or a cell tower dressed up as a pine, each in its own colors. Other roofs carry smaller antennas and short cell towers without a red light, and cell towers stand in the parks. Those are scenery.
 
 The brick works in Gotham's harbor, the smoke and the steam are scenery. So is the statue in New York's harbor.
 
@@ -492,7 +497,7 @@ The reader polls this file. The city animates people and trucks based on the cou
 
 ## Verify or modify
 
-Run `go test ./...` and `npm test` from this directory with Go, Git and Node.js 18.17 or newer. No package installation is required. The integration tests create temporary projects and run the Go executable on loopback. The separate browser check needs Chrome or Chromium. See [verification and packaging](docs/verification.md) for commands and [the specification](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and limits.
+Run `go test ./...` and `npm test` from the top folder with Go, Git and Node.js 18.17 or newer. No package installation is required. The integration tests create temporary projects and run the Go executable on loopback. The separate browser check needs Chrome or Chromium. See [verification and packaging](verification.md) for commands and [the specification](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and limits.
 
 ## Troubleshooting
 

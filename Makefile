@@ -25,18 +25,18 @@ setup:
 
 # The tests are the only thing here that needs Node.js.
 test:
-	node test.cjs
+	node tests/run.cjs
 
 test-go:
 	$(GO) test ./...
 
 test-browser:
-	node browser-test.cjs
+	node tests/browser-test.cjs
 
 benchmark:
 	$(GO) test -run '^$$' -bench SavedEdit -benchtime=3x ./server
 	$(GO) test -run '^$$' -bench RetainedHeap -benchtime=1200x ./server
-	node --expose-gc benchmark.cjs
+	node --expose-gc tests/benchmark.cjs
 
 clean:
-	rm -rf bin .local
+	rm -rf bin .local native/built

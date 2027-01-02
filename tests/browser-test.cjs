@@ -63,7 +63,8 @@ async function check() {
     fs.mkdirSync(project);
     fs.writeFileSync(file, 'export const value = 1;');
     execFileSync('go', ['build', '-o', binary, './server'], {
-      env: { ...process.env, GOCACHE: path.resolve('.local/go/cache'), GOFLAGS: '-buildvcs=false', GOTELEMETRY: 'off' }
+      cwd: path.join(__dirname, '..'),
+      env: { ...process.env, GOCACHE: path.join(__dirname, '../.local/go/cache'), GOFLAGS: '-buildvcs=false', GOTELEMETRY: 'off' }
     });
     const server = launch(binary, [project, '--no-open'], ['ignore','pipe','inherit']);
     let log = '';
@@ -101,7 +102,9 @@ async function check() {
     }
     await until("document.readyState==='complete' && typeof active==='function' && !document.body.inert && active()?.files.has('main.js')");
     assert(await evaluate('!!view.gl'), 'Chrome WebGL2 unavailable');
-    for (const key of ['new-york','gotham','steampunk','cyberpunk']) {
+    assert.equal(await evaluate('document.documentElement.dataset.city'), await evaluate('!!view.real') ? 'realistic' : 'new-york', 'the wrong city opens first');
+    assert.equal(await evaluate("document.getElementById('style').value"), await evaluate('document.documentElement.dataset.city'));
+    for (const key of ['new-york','gotham','steampunk','cyberpunk','realistic']) {
       const colors = await evaluate(`(() => {
         setCity('${key}');
         render(performance.now());

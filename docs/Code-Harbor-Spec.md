@@ -24,7 +24,7 @@ The CLI accepts one directory or one GitHub address. Paths with spaces must be q
 | Building body | Nonblank lines of source, including comments | Roof features are additional height |
 | Fire escape | Approximate number of decisions | One flight per match, up to 11 |
 | Connected wings | Strategy hint | A whole-word Strategy match in the text |
-| Radio mast | Observer hint | Observer or subscription hints in the text |
+| Radio mast | Observer hint | Observer or subscription hints in the text. In New New York, the towers with a red light on a roof |
 | Sawtooth workshop | Factory hint | Factory in the filename |
 | Boarded building | Explicit retirement flag | Shown in supplied activity data |
 | Cleared lot | Path removed since a retained snapshot | Last known source is still readable |
@@ -170,6 +170,10 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/updates.js`, `web/timeline.js` | Apply live batches, update the layout and manage retained history |
 | `web/sound.js` | Sounds for changes, made in the browser, and the switch that mutes them |
 | `web/flight.js` | The helicopter tour: its loop around and over the city, and how the camera joins it. Also the ride behind the car of the city |
+| `web/deck.js` | The ride on the deck of the ferry, in the realistic city |
+| `web/realistic.js`, `web/towers.js`, `web/masonry.js`, `web/streetlife.js` | New New York: its districts, the bodies and materials of its buildings, its vehicles, boats, trees and landmark |
+| `web/antennas.js` | The masts, cell towers and small antennas of that city |
+| `web/lighting.js`, `web/daylight.js`, `web/facades.js`, `web/water.js`, `web/atmosphere.js` | How that city is drawn: its passes, surfaces, windows, water and sky. Other cities don't use them |
 | `web/photo.js` | A photo of the view, with or without names and single islands, to save or copy |
 | `web/feed.js` | Frames and changes: what every source sends |
 | `web/sources.js` | The local reader and folders opened in the browser |
@@ -182,7 +186,8 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `server/project.go`, `server/git.go`, `server/setup.go` | Its reader for files, commits, compose files and Xcode projects. It follows the shared files in `web/` |
 | `server/js.go` | Text, numbers and the order of names as JavaScript has them |
 | `server/window.go` | Opens the map in a window of its own, and ends with it |
-| `embed.go`, `go.mod` | What the executable carries inside it |
+| `embed.go`, `native/*.go`, `go.mod` | What the executable carries inside it. Go can only embed files below the folder of the Go file, so `embed.go` stays at the top |
+| `tools/harbor.sh`, `tools/bundle.sh` | Open a project with Docker in one command, and pack the image for another computer |
 | `tools/main.go`, `Makefile` | Make one executable for each system, and the release archives |
 | `web/families.js` | More building shapes for each kind of code, and for tests, routes, commands and setup files |
 | `web/steampunk.js`, `web/steam-parts.js`, `web/steam-roofs.js`, `web/steam-buildings.js`, `web/cyberpunk.js` | Steampunk and Cyberpunk shapes, roofs and scenery |
@@ -200,20 +205,21 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/rails.js` | Elevated lines, stations and trains for live updates |
 | `web/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
-| `test-project.cjs` | A small generated project for the tests |
-| `test-reader.cjs` | Offline fixture reader for comparison with Go. It never opens a port |
+| `tests/test-project.cjs` | A small generated project for the tests |
+| `tests/test-reader.cjs` | Offline fixture reader for comparison with Go. It never opens a port |
 | `server/*_test.go` | Go reader, HTTP, Git, watcher, concurrency and benchmark cases |
-| `test.cjs` | Runs the main suites in parallel. The server suite runs local and live cases against the Go executable |
-| `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
-| `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
-| `source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |
-| `live-test.cjs` | Live updates over HTTP, what the page is told about a timelapse, and snapshot mode |
-| `server-test.cjs` | The Go server against `test-reader.cjs`, on awkward, random and changing projects, and its command line, browser launch and windows. Needs Go |
-| `build-test.cjs` | What goes into the executable and the image, and direct drawing without a graphics card |
-| `scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
-| `test-scene.cjs`, `regression-test.cjs`, `links-test.cjs` | Shared scene harness, Go import resolution, graph behavior, history limits and playback races |
-| `browser-test.cjs`, `benchmark.cjs` | Chrome WebGL checks and synthetic frontend workloads |
+| `tests/run.cjs` | Runs the main suites in parallel. The server suite runs local and live cases against the Go executable |
+| `tests/monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
+| `tests/local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
+| `tests/source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |
+| `tests/live-test.cjs` | Live updates over HTTP, what the page is told about a timelapse, and snapshot mode |
+| `tests/server-test.cjs` | The Go server against `tests/test-reader.cjs`, on awkward, random and changing projects, and its command line, browser launch and windows. Needs Go |
+| `tests/build-test.cjs` | What goes into the executable and the image, and direct drawing without a graphics card |
+| `tests/scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
+| `tests/test-scene.cjs`, `tests/regression-test.cjs`, `tests/links-test.cjs` | Shared scene harness, Go import resolution, graph behavior, history limits and playback races |
+| `tests/realistic-test.cjs` | New New York: every building inside its lot, 3,000 buildings without copies, antennas, vehicles, boats, landmarks and each step of its pictures |
+| `tests/browser-test.cjs`, `tests/benchmark.cjs` | Chrome WebGL checks and synthetic frontend workloads |
 
 The browser and native viewer load classic scripts in order. Some names are still shared across files. Go imports are matched by full path using the nearest mapped `go.mod`, including nested modules. The analyzer reads import aliases and declared package names. It skips ambiguous paths and does not infer a local package from a directory suffix alone. This is a text-based approximation that can miss build constraints, replacements and generated code.
 
-See [verification and packaging](docs/verification.md) for automated checks. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.
+See [verification and packaging](verification.md) for automated checks. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.

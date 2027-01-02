@@ -37,7 +37,7 @@ var targets = map[string][]string{
 	"pi":      {"linux/arm64"},
 }
 
-var native = filepath.Join(".local", "native")
+var native = filepath.Join("native", "built")
 
 // A program that says nothing unless it fails.
 func run(folder string, env []string, command string, args ...string) error {

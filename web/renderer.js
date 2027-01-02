@@ -19,8 +19,11 @@ class HarborRenderer{
       for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)-1;i>=0;i--){const {name}=gl.getActiveUniform(p,i);at[name]=gl.getUniformLocation(p,name)}
       return {p,at}
     };
+    this.link=link;
     this.surface=link([vertexSource,surfaceSource]);this.backdrop=link(backdrop);this.caster=link(castSource);
     this.dynamic=gl.createBuffer();
+    // The fuller light of a realistic city, where the graphics card can draw it.
+    this.real=Lighting.fits(gl)?new Lighting(this):null;
     // The sun never moves, so its shadows are drawn once for each city mesh.
     const size=this.shadeSize=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE));
     this.shade=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.shade);
@@ -121,6 +124,7 @@ class HarborRenderer{
       const {runs}=p.page,last=runs.at(-1);if(last&&last[1]===p.first)last[1]+=p.buffer.length;else runs.push([p.first,p.first+p.buffer.length])
     }
   }
+  stockedPieces(){const s=this.stocked;return s?[...s.pieces.values(),...[...s.ghosts.values()].map(g=>g.piece)].filter(p=>p.buffer.length):[]}
   paint(m,at,all=true){
     const gl=this.gl,set=p=>{
       gl.uniform4f(at.spot,p?p.x:0,p?p.z:0,p?Math.cos(p.turn):1,p?Math.sin(p.turn):0);
@@ -161,6 +165,7 @@ class HarborRenderer{
   draw(meshes,night,light){
     let gl=this.gl;
     if(!gl){this.software(meshes.filter(m=>!m?.blend),night,light);return}
+    if(city.real&&this.real){this.real.draw(meshes,night,light);return}
     const tone=night?light.night:light.day,sun=norm(light.sun);
     if(meshes[0]?.pieces)this.stock(meshes[0]);
     if(meshes[0]?.bounds&&(meshes[0]!==this.cast||meshes[0].stirring))this.castShadows(meshes[0],sun);

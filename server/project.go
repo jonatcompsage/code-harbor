@@ -409,7 +409,7 @@ func activityData(filename string, b *batch) (requests [][2]any, retired []strin
 	if err != nil {
 		return nil, nil, err
 	}
-	wrong := errors.New("Invalid activity format. See Code-Harbor-Spec.md.")
+	wrong := errors.New("Invalid activity format. See docs/Code-Harbor-Spec.md.")
 	var report map[string]json.RawMessage
 	if json.Unmarshal(body, &report) != nil || report == nil {
 		// Other valid JSON says nothing, and is no mistake.

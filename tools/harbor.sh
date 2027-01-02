@@ -1,13 +1,13 @@
 #!/bin/sh
 # Open a project in Code Harbor with Docker. Nothing else is needed.
-#   ./harbor.sh https://github.com/owner/name
-#   ./harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--max-files 3000]
-#   PORT=8000 ./harbor.sh /path/to/your/project     use another port
+#   tools/harbor.sh https://github.com/owner/name
+#   tools/harbor.sh /path/to/your/project [--history 5] [--timelapse 5] [--max-files 3000]
+#   PORT=8000 tools/harbor.sh /path/to/your/project     use another port
 set -eu
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")/.." && pwd)
 remote=
 case ${1:-} in https://github.com/*|github.com/*) remote=$1 ;; esac
-if [ -z "$remote" ] && [ ! -d "${1:-}" ]; then echo "Usage: ./harbor.sh /path/to/your/project or https://github.com/owner/name [--history 5] [--timelapse 5 [--reverse]] [--snapshot] [--max-files 3000]" >&2; exit 1; fi
+if [ -z "$remote" ] && [ ! -d "${1:-}" ]; then echo "Usage: tools/harbor.sh /path/to/your/project or https://github.com/owner/name [--history 5] [--timelapse 5 [--reverse]] [--snapshot] [--max-files 3000]" >&2; exit 1; fi
 docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker and try again." >&2; exit 1; }
 
 port=${PORT:-7070}
@@ -24,7 +24,7 @@ else
 fi
 
 if [ -n "$(docker ps -q --filter "publish=$port")" ]; then
-  echo "Port $port is already in use, perhaps by another map. Stop it, or choose another port: PORT=$((port + 1)) ./harbor.sh ..." >&2; exit 1
+  echo "Port $port is already in use, perhaps by another map. Stop it, or choose another port: PORT=$((port + 1)) tools/harbor.sh ..." >&2; exit 1
 fi
 
 echo "Preparing Code Harbor (the first time takes a minute)..."
