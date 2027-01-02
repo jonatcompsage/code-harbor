@@ -88,10 +88,11 @@ async function play(down){
     else film.play(down);
     following=true;building=film.about();return showFilm()
   }
-  const job=epoch,from=whole||stillOf(frames.at(-1));
+  const job=epoch;
   let born=new Map();
   if(origin?.order){born=await origin.order((text,part)=>{if(job===epoch)showWork(text,part)});if(job!==epoch)return;showWork();if(film)return}
-  past=frames;whole=from;
+  // The live feed can advance while the commit order is loading.
+  past=timeline.frames.slice();whole??=stillOf(timeline.frames.at(-1));
   film=filmOf(whole,{seconds:minutes*60,reverse:down,born});building=film.about();following=true;stage=true;
   if(!down)applyBatch(film.batch(),false);
   projectUI();showFilm();
@@ -117,7 +118,7 @@ function showFilm(){
   showFlight();
   const now=film?.about(),running=!!now&&!now.held&&!(now.back?now.empty:now.over);
   $('film').hidden=!stage;$('playFilm').setAttribute('aria-pressed',String(stage));if(!stage)return;
-  const text=!now?'Timelapse · '+(whole||frames.at(-1)).files.size+' files':now.back&&now.empty?'Taken down · '+now.of+' files':now.over?'Built · '+now.of+' files'+(origin?.live?' · following changes':''):
+  const text=!now?'Timelapse · '+(whole||timeline.frames.at(-1)).files.size+' files':now.back&&now.empty?'Taken down · '+now.of+' files':now.over?'Built · '+now.of+' files'+(origin?.live?' · following changes':''):
     (now.held?'Paused':now.back?'Taking down':'Building')+' · '+now.files+' of '+now.of+' files';
   $('filmText').textContent=text;$('filmBar').style.setProperty('--part',now?now.part:1);
   for(const [id,on] of [['filmBack',running&&now.back],['filmOn',running&&!now.back]])$(id).setAttribute('aria-pressed',String(on));
@@ -158,14 +159,15 @@ function keepAddress(){
 // `trouble` says why a project could not be opened.
 function projectDialog(trouble=''){
   const canWatch=typeof window.showDirectoryPicker==='function',left=active().skipped??skipped,kind=origin?.kind;
-  const facts=[active().files.size+' files',count(frames.length,'snapshot')].join(' · ');
+  const frozen=kind==='local'&&!origin.live;
+  const facts=[active().files.size+' files',count(timeline.frames.length,'snapshot')].join(' · ');
   const state=source!=='watch'?'':paused?'Monitoring paused.':kind==='local'?'A saved file shows here at once. Last update '+lastScan+'.':origin.pace()+' while this page is open. Last look '+lastScan+'.';
   dialog(origin?'Project':'Open project',(trouble?'<p role="alert"><strong>'+esc(trouble)+'</strong></p>':'')+(origin?'<p><strong>'+esc(projectName)+'</strong> · '+facts+'</p>':'')+(state?'<p>'+esc(state)+'</p>':'')+
-    (left?'<p>'+left+' files are over the limits and not on the map.'+' Map more files below, or open one folder of the project.'+'</p>':'')+
-    (isLocal?'<p>The local reader watches the folder you started it with, and this page can reach nothing else. For a GitHub repository, run <code>code-harbor https://github.com/owner/name</code>.</p>':
+    (left?'<p>'+left+' files are over the limits and not on the map.'+(frozen?'':' Map more files below, or open one folder of the project.')+'</p>':'')+
+    (frozen?'<p>This snapshot is frozen. Restart with <code>--max-files</code> to choose a different limit.</p>':isLocal?'<p>The local reader watches the folder you started it with, and this page can reach nothing else. For a GitHub repository, run <code>code-harbor https://github.com/owner/name</code>.</p>':
       '<form id="repoForm"><label for="repoUrl">Public GitHub repository</label><div class="field"><input id="repoUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="github.com/owner/name"><button class="primary">Open</button></div>'+
       '<p class="muted">A branch or a folder works too: github.com/owner/name/tree/main/src. New commits show within a few minutes.</p></form>')+
-    '<form id="mostForm"><label for="most">Files to map at most</label><div class="field"><input id="most" type="number" inputmode="numeric" min="1" max="'+mostFiles+'" step="1" required value="'+mostFilesWanted+'">'+(origin?'<button>Update this map</button>':'')+'</div>'+
+    '<form id="mostForm"><label for="most">Files to map at most</label><div class="field"><input id="most" type="number" inputmode="numeric" min="1" max="'+mostFiles+'" step="1" required value="'+mostFilesWanted+'">'+(origin&&!frozen?'<button>Update this map</button>':'')+'</div>'+
       '<p class="muted">From 1 to '+mostFiles.toLocaleString()+'. It also counts for the next project you open. More files take longer to load and need a faster computer.</p></form>'+
     '<p>'+(canWatch?'You can also open a folder on this computer. Saved changes show while the page is open.':'You can also load a folder on this computer. This browser cannot watch it for changes. Chrome and Edge can.')+' Your source stays on this device.</p>'+
     '<div class="choices">'+(canWatch?'<button id="watchNow">Watch folder</button>':'')+'<button id="snap">Load folder once</button>'+
@@ -174,8 +176,9 @@ function projectDialog(trouble=''){
     '<details><summary>What gets mapped</summary><p>Up to '+limits.files.toLocaleString()+' source files, 650 KB each and '+Math.round(limits.bytes/1e6)+' MB in all. When there are more, code comes before tests, and tests before pages and examples. Hidden folders, dependencies and common build outputs are left out. Files that list packages, such as package.json, are read but get no building, and passwords in their addresses are left out. Include lcov.info to show line coverage. The timeline is kept in memory until the page closes. Routes are illustrative. An optional activity file can add request counts.</p></details>');
   const close=()=>$('dialog').close(),on=(id,run)=>{if($(id))$(id).onclick=()=>{close();run()}};
   if($('repoForm'))$('repoForm').onsubmit=e=>{e.preventDefault();if(openRepo($('repoUrl').value))close()};
+  $('mostForm').hidden=frozen;
   $('most').oninput=e=>wantFiles(e.target.value);
-  $('mostForm').onsubmit=e=>{e.preventDefault();if(origin&&wantFiles($('most').value)){close();if(mostFilesWanted!==limits.files)resizeProject()}};
+  $('mostForm').onsubmit=e=>{e.preventDefault();if(origin&&!frozen&&wantFiles($('most').value)){close();if(mostFilesWanted!==limits.files)resizeProject()}};
   on('local',()=>openProject(localSource()));on('snap',()=>$('folder').click());
   on('pause',()=>{paused=!paused;hush();projectUI();updateScene();follow()});
   if($('watchNow'))$('watchNow').onclick=async()=>{

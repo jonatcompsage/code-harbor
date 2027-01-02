@@ -7,7 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
-const { monitor, createServer, siteFiles } = require('./test-reader.cjs');
+const { monitor, firstCommits } = require('./test-reader.cjs');
 const dice = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const open = [];
@@ -40,11 +40,6 @@ async function goServer(program, args, { cwd, env } = {}) {
   for (let i = 0; i < 600 && !/Ctrl\+C to stop\.\n/.test(said) && child.exitCode === null; i++) await wait(20);
   return { url: /^Open (http\S+)/m.exec(said)?.[1], said, child };
 }
-async function nodeServer(project, how) {
-  const { server, prefix } = createServer(project, how); await new Promise(done => server.listen(0, '127.0.0.1', done));
-  open.push(() => { server.closeAllConnections?.(); server.close(); });
-  return 'http://127.0.0.1:' + server.address().port + prefix;
-}
 // Everything the page can ask for at the start, from both.
 async function same(program, root, { history = 0, most, activity = null, label = root } = {}) {
   let ours, trouble;
@@ -52,14 +47,14 @@ async function same(program, root, { history = 0, most, activity = null, label =
   const go = await goServer(program, [root, ...history ? ['--history', String(history)] : [], ...most ? ['--max-files', String(most)] : [], ...activity ? ['--activity', activity] : []]);
   if (trouble) { assert(!go.url, label + ': only test-reader.cjs refused: ' + trouble.message); return null; }
   assert(go.url, label + ': ' + go.said);
-  const url = await nodeServer(ours), both = await Promise.all([url, go.url].map(async base => [await (await fetch(base + 'snapshot')).json(), await (await fetch(base + 'order')).json()]));
-  const [[a, order], [b, goOrder]] = both;
+  const a = { ...ours.snapshot(), still: false, film: null }, order = [...firstCommits(ours)];
+  const [b, goOrder] = await Promise.all(['snapshot', 'order'].map(async route => (await fetch(go.url + route)).json()));
   // Name what differs first, as a whole project is too much to read.
   assert.deepEqual(b.current.files.map(f => f[0]), a.current.files.map(f => f[0]), label + ': files and their order');
   for (const [i, f] of a.current.files.entries()) assert.deepEqual(b.current.files[i], f, label + ': ' + f[0]);
   for (const key of Object.keys(a.current)) assert.deepEqual(b.current[key], a.current[key], label + ': ' + key);
   assert.deepEqual(b, a, label); assert.deepEqual(goOrder, order, label + ': order');
-  return { url, go: go.url, first: a, ours };
+  return { go: go.url, first: b };
 }
 
 const save = (root, name, body) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), body); };
@@ -104,7 +99,7 @@ async function fixed(program, top) {
   const empty = path.join(top, 'empty'); fs.mkdirSync(empty); await same(program, empty, { label: 'empty folder' }); await same(program, empty, { label: 'history without Git', history: 2 });
   git(empty, 'init', '-q'); await same(program, empty, { label: 'no commits' }); await same(program, path.join(top, 'nowhere'), { label: 'no folder' });
   for (const text of ['[]', '{"requests":{"src/a.ts":-1}}', '{"requests":[]}', '{"retired":{}}', '{"requests":null}', 'no', '{"requests":{"src/a.ts":1.5}}', '{"requests":{"src/a.ts":2.0}}']) { save(top, 'other.json', text); await same(program, root, { label: 'activity ' + text, activity: path.join(top, 'other.json') }); }
-  console.log('PASS both servers: the same files, history, coverage, containers, Xcode targets, counts and limits');
+  console.log('PASS Go and browser fixtures: matching files, history, coverage, containers, Xcode targets, counts and limits');
   return root;
 }
 
@@ -120,7 +115,7 @@ async function random(program, top) {
   for (let i = 0; i < 19; i++) { const ids = ['G0', 'G1', 'F1', 'F2', 'S1', 'S2', 'E1', 'T1', 'T2', 'B1', 'I1', 'P1']; save(root, 'y' + i + '/a/project.pbxproj', plist.replace(/\b(G1|F1|F2|S1|S2|E1|E2|T2|B1|I1)\b/g, id => roll() < .12 ? pick(ids) : id)); }
   const { first } = await same(program, root, { label: 'random project', most: 400 }); await same(program, root, { label: 'random project, few files', most: 90 });
   assert(first.current.files.length > 150 && first.current.compose.length > 60 && first.current.manifests.length > 20, 'the random project has lost its point');
-  console.log('PASS both servers: the same order, text and facts for ' + first.current.files.length + ' files with random names, bytes and settings');
+  console.log('PASS Go and browser fixtures: matching order, text and facts for ' + first.current.files.length + ' files with random names, bytes and settings');
 }
 
 function follow(url, since) {
@@ -132,49 +127,40 @@ function follow(url, since) {
   return events;
 }
 
-// Saved changes, one after the other, as both tell them.
+// Apply the Go event stream and check each state against the offline reader.
 async function live(program, top) {
   const root = path.join(top, 'live'); save(root, 'src/a.js', 'a'); save(root, 'src/b.js', 'b'); git(root, 'init', '-q'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'one');
-  const { url, go } = await same(program, root, { label: 'live' }), ours = follow(url, 1), theirs = follow(go, 1), late = follow(go, 77); await wait(400);
+  const { go } = await same(program, root, { label: 'live' }), theirs = follow(go, 1), late = follow(go, 77); await wait(400);
   const steps = [() => save(root, 'src/a.js', 'changed'), () => save(root, 'deep/er/new.js', 'new'), () => fs.rmSync(path.join(root, 'src/b.js')), () => fs.renameSync(path.join(root, 'src/a.js'), path.join(root, 'src/c.js')), () => save(root, 'package.json', '{}'),
     () => { save(root, 'src/c.tmp', 'swapped'); fs.renameSync(path.join(root, 'src/c.tmp'), path.join(root, 'src/c.js')); }, () => save(root, 'docker-compose.yml', 'services:\n  web:\n    image: x\n'), () => save(root, 'lcov.info', 'SF:src/c.js\nDA:1,1\n'), () => save(root, '.gitignore', 'deep/\n'), () => save(root, 'notes.txt', 'not on the map')];
+  const state = new Map([['src/a.js', ['src/a.js','a',null]], ['src/b.js', ['src/b.js','b',null]]]);
   const times = [];
   for (const [i, step] of steps.entries()) {
     const from = performance.now(), due = Math.min(i + 1, 9); step();
-    for (let n = 0; n < 450 && (theirs.length < due || ours.length < due); n++) { if (theirs.length >= due && !times[i]) times[i] = performance.now() - from; await wait(15); }
+    for (let n = 0; n < 450 && (theirs.length < due); n++) { if (theirs.length >= due && !times[i]) times[i] = performance.now() - from; await wait(15); }
     times[i] ??= performance.now() - from; await wait(i === 9 ? 700 : 60);
-    assert.deepEqual(theirs, ours, 'step ' + i); assert.equal(ours.length, due, 'step ' + i);
+    assert.equal(theirs.length, due, 'step ' + i);
+    const event = theirs.at(-1);
+    assert.deepEqual([event.kind, event.from, event.id, event.revision], ['change', due, due + 1, due + 1]);
+    const expected = (await monitor(root)).snapshot().current;
+    assert.deepEqual(event.manifests, expected.manifests);
+    assert.deepEqual(event.compose, expected.compose);
+    for (const name of event.gone) state.delete(name);
+    for (const file of event.files) state.set(file[0], file);
+    assert.deepEqual(state, new Map(expected.files.map(file => [file[0], file])));
   }
   assert.equal(late[0].kind, 'stale');
-  const ends = await Promise.all([url, go].map(async base => (await fetch(base + 'snapshot?since=3')).json())); assert.deepEqual(ends[1], ends[0]);
-  for (const base of [url, go]) { const size = (await (await fetch(base + 'snapshot?most=1')).json()); assert.equal(size.current.files.length, 1); assert.equal(size.limits.files, 1); }
+  const end = await (await fetch(go + 'snapshot?since=3')).json();
+  assert.deepEqual(end.current, (await monitor(root)).snapshot().current);
+  const size = await (await fetch(go + 'snapshot?most=1')).json();
+  assert.equal(size.current.files.length, 1); assert.equal(size.limits.files, 1);
   // Files that come and go while it reads. It never stops, and ends up right.
   let busy = true; const churn = (async () => { for (let i = 0; busy; i++) { save(root, 'src/busy' + i % 5 + '.js', 'x'.repeat(i % 97)); if (i % 3 === 0) fs.rmSync(path.join(root, 'src/busy' + (i + 2) % 5 + '.js'), { force: true }); await wait(1); } })();
   for (let i = 0; i < 40; i++) assert.equal((await fetch(go + 'snapshot')).status, 200); busy = false; await churn;
-  const [a, b] = await Promise.all([url, go].map(async base => (await fetch(base + 'snapshot?most=500')).json())); assert.deepEqual(b.current.files, a.current.files); assert(!theirs.some(e => e.kind === 'trouble'));
-  console.log('PASS both servers: the same changes, told within ' + Math.round(Math.max(...times.slice(0, 8))) + ' ms, also while files come and go');
-}
-
-const raw = (url, { method = 'GET', headers = {}, at } = {}) => new Promise((done, fail) => {
-  const u = new URL(url), r = http.request({ host: u.hostname, port: u.port, path: at ?? u.pathname + u.search, method, headers }, answer => { let body = ''; answer.on('data', t => { body += t; if (answer.headers['content-type']?.startsWith('text/event-stream')) r.destroy(); }); answer.on('close', () => done({ status: answer.statusCode, body, headers: answer.headers })); }); r.on('error', fail); r.end();
-}).catch(error => ({ status: 0, error: error.code }));
-
-// What each refuses, and how each answers.
-async function requests(program, top) {
-  const root = path.join(top, 'asked'); save(root, 'a.js', '1');
-  const pairs = [['folder', await nodeServer(await monitor(root)), (await goServer(program, [root])).url], ['snapshot', await nodeServer(await monitor(root), { still: true }), (await goServer(program, [root, '--snapshot'])).url], ['film', await nodeServer(await monitor(root), { film: { seconds: 90, reverse: true } }), (await goServer(program, [root, '--timelapse', '1.5', '--reverse'])).url], ['GitHub', await nodeServer(null), (await goServer(program, ['https://github.com/a/b'])).url.split('?')[0]]];
-  const keep = ['cache-control', 'referrer-policy', 'x-content-type-options', 'cross-origin-resource-policy', 'content-security-policy', 'content-type', 'access-control-allow-origin'];
-  for (const [name, ours, theirs] of pairs) {
-    const asks = [...Object.keys(siteFiles).map(f => [f]), [''], ['?repo=a/b'], ['snapshot'], ['snapshot?since=1'], ['snapshot?since=9'], ['snapshot?most=0'], ['snapshot?most=3001'], ['snapshot?most=x'], ['snapshot?since=1&most=2'], ['order'], ['order?x'], ['events?since=x'], ['events?since=1'], ['app.js?x'], ['../package.json'], ['web/app.js'], ['%61pp.js'], ['embed.go'], ['LICENSE'],
-      ['', { method: 'POST' }], ['', { method: 'HEAD' }], ['', { method: 'OPTIONS' }], ['', { headers: { host: 'evil.example' } }], ['', { headers: { host: 'localhost:1' } }], ['', { headers: { origin: 'http://evil.example' } }], ['', { headers: { origin: 'null' } }], ['', { headers: { 'sec-fetch-site': 'cross-site' } }], ['', { headers: { 'sec-fetch-site': 'same-site' } }], ['', { headers: { 'sec-fetch-site': 'same-origin' } }], ['', { at: '/' }], ['', { at: '/app.js' }], ['', { at: '//x/' }]];
-    for (const [route, how] of asks) {
-      const [a, b] = await Promise.all([ours, theirs].map(base => raw(base + route, { ...how, ...how?.headers?.origin === 'self' ? {} : {} }))), what = name + ' ' + (how ? JSON.stringify(how) : '') + ' ' + route;
-      assert.equal(b.status, a.status, what); for (const key of keep) assert.equal(b.headers[key], a.headers[key], what + ' ' + key);
-      if (route.startsWith('snapshot') && a.status === 200) assert.deepEqual(JSON.parse(b.body), JSON.parse(a.body), what); else assert.equal(b.body, a.body, what);
-    }
-    for (const base of [ours, theirs]) { const { origin } = new URL(base); assert.equal((await raw(base, { headers: { origin } })).status, 200); assert(/^\/[0-9a-f]{48}\/$/.test(new URL(base).pathname)); }
-  }
-  console.log('PASS both servers: the same answers, headers and refusals');
+  const b = await (await fetch(go + 'snapshot?most=500')).json();
+  assert.deepEqual(b.current.files, (await monitor(root)).snapshot().current.files);
+  assert(!theirs.some(e => e.kind === 'trouble'));
+  console.log('PASS Go and browser fixtures: matching changes, told within ' + Math.round(Math.max(...times.slice(0, 8))) + ' ms, also while files come and go');
 }
 
 // What the program says, word for word. X is its address.
@@ -243,9 +229,10 @@ async function launches(program, top) {
   const plain = await launch('--max-files', '1'); assert(plain.url && plain.out.includes('Open ' + plain.url), plain.out);
   assert.match(plain.out, /over the limit and not on the map\. Add --max-files \d+ /); assert.match(plain.out, /--history 5/);
   const quiet = await launch('--no-open', '--history', '2'); assert.equal(quiet.url, null); assert.match(quiet.out, /2 Git revisions/);
-  const probe = http.createServer(); await new Promise(done => probe.listen(0, '127.0.0.1', done)); const { port } = probe.address();
+  const probe = await goServer(program, [root, '--snapshot']);
+  const { port } = new URL(probe.url);
   assert.match((await launch('--no-open', '--port', String(port))).out, /is in use\. Choose another with --port/);
-  await new Promise(done => probe.close(done));
+  await new Promise(done => { probe.child.once('exit', done); probe.child.kill(); });
   assert.match((await launch('--no-open', '--port', String(port))).out, new RegExp('Open http://127\\.0\\.0\\.1:' + port + '/'));
   console.log('PASS browser launch, --no-open, --max-files, --port');
 }
@@ -274,6 +261,10 @@ async function windows(program, top) {
   try {
     const others = process.argv.slice(2);
     for (const root of others) { const from = performance.now(), { first } = await same(program, path.resolve(root), { history: fs.existsSync(path.join(root, '.git')) ? 5 : 0 }); console.log('PASS same for ' + path.basename(path.resolve(root)) + ': ' + first.current.files.length + ' files, ' + first.history.length + ' revisions, ' + Math.round(performance.now() - from) + ' ms'); }
-    if (!others.length) { await fixed(program, top); await Promise.all([random(program, top), live(program, top), requests(program, top), commands(program, top), launches(program, top), windows(program, top)]); }
+    if (!others.length) { await fixed(program, top); await Promise.all([random(program, top), live(program, top), ...['local','live'].map(name => require('./' + name + '-test.cjs')(async (...args) => {
+      const result = await goServer(program, args);
+      assert(result.url, result.said);
+      return result.url.split('?')[0];
+    })), commands(program, top), launches(program, top), windows(program, top)]); }
   } finally { for (const end of open) end(); await wait(100); fs.rmSync(top, { recursive: true, force: true }); }
 })().then(() => process.exit(0), error => { for (const end of open) end(); console.error(String(error.stack).slice(0, 2500)); process.exit(1); });

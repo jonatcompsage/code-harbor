@@ -62,7 +62,7 @@ The shared filename filter accepts common JS/TS, Python, Go, Rust, C-family, Jav
 | 4,000,000 bytes per LCOV report | Ignore an oversized report |
 | 200 dependency files of 200,000 bytes each | Keep the ones closest to the top folder |
 | 1,000,000 bytes per activity file | Reject an oversized file |
-| 400 retained timeline frames, 60 of a GitHub repository and 24 of files chosen once | Drop the oldest when a new frame exceeds the limit |
+| Up to 400 local frames, 60 GitHub frames or 24 frames for files chosen once | Drop oldest frames when the count or estimated 96 MiB history budget is exceeded. Keep the latest frame |
 | 10 requested commits | Walk first-parent history affecting the chosen path |
 | 41,666,667 historical source bytes or 750 distinct historical paths, in step with the number of files | Stop adding older revisions before crossing a limit |
 
@@ -76,7 +76,7 @@ Source is decoded as UTF-8. Content containing a NUL byte is skipped. Filtering,
 4. A user viewing the latest frame follows new edits. Scrubbing backward keeps the chosen frame visible until it ages out. Live or Latest returns to the current frame.
 5. Changes compares source with the last available earlier text for that path using a bounded line alignment with a 48-line lookahead. It produces a readable local comparison. Use Git for canonical patches, rename detection and merge history.
 
-**Live updates.** The local reader watches the folder with the system's file events, and scans every 5 seconds as well (1.5 seconds in a container, where file events are not reliable). It does so only while a page is open. Each change is pushed to the page on `events` as a server-sent event. It holds the revision it follows, the new revision, the changed files and the deleted paths. A page that has missed one gets `stale` and reads the whole `snapshot` once. Up to 24 pages can listen. `--snapshot` has no events and never scans again.
+**Live updates.** The first event subscriber triggers a scan to catch edits made since the initial snapshot. While pages are connected, Go polls file and directory timestamps at adaptive intervals starting at 100 ms. It waits for a burst of writes to settle and also schedules a full scan every 5 seconds (1.5 seconds in a container). Each server-sent event on `events` holds the previous revision, the new revision, the changed files and the deleted paths. A page that has missed one gets `stale` and reads the whole `snapshot` once. Up to 24 pages can listen. `--snapshot` has no events and never rescans the folder.
 
 **One feed.** Every source gives the page a frame, which holds all files, and then changes, which hold the changed files and the deleted paths. `web/feed.js` describes both and applies them. `web/sources.js` has the local reader and folders opened in the browser, `web/github.js` has repositories, and `web/session.js` opens any of them in the same way. The rest of the page can't tell them apart. To add a source, write an object with `open`, `watch` and, for the timelapse, `order`.
 
@@ -146,6 +146,7 @@ The local reader binds only to `127.0.0.1` and creates a random, 24-byte URL tok
 | Named front-end assets | Only the files of `web/` that the executable carries |
 | `snapshot` | Project name, revision, current frame and optional history |
 | `snapshot?since=N` | HTTP 204 when unchanged, otherwise the current frame and an empty history list |
+| `snapshot?most=N` | Set the live reader’s file limit (1–3,000) and return a full snapshot. HTTP 409 if a frozen snapshot would change |
 | `events?since=N` | Server-sent events, one for each change |
 | `order` | For each file, the number of the commit that brought it in |
 
@@ -160,10 +161,13 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/index.html`, `web/style.css`, `web/mark.svg` | Controls, responsive panels and original mark |
 | `web/cornice.svg`, `web/arches.svg` | The carved band under each panel title in New York and Gotham. The other cities draw theirs in `style.css` |
 | `web/project.js` | Filters, reading, coverage, analysis, change states and diff |
-| `web/plan.js` | Stable parcels, skyline scale, neighborhoods and coastline |
-| `web/city.js` | Mesh primitives, WebGL, software fallback, buildings, bridge and cutaway |
+| `web/plan.js`, `web/district.js`, `web/lots.js` | Stable parcels, skyline scale, neighborhoods, coastline and building placement |
+| `web/links.js`, `web/go-imports.js` | Dependency graph, route reachability, duplicate groups and local Go package resolution |
+| `web/city.js` | Mesh primitives, buildings, bridges and cutaways |
+| `web/renderer.js`, `web/shaders.js` | WebGL buffers, shader programs and software fallback |
 | `web/island.js` | Park, waterfront, monument, boroughs, world assembly and traffic |
-| `web/app.js` | Camera, picking, inspector, search and timeline |
+| `web/app.js`, `web/controls.js`, `web/camera.js`, `web/panels.js` | Scene coordination, input, camera, inspector and search |
+| `web/updates.js`, `web/timeline.js` | Apply live batches, update the layout and manage retained history |
 | `web/sound.js` | Sounds for changes, made in the browser, and the switch that mutes them |
 | `web/flight.js` | The helicopter tour: its loop around and over the city, and how the camera joins it. Also the ride behind the car of the city |
 | `web/photo.js` | A photo of the view, with or without names and single islands, to save or copy |
@@ -181,7 +185,7 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `embed.go`, `go.mod` | What the executable carries inside it |
 | `tools/main.go`, `Makefile` | Make one executable for each system, and the release archives |
 | `web/families.js` | More building shapes for each kind of code, and for tests, routes, commands and setup files |
-| `web/steampunk.js`, `web/cyberpunk.js` | Two more cities: their tables, shapes, roofs and scenery |
+| `web/steampunk.js`, `web/steam-parts.js`, `web/steam-roofs.js`, `web/steam-buildings.js`, `web/cyberpunk.js` | Steampunk and Cyberpunk shapes, roofs and scenery |
 | `web/xcode.js` | The targets of an Xcode project and the files in each |
 | `web/motion.js` | Turning wheels and flying craft |
 | `web/live.js` | The city in pieces, movements, cranes and dust |
@@ -197,8 +201,9 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `web/calls.js` | How big and how slow each endpoint is, from the code |
 | `examples/activity.json` and `examples/reporter.cjs` | Example activity input and optional Node counter |
 | `test-project.cjs` | A small generated project for the tests |
-| `test-reader.cjs` | A second reader and server with the page's own rules for files, which the Go server is compared with. Only the tests use it |
-| `test.cjs` | Runs every test file below at the same time |
+| `test-reader.cjs` | Offline fixture reader for comparison with Go. It never opens a port |
+| `server/*_test.go` | Go reader, HTTP, Git, watcher, concurrency and benchmark cases |
+| `test.cjs` | Runs the main suites in parallel. The server suite runs local and live cases against the Go executable |
 | `monitor-test.cjs` | Source model, filtering, lifecycle, coverage and diff tests |
 | `local-test.cjs` | Temporary Git checkout, reader, reporter and loopback protocol tests |
 | `source-test.cjs` | GitHub against a stand-in, the same project from a folder and a repository, the timelapse |
@@ -206,5 +211,9 @@ The source may contain sensitive literals or previously committed secrets. Git f
 | `server-test.cjs` | The Go server against `test-reader.cjs`, on awkward, random and changing projects, and its command line, browser launch and windows. Needs Go |
 | `build-test.cjs` | What goes into the executable and the image, and direct drawing without a graphics card |
 | `scene-test.cjs` | Headless rendering, ray picking, UI state, lot stability and a 480-file fixture |
+| `test-scene.cjs`, `regression-test.cjs`, `links-test.cjs` | Shared scene harness, Go import resolution, graph behavior, history limits and playback races |
+| `browser-test.cjs`, `benchmark.cjs` | Chrome WebGL checks and synthetic frontend workloads |
 
-Run `npm test` in the extracted directory. Only the tests need Node.js, 18.17 or later. The suite uses Node built-ins, Go, Git, a disposable fixture and a loopback port. No package downloads are required. The scene suite exercises a software renderer with a minimal DOM harness. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.
+The browser and native viewer load classic scripts in order. Some names are still shared across files. Go imports are matched by full path using the nearest mapped `go.mod`, including nested modules. The analyzer reads import aliases and declared package names. It skips ambiguous paths and does not infer a local package from a directory suffix alone. This is a text-based approximation that can miss build constraints, replacements and generated code.
+
+See [verification and packaging](docs/verification.md) for automated checks. For manual acceptance, open the app in the target browser, orbit and zoom, select a source file, toggle Cutaway, edit and save it, scrub to the earlier frame, then verify that coverage and Data match your own input files.

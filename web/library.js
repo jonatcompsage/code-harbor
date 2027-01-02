@@ -331,7 +331,7 @@ function libraryMesh(m,p){
 
 // The list, the panel for all libraries, and one for each.
 // Past commits carry no manifests, so they use the latest ones.
-const manifestsOf=f=>f.manifests?.length?f.manifests:frames.at(-1)?.manifests||[];
+const manifestsOf=f=>f.manifests?.length?f.manifests:timeline.frames.at(-1)?.manifests||[];
 // An Xcode project is kept with them, but names no libraries.
 const listsOf=f=>manifestsOf(f).filter(([path])=>!isXcode(path));
 const shelfOf=f=>f.shelf??=librariesOf(f.files,listsOf(f));

@@ -129,7 +129,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A snapshot stays as it was when the server started.
 	version, err := 1, error(nil)
-	if most > 0 {
+	if s.still && most > 0 && most != s.project.limits.Files {
+		reply(http.StatusConflict, []byte("Restart with --max-files to change a frozen snapshot."), "text/plain")
+		return
+	}
+	if most > 0 && !s.still {
 		version, err = s.project.resize(most)
 	} else if !s.still {
 		version, err = s.project.scan()
@@ -292,6 +296,8 @@ func (f *feed) watch(stop chan struct{}) {
 	}
 	places := f.project.places()
 	seen, full := stampsOf(places), time.Now()
+	// Catch edits between the initial snapshot and the first subscriber.
+	scan()
 	rest := 100 * time.Millisecond
 	for {
 		select {
@@ -315,7 +321,12 @@ func (f *feed) watch(stop chan struct{}) {
 		// What is new after this look is seen in the next one.
 		places = f.project.places()
 		seen, full = stampsOf(places), time.Now()
-		scan()
+		select {
+		case <-stop:
+			return
+		default:
+			scan()
+		}
 	}
 }
 

@@ -36,6 +36,8 @@ docker run --rm -it --init -p 127.0.0.1:7070:7070 -v "/path/to/your/project:/pro
 
 You can start with an empty folder. The first building goes up when you save the first file.
 
+The timeline keeps up to 400 local frames, 60 GitHub frames or 24 frames for files chosen once. Older frames drop off sooner if the estimated cost of the history exceeds 96 MiB. Your newest frame stays available.
+
 **The timelapse:**
 
 - It takes up to 10 minutes. Parts of a minute work too, such as `--timelapse 0.5`. Without a number it takes 45 seconds to 4 minutes, depending on the size of the project.
@@ -212,7 +214,7 @@ Keep the printed address private. A saved file shows on the map in well under a 
 
 The map holds up to 500 supported files, and you can choose any number up to 3,000:
 
-- **On the page:** choose **Project**, type a number under **Files to map at most**, then **Update this map**. It works for a GitHub repository, a folder opened in the browser, and a folder you started with Go or Docker. The number is kept until you close the tab.
+- **On the page:** choose **Project**, type a number under **Files to map at most**, then **Update this map**. It works for a GitHub repository, a folder opened in the browser, and a folder you started with Go or Docker. A live Go reader shares its file limit with all pages connected to it. For a frozen `--snapshot`, restart the command with `--max-files` to change the limit.
 - **When you start it:** add `--max-files 3000`.
 
 More files take longer to load and need a faster computer. When a project has more than the limit, code comes before tests, and tests before pages and examples. Project shows how many were left out. You can also open one folder of it, such as `/work/store/packages/payments/src`.
@@ -490,7 +492,7 @@ The reader polls this file. The city animates people and trucks based on the cou
 
 ## Verify or modify
 
-Run `npm test` from this directory. The tests need Node.js 18.17 or newer, Go and Git. Nothing else here needs Node.js. No package installation is required. The tests create and clean up a temporary repository and start a loopback server on a temporary port. See [Code-Harbor-Spec.md](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and known limits. `--max-files`, `--port`, `--no-open`, Docker, opening the browser at launch, the islands, API bridges and model landmarks, the New York building styles, street plan and lighting, boroughs, services and the port, stacked HTML pages, roof titles, live updates, the timelapse, `--snapshot`, moving boats and cars, and size that counts use as well as length are additions to that specification.
+Run `go test ./...` and `npm test` from this directory with Go, Git and Node.js 18.17 or newer. No package installation is required. The integration tests create temporary projects and run the Go executable on loopback. The separate browser check needs Chrome or Chromium. See [verification and packaging](docs/verification.md) for commands and [the specification](Code-Harbor-Spec.md) for interfaces, algorithms, visual mappings and limits.
 
 ## Troubleshooting
 

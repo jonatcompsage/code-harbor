@@ -1,6 +1,6 @@
 # Code Harbor as one file for each system, in bin/. Nothing is installed on this
 # computer: Go's files and `make setup` stay in .local/, inside this folder.
-.PHONY: all release mac linux windows pi native setup test clean
+.PHONY: all release mac linux windows pi native setup test test-go test-browser benchmark clean
 
 GO := GOPATH="$(CURDIR)/.local/go" GOCACHE="$(CURDIR)/.local/go/cache" GOENV=off GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-buildvcs=false go
 
@@ -26,6 +26,17 @@ setup:
 # The tests are the only thing here that needs Node.js.
 test:
 	node test.cjs
+
+test-go:
+	$(GO) test ./...
+
+test-browser:
+	node browser-test.cjs
+
+benchmark:
+	$(GO) test -run '^$$' -bench SavedEdit -benchtime=3x ./server
+	$(GO) test -run '^$$' -bench RetainedHeap -benchtime=1200x ./server
+	node --expose-gc benchmark.cjs
 
 clean:
 	rm -rf bin .local

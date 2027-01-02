@@ -1,52 +1,9 @@
 'use strict';
 // Headless logic and mesh tests. No browser, GPU, native modules or npm installs.
 const fs = require('node:fs');
-const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { monitor } = require('./test-reader.cjs');
-const elements = {};
-const html = fs.readFileSync('web/index.html', 'utf8');
-const ctx = {
-  createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-  putImageData: img => { ctx.last = img; }
-};
-function element() {
-  return {
-    clientWidth: 700, clientHeight: 404, offsetWidth: 192, offsetHeight: 220, children: [],
-    dataset: {}, style: { setProperty() {} }, classList: { add() {}, toggle() {}, remove() {} },
-    append() {}, prepend() {}, before() {}, replaceChildren() {}, setAttribute() {},
-    querySelector: () => element(), querySelectorAll: () => [], addEventListener() {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 700, height: 404 }),
-    insertAdjacentHTML() {}, getContext: name => name === '2d' ? ctx : null
-  };
-}
-for (const [, name] of html.matchAll(/id="([^"]+)"/g)) elements[name] = element();
-elements.panel.hidden = true;
-elements.changes.checked = true;
-const document = {
-  getElementById: id => elements[id] ??= element(),
-  createElement: element, createTextNode: s => s,
-  querySelectorAll: () => [], querySelector: () => null
-};
-const env = vm.createContext({
-  Buffer, console, URLSearchParams, URL, location: { search: '', pathname: '/' }, performance, innerWidth: 960, innerHeight: 760, document, assert,
-  window: { devicePixelRatio: 1, addEventListener() {} }, requestAnimationFrame() {},
-  setInterval: fn => { env.poll = fn; }, clearInterval() {}, setTimeout() {}, clearTimeout() {},
-  matchMedia: () => ({ matches: false })
-});
-const run = source => vm.runInContext(source, env);
-// Every script shares one set of names, so a name used twice would quietly
-// replace the first.
-const taken = new Map();
-for (const [, script] of html.matchAll(/<script src="([^"]+)"/g))
-  for (const [, name] of fs.readFileSync('web/' + script, 'utf8').matchAll(/^(?:async )?(?:function\*?|const|let|class) ([\w$]+)/gm)) {
-    assert(!taken.has(name), name + ' is in both ' + taken.get(name) + ' and ' + script);
-    taken.set(name, script);
-  }
-
-for (const [, script] of html.matchAll(/<script src="([\w.-]+)"/g)) {
-  run(fs.readFileSync('web/' + script, 'utf8'));
-}
+const { ctx, env, run } = require('./test-scene.cjs')();
 // Every check below also holds in the other cities. Name one to run them there.
 const where = process.argv[2];
 if (where) run(`setCity('${where}');assert.equal(city,cities['${where}'])`);
@@ -54,7 +11,7 @@ if (where) run(`setCity('${where}');assert.equal(city,cities['${where}'])`);
 run('var testProject=' + require('./test-project.cjs'));
 run(`assert.equal(lots.length,0);assert.equal(source,'');
 function openTest(){
-  noProject();const sample=testProject();source='snapshot';frames=sample.frames;slots=sample.paths;index=4;
+  noProject();const sample=testProject();source='snapshot';timeline.reset(sample.frames,4);slots=sample.paths;
   grid=cityPlan(slots,active().files);updateScene();home(true)
 }
 openTest()`);
@@ -102,14 +59,14 @@ async function check() {
   run('painted=async()=>{}');
   await run('openProject(stub)');
   assert(run("$('loading').hidden===true&&$('loadingText').textContent==='Building the city…'"));
-  assert(run("frames.length===2 && active().files.size==="+data.current.files.length+" && active().files.get('plan.js').retired"));
+  assert(run("timeline.frames.length===2 && active().files.size==="+data.current.files.length+" && active().files.get('plan.js').retired"));
   assert(run("active().requests.get('app.js')===2 && source==='watch'"));
   run(`
     const batch=applyFrame({files:[['a.js','const x=1',null]],skipped:0,requests:[['a.js',9]]});
     applyBatch(batch,true);
-    assert.equal(frames.length,3);
+    assert.equal(timeline.frames.length,3);
     applyBatch({...batch,requests:new Map([['a.js',4]])},true);
-    assert.equal(frames.length,3);
+    assert.equal(timeline.frames.length,3);
     assert.equal(active().requests.get('a.js'),4);
     assert.equal(esc('<svg onload>'),'&lt;svg onload&gt;');
     const f=new Map();
@@ -598,14 +555,14 @@ async function check() {
     assert.deepEqual({...step(()=>{},{at:new Map([...was.at].map(([k,[x,z]])=>[k,[x+9,z]]))})},{...quiet,shift:1});
     assert.deepEqual({...step(()=>{},{islands:new Set(['ios']),bridges:new Set(['orders to ios','land to ios'])})},{...quiet,island:1,bridge:2});
     // In the whole page: saves are heard, and the timeline and another city are not.
-    const plans=[],play=playSounds;playSounds=p=>plans.push({...p});openTest();applyBatch({files:new Map(frames.at(-1).files),title:'a',skipped:0,manifests:[]},false);assert.equal(plans.length,0,'opening a project is silent');
-    const save=change=>{const files=new Map(frames.at(-1).files);change(files);plans.length=0;applyBatch({files,skipped:0,manifests:frames.at(-1).manifests},true);assert.equal(plans.length,1);return plans[0]};
+    const plans=[],play=playSounds;playSounds=p=>plans.push({...p});openTest();applyBatch({files:new Map(timeline.frames.at(-1).files),title:'a',skipped:0,manifests:[]},false);assert.equal(plans.length,0,'opening a project is silent');
+    const save=change=>{const files=new Map(timeline.frames.at(-1).files);change(files);plans.length=0;applyBatch({files,skipped:0,manifests:timeline.frames.at(-1).manifests},true);assert.equal(plans.length,1);return plans[0]};
     assert.deepEqual(save(f=>f.set(one,sourceFile(one,'let changed=1'))),{...quiet,edit:1});assert.equal(save(f=>f.set('orders/extra.js',sourceFile('orders/extra.js','let a=1'))).up,1);
     for(let i=0;i<3;i++)save(f=>f.set('server/s'+i+'.js',sourceFile('server/s'+i+'.js',"const app=require('express')();\\napp.get('/api/v1/part"+i+"',(q,r)=>r.json([]));\\n")));
     grid.since=-1e9;const big=save(f=>{f.set('ios/Main.tsx',sourceFile('ios/Main.tsx',"import {createRoot} from 'react-dom/client';\\ncreateRoot(a).render(1);fetch('/api/v1/part1')"));f.set('ios/index.html',sourceFile('ios/index.html','<div id=root></div><script type="module" src="Main.tsx"></script>'))});
     assert(grid.islands.length>1&&fix.spans.length,'the test project got no island');assert(big.island>=1&&big.bridge>=1&&big.shift===1&&big.up===2,JSON.stringify(big));
-    plans.length=0;const home=Object.keys(cities).find(k=>cities[k]===city);gotoFrame(frames.length-2);setCity(Object.keys(cities).find(k=>k!==home));setCity(home);assert.equal(plans.length,0);
-    const files=new Map(frames.at(-1).files);files.delete(one);applyBatch({files,skipped:0,manifests:[]},true);assert.equal(plans.length,0,'an older moment is on screen');
+    plans.length=0;const home=Object.keys(cities).find(k=>cities[k]===city);gotoFrame(timeline.frames.length-2);setCity(Object.keys(cities).find(k=>k!==home));setCity(home);assert.equal(plans.length,0);
+    const files=new Map(timeline.frames.at(-1).files);files.delete(one);applyBatch({files,skipped:0,manifests:[]},true);assert.equal(plans.length,0,'an older moment is on screen');
     playSounds=play;openTest();
     assert.equal(soundOn,false,'muted until it is turned on');playSounds({...quiet,up:1});switchSound();assert.equal(soundOn,true);playSounds({...quiet,up:1});switchSound();assert.equal(soundOn,false)
   }`);
@@ -758,7 +715,7 @@ async function check() {
     const files=new Map(),put=(p,t)=>files.set(p,sourceFile(p,t)),ends=['sh','cpp','py','js','ts','rs'];
     for(let i=0;i<150;i++)put('server/part'+i%5+'/f'+i+'.'+ends[i%6],'x = 1\\n'.repeat(20+(i*37)%600));
     const now=new Map(files);for(const i of [1,6,11,16,2])now.set('server/part'+i%5+'/f'+i+'.'+ends[i%6],sourceFile('f','y = 2\\n'.repeat(90)));
-    setCity('new-york');frames=[{files,title:'a'},{files:now,title:'b'}];index=1;grid=cityPlan([...files.keys()],files);updateScene();
+    setCity('new-york');timeline.reset([{files,title:'a'},{files:now,title:'b'}]);grid=cityPlan([...files.keys()],files);updateScene();
     const plain=()=>JSON.stringify(lots.map(l=>[l.path,l.x,l.z,l.turn,l.sx,l.sz,l.body,l.status])),was=plain(),bytes=Buffer.from(mesh.buffer.buffer).toString('latin1'),colors=grid.islands[0].plan.boroughs.map(b=>city.quarters.indexOf(b.quarter));
     assert.equal(weather,null);
     for(const key of Object.keys(cities)){
@@ -825,7 +782,7 @@ async function check() {
     // One edit: its building shakes, nothing else does, and it comes to rest.
     const path=lots.find(l=>l.file&&!l.stack&&l.code).path,files=new Map(active().files),f=files.get(path);
     files.set(path,sourceFile(path,f.text+'\\n'+f.text));files.delete(lots.find(l=>l.file&&!l.stack&&l.code&&l.path!==path).path);
-    frames.push({...active(),files,web:undefined});index=frames.length-1;makeLots();
+    timeline.append({...active(),files,web:undefined},400,true);makeLots();
     const next=cityPieces(first,lots,grid,layerOptions());assert(next.drawn>0&&next.drawn<next.pieces.size/3);
     const now=performance.now();stir(first,next,now);
     assert.deepEqual([...next.moves].filter(([,m])=>m.shake).map(([k])=>k.endsWith(path)),[true]);assert.equal([...next.moves].filter(([,m])=>m.wreck).length,1);assert.equal(next.rubble.size,1);

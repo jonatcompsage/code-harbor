@@ -9,13 +9,15 @@ import (
 
 // server-test.cjs gives the names in JavaScript's own order.
 func TestNames(t *testing.T) {
-	body, err := os.ReadFile(os.Getenv("NAMES"))
-	if err != nil {
-		t.Skip("run this with: node server-test.cjs")
-	}
-	var names []string
-	if err := json.Unmarshal(body, &names); err != nil {
-		t.Fatal(err)
+	names := []string{"1.js", "10.js", "2.js", "a.js", "A.js", "b.js", "z.js"}
+	if list := os.Getenv("NAMES"); list != "" {
+		body, err := os.ReadFile(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(body, &names); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i := 1; i < len(names); i++ {
 		if compareNames(names[i-1], names[i]) > 0 {

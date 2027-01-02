@@ -28,7 +28,7 @@ let pool=null;
 const later=Symbol('later');
 function cityPieces(old,lots,world,settings,draft=null,until=Infinity){
   const pieces=new Map(),spots=new Map(),common=[city.name,settings.detail??lots.length<=170,Mesh.baked].join();
-  let drawn=0,fresh=0;
+  let drawn=0,fresh=0,scratch=pool;
   const scene=sceneMesh(lots,world,settings,(key,about,draw,{rand,lot,at=lot,built,sail}={})=>{
     const sign=common+(rand?rand.seed:'')+signOf(about,!at);
     let piece=old?.pieces?.get(key);
@@ -36,7 +36,10 @@ function cityPieces(old,lots,world,settings,draft=null,until=Infinity){
     if(piece?.sign===sign){if(rand)rand.seed=piece.after}
     else{
       if(draft&&fresh++&&performance.now()>until)throw later;
-      piece=new Mesh(pool);piece.wheels=[];piece.out=draw(piece);pool=piece.raw;parkWheels(piece);piece.done();
+      piece=new Mesh(scratch);piece.wheels=[];piece.out=draw(piece);
+      // A large island can require much more scratch memory than a lot.
+      // Keep its buffer for this build only.
+      scratch=piece.raw;parkWheels(piece);piece.done();
       Object.assign(piece,{key,sign,after:rand?.seed,home:at&&{x:at.x,z:at.z,turn:at.turn||0},built:!!built});draft?.set(key,piece)
     }
     if(at)spots.set(key,{x:at.x,z:at.z,turn:at.turn||0,...lot&&{lot:true,body:lot.body,height:lot.height,sx:lot.sx,sz:lot.sz,path:lot.path,text:lot.file?.text,stack:!!lot.stack}});
@@ -44,6 +47,7 @@ function cityPieces(old,lots,world,settings,draft=null,until=Infinity){
     pieces.set(key,piece);
     return piece.out
   });
+  pool=scratch?.length<=(1<<20)?scratch:null;
   return Object.assign(scene,{fleet:[...pieces.values()].flatMap(p=>p.fleet||[]),pieces,spots,drawn,moves:old?.moves||new Map(),ghosts:old?.ghosts||new Map(),cranes:old?.cranes||new Map(),rubble:old?.rubble||new Map(),harbor:old?.harbor||{},grid:world})
 }
 // Where a piece stands at rest. Nothing to do where it was drawn in place.

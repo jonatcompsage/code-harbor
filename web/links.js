@@ -6,6 +6,8 @@ if(typeof module!=='undefined'&&module.exports&&typeof providerFacts==='undefine
 if(typeof module!=='undefined'&&module.exports&&typeof weighApi==='undefined')Object.assign(globalThis,require('./calls.js'));
 if(typeof module!=='undefined'&&module.exports&&typeof swiftFacts==='undefined')Object.assign(globalThis,require('./swift.js'));
 if(typeof module!=='undefined'&&module.exports&&typeof swiftTargets==='undefined')Object.assign(globalThis,require('./xcode.js'));
+const {connect,factsOf,madeBy,apiKey,modelName,sideFile,codeFile}=(()=>{
+const go=typeof require==='function'?require('./go-imports.js'):goImports;
 const codeFile=/\.(?:py|[cm]?[jt]sx?|vue|svelte|astro|go|java|kt|rb|php|rs|cs|scala)$/i;
 const sideFile=p=>/(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|examples?|docs?|migrations|backups?|mocks?)\//i.test(p)||/(?:^|\/)(?:test_|conftest)|[._-](?:test|spec|stories|d)\.\w+$/i.test(p)||/Tests(?:\/.*)?\.swift$/.test(p);
 const verbs='get|post|put|patch|delete';
@@ -79,7 +81,11 @@ function factsOf(path,file){
     for(const m of text.matchAll(/\b(?:import|export)\s+(?:type\s+)?([\w$*{},\s]+?)\s+from\s*["']([^"']+)["']/g))names(m[1],m[2]);
     for(const m of text.matchAll(/\b(?:const|let|var)\s+(\{[^}]*\}|\w+)\s*=\s*(?:await\s+)?(?:require|import)\(\s*["']([^"']+)["']/g))names(m[1],m[2]);
   }
-  if(/\.go$/.test(path))for(const m of text.matchAll(/^\s*(?:import\s+)?(?:[\w.]+\s+)?"([\w.\-]+(?:\/[\w.\-]+)+)"\s*$/gm))facts.packages.push(m[1]);
+  if(/\.go$/.test(path)){
+    const imports=go.read(text);
+    facts.go={name:/^package\s+(\w+)/m.exec(text)?.[1],imports};
+    facts.packages=[...imports.keys()]
+  }
   // Top-level definitions and the names each one mentions.
   const starters=[...text.matchAll(py?/^(?:async[ \t]+)?(?:def|class)[ \t]+(\w+)/gm:/^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|func(?:\s+\([^)]*\))?|fn)\s+(\w+)/gm)];
   starters.forEach((m,i)=>{
@@ -145,7 +151,7 @@ function readRoutes(path,text,facts,{py,js,lineAt}){
   }
   if(/\.go$/.test(path)){
     for(const m of text.matchAll(/\b\w+\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete|HandleFunc|Handle)\(\s*"(?:(GET|POST|PUT|PATCH|DELETE) )?(\/[^"]*)"\s*,\s*([\w.]*)/g))
-      add(m[2]||(/^Handle/.test(m[1])?'ANY':m[1]),m[3],m.index,m[4].split('.').pop())
+      add(m[2]||(/^Handle/.test(m[1])?'ANY':m[1]),m[3],m.index,m[4])
   }
 }
 
@@ -242,14 +248,8 @@ function tokensOf(f,def){
   if(!list)f.words.set(def,list=[...f.defs.get(def)||[]].map(t=>t.split('.')));
   return list
 }
-// `known` keeps the islands of a city that is already laid out.
-function connect(files,known,manifests=[]){
-  const facts=new Map();
-  for(const [path,file] of files)facts.set(path,factsOf(path,file));
-  // A Swift app is an interface of its own once the project has a server.
-  const served=[...facts.values()].some(f=>!f.side&&f.routes.length);
-  for(const f of facts.values())if(f.swift)f.ui=served&&!f.routes.length&&['SwiftUI','UIKit','AppKit','WatchKit'].some(m=>f.swift.modules.has(m));
-  const members=swiftTargets(files,manifests),sharing=(a,b)=>members.some(t=>inTarget(t,a)&&inTarget(t,b));
+function resolveTargets(files,facts,members){
+  const sharing=(a,b)=>members.some(t=>inTarget(t,a)&&inTarget(t,b));
   const resolve=resolver(files),inSwift=swiftLinks(files,facts,sharing),targets=new Map();
   for(const [path,f] of facts){
     const found=new Map();
@@ -257,19 +257,23 @@ function connect(files,known,manifests=[]){
     for(const [name,hit] of inSwift(path))found.set(name,hit);
     targets.set(path,found)
   }
-  // Which files each file imports. A Go import names a folder, so any file in it will do.
-  // Swift goes by the names a file mentions.
-  const uses=new Map(),goFolders=new Map();
-  for(const path of files.keys())if(/\.go$/.test(path)&&!/_test\.go$/.test(path)&&path.includes('/')&&!goFolders.has(path.slice(0,path.lastIndexOf('/'))))goFolders.set(path.slice(0,path.lastIndexOf('/')),path);
-  for(const [path,f] of facts){
-    const to=new Set([...targets.get(path).values()].map(t=>t.path));
-    for(const spec of f.packages){
-      const parts=spec.split('/');let hit;
-      for(let i=0;i<parts.length&&!hit;i++){const tail=parts.slice(i).join('/');for(const [dir,file] of goFolders)if(dir===tail||dir.endsWith('/'+tail)){hit=file;break}}
-      if(hit&&hit!==path)to.add(hit)
-    }
+  return targets;
+}
+
+function fileUses(targets,packages){
+  const uses=new Map();
+  for(const [path,found] of targets){
+    const to=new Set([...found.values()].map(t=>t.path));
+    for(const file of packages.uses(path))if(file!==path)to.add(file);
     uses.set(path,to)
   }
+  return uses;
+}
+
+function interfaces(files,facts,members,known){
+  // A Swift app is an interface of its own once the project has a server.
+  const served=[...facts.values()].some(f=>!f.side&&f.routes.length);
+  for(const f of facts.values())if(f.swift)f.ui=served&&!f.routes.length&&['SwiftUI','UIKit','AppKit','WatchKit'].some(m=>f.swift.modules.has(m));
   // App clips and widgets are islands. Xcode calls every extension the same, so a widget
   // is known by its name or its code. The app stands with all other targets, tests too:
   // on the main island, or on one of its own beside a server of another kind.
@@ -285,7 +289,10 @@ function connect(files,known,manifests=[]){
   // A file in several targets stands on the main island, or else on the first.
   const homes=new Map(),find=path=>main&&inTarget(main,path)?-1:apps.findIndex(a=>a.target?inTarget(a.target,path):a.roots.some(r=>path.startsWith(r+'/')));
   const home=path=>{if(!homes.has(path))homes.set(path,find(path));return homes.get(path)};
+  return {apps,main,home};
+}
 
+function routesOf(facts,targets,apps,home){
   // Routers mounted under a prefix in another file.
   const mounted=new Map();
   for(const [path,f] of facts)for(const {name,prefix} of f.mounts){
@@ -313,7 +320,10 @@ function connect(files,known,manifests=[]){
       if(api&&(based||c.call))api.callers.set(path,[...(api.callers.get(path)||[]),c.line])
     }
   }
+  return apis;
+}
 
+function modelsOf(files,facts,targets,home){
   // Model providers, the files that call them and the models they are asked for.
   const {reach,firm,could}=providersIn(files,facts,home),uiCalls=new Set([...reach.values()].flatMap(g=>[...g.keys()]).map(home).filter(a=>a>=0)),inReach=p=>home(p)<0||uiCalls.has(home(p));
   const models=new Map(),loose=new Map(),order=['openai','xai','anthropic','google','other','bedrock','ollama'];
@@ -350,16 +360,11 @@ function connect(files,known,manifests=[]){
     return {key,provider:providerOf(key).name,gateways,lines,callers:[...callers],models:[...models.values()].filter(m=>m.at===key).sort((a,b)=>b.roles.size-a.roles.size||a.key.localeCompare(b.key))}
   // A provider that is only mentioned, with no call, caller or model set, is left out.
   }).filter(l=>firm.has(l.key)||l.callers.length||l.models.some(m=>m.roles.size)).sort((a,b)=>b.callers.length-a.callers.length||b.gateways.length-a.gateways.length||providers.findIndex(p=>p.key===a.key)-providers.findIndex(p=>p.key===b.key));
+  return {llms,loose,could};
+}
+
+function traceRoutes(files,facts,targets,apis,llms,packages){
   const gateways=new Set(llms.flatMap(l=>l.gateways));
-
-  // Go files in one folder share names without importing them.
-  const packages=new Map(),folder=p=>p.slice(0,Math.max(0,p.lastIndexOf('/')));
-  for(const [path,f] of facts)if(/\.go$/.test(path)&&!f.side){
-    if(!packages.has(folder(path)))packages.set(folder(path),new Map());
-    for(const def of f.defs.keys())packages.get(folder(path)).set(def,path)
-  }
-  const byName=new Map([...packages].map(([dir,defs])=>[dir.split('/').pop(),defs]));
-
   // Follow each endpoint through the code behind it, counting a layer whenever
   // the trail enters a new file.
   // A place in the code is a file and a name in it. Each has one object, which
@@ -377,15 +382,22 @@ function connect(files,known,manifests=[]){
       if(hit){const inner=facts.get(hit.path).defs,name=hit.member??tail;out.push(spotOf(hit.path,inner.has(name)?name:''))}
       else if(tail&&f.defs.has(head)&&head!==def)out.push(spotOf(path,head));
       else if(/\.go$/.test(path)){
-        const other=tail?byName.get(head)?.get(tail):packages.get(folder(path))?.get(head);
+        const other=tail?packages.definition(path,tail,head):packages.definition(path,head);
         if(other&&other!==path)out.push(spotOf(other,tail||head));
-        else if(tail&&packages.get(folder(path))?.has(tail)&&tail!==def)out.push(spotOf(packages.get(folder(path)).get(tail),tail))
       }
     }
     return out
   };
+  function handlerSpot(e){
+    if(!facts.get(e.path).go)return spotOf(e.path,e.handler);
+    const parts=e.handler.split('.'),name=parts.pop();
+    const path=packages.definition(e.path,name,parts[0]);
+    return spotOf(path||e.path,name)
+  }
   for(const api of apis.values()){
-    let layer=api.endpoints.filter(e=>e.handler).map(e=>spotOf(packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler));
+    let layer=api.endpoints.filter(e=>e.handler).map(handlerSpot);
+    for(const [path] of layer)if(!api.servers.has(path))api.reach.add(path);
+
     const seen=new Set(layer);
     for(let level=0;layer.length&&level<40;level++){
       const next=[];
@@ -405,12 +417,14 @@ function connect(files,known,manifests=[]){
     // An endpoint whose own code leads to a model call takes a while.
     api.load=weighApi(api,files,facts,e=>{
       if(!e.handler||!api.llm)return '';
-      const start=spotOf(packages.get(folder(e.path))?.get(e.handler)||e.path,e.handler),line=new Set([start]);
+      const start=handlerSpot(e),line=new Set([start]);
       for(const at of line){if(gateways.has(at[0])&&at!==start)return 'waits for a model';for(const n of step(at))line.add(n)}
       return ''
     })
   }
+}
 
+function duplicateFiles(facts){
   // Files that are mostly the same text are one design built more than once.
   const holders=new Map(),pairs=new Map(),twins=new Map();
   for(const [path,f] of facts)if(f.lines)for(const line of f.lines){if(!holders.has(line))holders.set(line,[]);holders.get(line).push(path)}
@@ -422,22 +436,52 @@ function connect(files,known,manifests=[]){
     const [a,b]=k.split('\n');
     const sizes=[facts.get(a).lines.size,facts.get(b).lines.size];
     if(n<8||n/Math.min(...sizes)<.8||n/Math.max(...sizes)<.3)continue;
-    const group=twins.get(a)||twins.get(b)||new Set();
-    for(const p of [a,b]){group.add(p);twins.set(p,group)}
+    let group=twins.get(a)||new Set([a]),other=twins.get(b)||new Set([b]);
+    if(group===other)continue;
+    if(group.size<other.size)[group,other]=[other,group];
+    for(const p of other){group.add(p);twins.set(p,group)}
+    twins.set(a,group);twins.set(b,group)
   }
+  return twins;
+}
+
+function sharedCopies(files,facts,targets,apps,home){
   // Code imported from another island is modeled again where it is used.
-  const copies=[];
+  const copies=[],seen=new Map();
+  const add=(path,app)=>{
+    if(!seen.has(app))seen.set(app,new Set());
+    if(seen.get(app).has(path))return;
+    seen.get(app).add(path);copies.push({path,app})
+  };
   for(const [path,found] of targets)if(!facts.get(path).side)for(const {path:to} of found.values()){
     const at=home(path);
-    if(at!==home(to)&&!copies.some(c=>c.path===to&&c.app===at))copies.push({path:to,app:at})
+    if(at!==home(to))add(to,at)
   }
   // Every other island whose target compiles a file shows it again.
-  for(const [app,a] of apps.entries())if(a.target)for(const path of files.keys())if(home(path)!==app&&inTarget(a.target,path)&&!copies.some(c=>c.path===path&&c.app===app))copies.push({path,app});
+  for(const [app,a] of apps.entries())if(a.target)for(const path of files.keys())if(home(path)!==app&&inTarget(a.target,path))add(path,app);
+  return copies;
+}
+
+// `known` keeps the islands of a city that is already laid out.
+function connect(files,known,manifests=[]){
+  const facts=new Map();
+  for(const [path,file] of files)facts.set(path,factsOf(path,file));
+  const members=swiftTargets(files,manifests);
+  const {apps,main,home}=interfaces(files,facts,members,known);
+  const targets=resolveTargets(files,facts,members);
+  const packages=go.index(facts,manifests);
+  const uses=fileUses(targets,packages);
+  const apis=routesOf(facts,targets,apps,home);
+  const {llms,loose,could}=modelsOf(files,facts,targets,home);
+  traceRoutes(files,facts,targets,apis,llms,packages);
+  const twins=duplicateFiles(facts);
+  const copies=sharedCopies(files,facts,targets,apps,home);
   for(const l of llms)l.load=weighModels(l,files);
   return {
     apps,main:main?.name||'',stays:p=>!!main&&inTarget(main,p),home,twins,copies,uses,talk:talkOf(files,facts,targets),llms,near:{loose,could},services:serviceMap(files,facts,targets,llms),
     apis:[...apis.values()].sort((a,b)=>b.endpoints.length-a.endpoints.length||a.key.localeCompare(b.key))
   }
 }
-
+return {connect,factsOf,madeBy,apiKey,modelName,sideFile,codeFile};
+})();
 if(typeof module!=='undefined'&&module.exports)module.exports={connect,factsOf,madeBy,apiKey,modelName};

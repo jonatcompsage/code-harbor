@@ -113,7 +113,7 @@ rig.frame=hidden=>{
   const canvas=document.getElementById('city');
   return rig.drawn?[canvas.width,canvas.height]:null
 };
-rig.shown=()=>frames.length>0&&!!mesh&&!drawing;
+rig.shown=()=>timeline.frames.length>0&&!!mesh&&!drawing;
 // The names on screen, or nothing when they stand where they were.
 rig.names=()=>{
   const all=markers.filter(m=>!m.el.hidden).map(m=>[m.lot?short(m.lot.path):m.text,Math.round(parseFloat(m.el.style.left)*2)/2,Math.round(parseFloat(m.el.style.top)*2)/2,m.sign?1:0]);

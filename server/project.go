@@ -199,6 +199,7 @@ func workingTree(root string, tracked bool, limits limits, before *batch) (*batc
 		}
 	}
 	seen, entries := map[string]bool{}, []string{}
+	stats := make(map[string]os.FileInfo, len(names))
 	for _, name := range names {
 		if seen[name] {
 			continue
@@ -208,12 +209,13 @@ func workingTree(root string, tracked bool, limits limits, before *batch) (*batc
 			return nil, err
 		} else if stat != nil {
 			entries = append(entries, name)
+			stats[name] = stat
 		}
 	}
-	return readBatch(root, entries, before, limits)
+	return readBatch(root, entries, stats, before, limits)
 }
 
-func readBatch(root string, entries []string, before *batch, limits limits) (*batch, error) {
+func readBatch(root string, entries []string, stats map[string]os.FileInfo, before *batch, limits limits) (*batch, error) {
 	out := &batch{by: map[string]*file{}, compose: []service{}, manifests: [][2]string{}}
 	// The manifests closest to the top say the most about a project.
 	lists, top, count := map[string]bool{}, []string{}, 0
@@ -253,12 +255,9 @@ func readBatch(root string, entries []string, before *batch, limits limits) (*ba
 				continue
 			}
 		}
-		stat, err := regularFile(root, path)
-		if err != nil {
-			return nil, err
-		} else if stat == nil {
-			continue
-		}
+		// Use the metadata already collected for this scan. readRegular
+		// checks the opened file against it before accepting the bytes.
+		stat := stats[path]
 		size := stat.Size()
 		// Read at most once, and only when something asks for it.
 		var body []byte
@@ -613,9 +612,9 @@ func (p *project) resize(most int) (int, error) {
 	p.limits = next
 	past, err := history(p.root, p.count, next)
 	if err == nil {
-		p.past = past
 		var revision int
 		if revision, err = p.look(); err == nil {
+			p.past = past
 			return revision, nil
 		}
 	}

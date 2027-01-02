@@ -1,71 +1,10 @@
 'use strict';
-// A second reader and server for the tests, with the page's own rules for files.
-// server-test.cjs compares the real one, in server/, with it. It is not a program.
+// Offline test oracle. Compare the browser's file rules with Go on the same fixtures.
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
-const { randomBytes } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { skipFolder, allowedSource, wanted, mostFiles, largestFile, limitsFor, snapshotLimits, readBatch } = require('./web/project.js');
-const { packFiles, difference } = require('./web/feed.js');
-
-const pageFile = name => fs.readFileSync(path.join(__dirname, 'web', name), 'utf8');
-
-const siteFiles = {
-  'index.html': 'text/html',
-  'style.css': 'text/css',
-  'mark.svg': 'image/svg+xml',
-  'cornice.svg': 'image/svg+xml',
-  'arches.svg': 'image/svg+xml',
-  'city.js': 'text/javascript',
-  'island.js': 'text/javascript',
-  'live.js': 'text/javascript',
-  'wreck.js': 'text/javascript',
-  'roads.js': 'text/javascript',
-  'land.js': 'text/javascript',
-  'patrol.js': 'text/javascript',
-  'traffic.js': 'text/javascript',
-  'rails.js': 'text/javascript',
-  'calls.js': 'text/javascript',
-  'plan.js': 'text/javascript',
-  'project.js': 'text/javascript',
-  'swift.js': 'text/javascript',
-  'xcode.js': 'text/javascript',
-  'links.js': 'text/javascript',
-  'bridges.js': 'text/javascript',
-  'buildings.js': 'text/javascript',
-  'gotham.js': 'text/javascript',
-  'motion.js': 'text/javascript',
-  'steampunk.js': 'text/javascript',
-  'cyberpunk.js': 'text/javascript',
-  'providers.js': 'text/javascript',
-  'constructs.js': 'text/javascript',
-  'forms.js': 'text/javascript',
-  'families.js': 'text/javascript',
-  'library.js': 'text/javascript',
-  'newyork.js': 'text/javascript',
-  'boroughs.js': 'text/javascript',
-  'areas.js': 'text/javascript',
-  'services.js': 'text/javascript',
-  'ports.js': 'text/javascript',
-  'signs.js': 'text/javascript',
-  'stacks.js': 'text/javascript',
-  'stores.js': 'text/javascript',
-  'languages.js': 'text/javascript',
-  'logos.js': 'text/javascript',
-  'shops.js': 'text/javascript',
-  'feed.js': 'text/javascript',
-  'player.js': 'text/javascript',
-  'sources.js': 'text/javascript',
-  'github.js': 'text/javascript',
-  'session.js': 'text/javascript',
-  'flight.js': 'text/javascript',
-  'cars.js': 'text/javascript',
-  'address.js': 'text/javascript',
-  'photo.js': 'text/javascript',
-  'sound.js': 'text/javascript',
-  'app.js': 'text/javascript'
-};
+const { packFiles } = require('./web/feed.js');
 
 // Use fixed read-only Git commands and never invoke a checkout, hook or build.
 function git(root, args, input) {
@@ -277,167 +216,17 @@ async function monitor(folder, count = 0, activityPath = null, maxFiles = snapsh
     if (!Number.isInteger(most) || most < 1 || most > mostFiles) throw Error('Max files must be 1 to ' + mostFiles + '.');
     return limitsFor(most);
   };
-  let limits = allowed(maxFiles);
+  const limits = allowed(maxFiles);
   const tracked = isCheckout(root);
   if (count && !tracked) throw Error('No Git checkout here. Omit --history for folder monitoring.');
-  let previous = await workingTree(root, tracked, limits);
-  let past = await history(root, count, limits);
+  const previous = await workingTree(root, tracked, limits);
+  const past = await history(root, count, limits);
   const describe = batch => ({ title: 'Working tree', ...activityData(activityPath, batch), skipped: batch.skipped, compose: batch.compose,
     manifests: batch.manifests });
-  const listeners = new Set();
-  let revision = 1, about = describe(previous), noted = JSON.stringify(about);
-  const project = {
-    root, tracked, listeners, name: path.basename(root), over: previous.over,
-    get past() { return past; },
-    get limits() { return limits; },
-    get revision() { return revision; },
-    files: () => previous.files,
-    about: () => about,
-    async scan() {
-      const batch = await workingTree(root, tracked, limits, previous);
-      const now = describe(batch), text = JSON.stringify(now), change = difference(previous.files, batch.files);
-      previous = batch;
-      if (change.files.length || change.gone.length || text !== noted) {
-        about = now; noted = text; revision++;
-        for (const tell of listeners) tell({ from: revision - 1, revision, ...about, ...change });
-      }
-      return revision;
-    },
-    // The page may ask for more files, or fewer. The commits are read again to match.
-    async resize(most) {
-      const next = allowed(most);
-      if (next.files === limits.files) return revision;
-      const before = limits;
-      limits = next;
-      try { past = await history(root, count, limits); return await project.scan(); } catch (error) { limits = before; throw error; }
-    },
-    follow: look => follow(root, look),
-    snapshot: initial => ({ name: project.name, revision, limits, current: packFrame(previous, about), history: initial ? past : [] })
-  };
-  return project;
-}
-
-// Calls `wake` when something in the folder changes. Returns a way to stop, or
-// null where the system cannot watch a whole folder.
-function watchFolder(root, wake) {
-  try {
-    const watcher = fs.watch(root, { recursive: true }, (event, name) => {
-      // Git, editors and builds write all the time in folders that are not mapped.
-      const parts = String(name || '').split(/[\\/]/), base = parts.pop();
-      if (parts.some(skipFolder) || (base.startsWith('.') && base !== '.gitignore')) return;
-      wake();
-    });
-    watcher.on('error', () => watcher.close());
-    return () => watcher.close();
-  } catch { return null; }
-}
-
-// Runs `scan` soon after the folder changes, and now and then in any case: some
-// network drives and containers do not report changes.
-function follow(root, scan) {
-  let soon = null, latest = 0, stopped = false;
-  const run = () => { clearTimeout(soon); soon = null; latest = 0; if (!stopped) scan(); };
-  const wake = () => {
-    const now = Date.now();
-    latest ||= now + 400;
-    clearTimeout(soon);
-    soon = setTimeout(run, Math.max(0, Math.min(70, latest - now)));
-  };
-  const unwatch = watchFolder(root, wake);
-  const timer = setInterval(run, unwatch && !process.env.CODE_HARBOR_HOST ? 5000 : 1500);
-  return () => { stopped = true; clearTimeout(soon); clearInterval(timer); unwatch?.(); };
-}
-
-// The open pages. Nothing is read while there are none.
-function liveFeed(project, scan) {
-  const pages = new Set();
-  let stop = null, beat = null;
-  const send = (res, event, data) => {
-    // A page that cannot keep up is let go. It connects again and catches up.
-    if (res.writableLength > 48e6) return res.destroy();
-    res.write((data.revision ? 'id: ' + data.revision + '\n' : '') + 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
-  };
-  const tell = (data, event = 'change') => { for (const res of pages) send(res, event, data); };
-  const look = () => scan().catch(() => tell({}, 'trouble'));
+  const about = describe(previous);
   return {
-    size: () => pages.size,
-    add(req, res, since) {
-      if (pages.size >= 24) return false;
-      const known = Number(req.headers['last-event-id'] || since);
-      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
-      res.write('retry: 1500\n\n');
-      pages.add(res);
-      if (!stop) {
-        project.listeners.add(tell);
-        stop = project.follow(look);
-        beat = setInterval(() => { for (const page of pages) page.write(': still here\n\n'); }, 20000);
-      }
-      if (known !== project.revision) send(res, 'stale', {});
-      res.on('close', () => {
-        pages.delete(res);
-        if (pages.size || !stop) return;
-        stop(); stop = null; clearInterval(beat); project.listeners.delete(tell);
-      });
-      return true;
-    }
+    root, tracked,
+    snapshot: () => ({ name: path.basename(root), revision: 1, limits, current: packFrame(previous, about), history: past })
   };
 }
-
-// Serves the page, and with a `project` its files and changes too. `film` has the
-// page open with a timelapse. Without a project nothing on this computer is read,
-// and the page may ask GitHub instead.
-function createServer(project, { still = false, film = null } = {}) {
-  const prefix = '/' + randomBytes(24).toString('hex') + '/';
-  const assets = new Map();
-  for (const [name, type] of Object.entries(siteFiles)) {
-    let body = pageFile(name);
-    if (project && name === 'index.html') body = body.replace('<head>', '<head><meta name="code-harbor-local" content="1">');
-    assets.set(name, { type, body });
-  }
-  let scanning;
-  // Requests and the live updates share one scan at a time.
-  // A snapshot stays as it was when the reader started.
-  const scan = () => still ? Promise.resolve(project.revision) : scanning ||= project.scan().finally(() => { scanning = null; });
-  const resize = most => scanning = (scanning || Promise.resolve()).catch(() => {}).then(() => project.resize(most)).finally(() => { scanning = null; });
-  const feed = project && liveFeed(project, scan);
-  let order = null;
-  const server = http.createServer(async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; " + (project ? '' : 'connect-src https://api.github.com https://raw.githubusercontent.com; ') + "style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
-    const reply = (code, body, type = 'text/plain') => {
-      res.writeHead(code, { 'Content-Type': type + '; charset=utf-8' });
-      res.end(body);
-    };
-    const host = '127.0.0.1:' + server.address().port;
-    const origin = req.headers.origin;
-    const site = req.headers['sec-fetch-site'];
-    if (req.method !== 'GET' || req.headers.host !== host || !req.url.startsWith(prefix) ||
-        (origin && origin !== 'http://' + host) || (site && !['none', 'same-origin'].includes(site))) {
-      return reply(404, 'Not found');
-    }
-    const route = req.url.slice(prefix.length) || 'index.html';
-    const file = assets.get(route.startsWith('?') ? 'index.html' : route);
-    if (file) return reply(200, file.body, file.type);
-    if (!project) return reply(404, 'Not found');
-    const listen = /^events(?:\?since=(\d+))?$/.exec(route);
-    if (listen && !still) { if (!feed.add(req, res, listen[1])) reply(503, 'Too many open pages.'); return; }
-    // When each file first came in, for the timelapse.
-    if (route === 'order') return reply(200, JSON.stringify([...order ||= firstCommits(project)]), 'application/json');
-    const match = /^snapshot(?:\?(?:since=(\d+)|most=(\d{1,4})))?$/.exec(route), most = Number(match?.[2]);
-    if (!match || match[2] && (most < 1 || most > mostFiles)) return reply(404, 'Not found');
-    try {
-      const version = most ? await resize(most) : await scan();
-      if (Number(match[1]) === version) return reply(204, '');
-      reply(200, JSON.stringify({ ...project.snapshot(!match[1]), still, film }), 'application/json');
-    } catch {
-      reply(503, 'Unable to refresh the project. Retry the scan.');
-    }
-  });
-  // How many pages follow the project now.
-  return { server, prefix, pages: () => feed ? feed.size() : 0 };
-}
-
-module.exports = { monitor, createServer, wanted, firstCommits, siteFiles };
+module.exports = { monitor, firstCommits };
